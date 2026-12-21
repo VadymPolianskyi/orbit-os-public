@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import { setLang } from '../i18n/lang';
-import { walletRemainders, walletSummary, walletPeople, walletMonthStats } from './walletSelectors';
+import { walletRemainders, walletSummary, walletPeople, walletMonthStats, walletLeftInMonth } from './walletSelectors';
 import { countableEntries, monthResto, quickSpentTotal, untrackedOf, untrackedByMonth } from './monthSelectors';
 import { quickExpenseEntries } from './quickExpenseSelectors';
 import { categorySpend, purchasePlanIds } from './categorySpend';
@@ -149,5 +149,33 @@ describe('wallet earnings', () => {
     const jan = walletMonthStats(s, 2027, 1, '2027-03-01');
     expect(jan.earned).toBe(15_000);
     expect(jan.earnings.map((e) => e.id)).toEqual(['a']);
+  });
+});
+
+describe('walletLeftInMonth', () => {
+  it('sent this month minus spent from it, split by where the transfer was logged', () => {
+    const e = (o: Partial<MonthlyEntry>) => ({ id: Math.random().toString(), year: 2027, month: 1, categoryId: 'c', name: 'x', plannedAmount: 0, isPaid: true, ...o }) as MonthlyEntry;
+    const m = walletLeftInMonth([
+      e({ walletTransferTo: 'joyce', plannedAmount: 100_000, actualAmount: 100_000, isQuickExpense: true }),
+      e({ paidFromWallet: 'joyce', plannedAmount: 30_000 }),
+    ]);
+    expect(m.get('joyce')).toEqual({ left: 70_000, inQuick: 70_000, earnedLeft: 0 });
+  });
+});
+
+describe('walletLeftInMonth with earnings', () => {
+  const e = (o: Partial<MonthlyEntry>) => ({ id: Math.random().toString(), year: 2027, month: 1, categoryId: 'c', name: 'x', plannedAmount: 0, isPaid: true, ...o }) as MonthlyEntry;
+  const earn = (amount: number) => ({ id: String(amount), person: 'joyce', date: '2027-01-05', amount, note: 'Roupas' });
+
+  it('spends use up what was sent first, then what she earned', () => {
+    const entries = [
+      e({ walletTransferTo: 'joyce', plannedAmount: 100_000, isQuickExpense: true }),
+      e({ paidFromWallet: 'joyce', plannedAmount: 130_000 }),
+    ];
+    expect(walletLeftInMonth(entries, [earn(50_000)]).get('joyce')).toEqual({ left: 0, inQuick: 0, earnedLeft: 20_000 });
+  });
+
+  it('counts a month with earnings and no transfer', () => {
+    expect(walletLeftInMonth([], [earn(40_000)]).get('joyce')).toEqual({ left: 0, inQuick: 0, earnedLeft: 40_000 });
   });
 });

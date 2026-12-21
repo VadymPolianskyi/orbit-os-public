@@ -1,6 +1,7 @@
 import { formatBRL } from '../../utils/formatters';
 import type { MonthResto } from '../../selectors/monthSelectors';
-import { salaryFlow } from '../../selectors/salaryFlow';
+import { salaryFlow, type WalletLeft } from '../../selectors/salaryFlow';
+import { personName } from '../../sync/people';
 import { t } from '../../i18n';
 
 interface Segment {
@@ -17,8 +18,8 @@ interface Segment {
  * saved and put in caixinhas, and what is still to pay as its own striped
  * slice. Before that, the plan. See selectors/salaryFlow.ts.
  */
-export function SalaryFlowBar({ resto }: { resto: MonthResto }) {
-  const f = salaryFlow(resto);
+export function SalaryFlowBar({ resto, walletLeft = [] }: { resto: MonthResto; walletLeft?: WalletLeft[] }) {
+  const f = salaryFlow(resto, walletLeft);
 
   if (!resto.hasSalary && f.spent === 0 && f.quick === 0) {
     return (
@@ -34,7 +35,8 @@ export function SalaryFlowBar({ resto }: { resto: MonthResto }) {
     { key: 'saved', label: f.actual ? t('insights.sfb.saved') : t('insights.sfb.plannedSavings'), value: f.saved, color: '#8b5cf6' },
     { key: 'caixinha', label: t('insights.sfb.caixinhas'), value: f.caixinha, color: '#0ea5e9' },
     { key: 'due', label: t('insights.sfb.due'), value: f.due, color: '#94a3b8', striped: true },
-    { key: 'left', label: t('dash.left'), value: Math.max(0, f.left), color: '#10b981' },
+    { key: 'left', label: f.wallets.length ? t('insights.sfb.leftAccount') : t('dash.left'), value: Math.max(0, f.left), color: '#10b981' },
+    ...f.wallets.map((w) => ({ key: `wallet-${w.person}`, label: t('insights.sfb.leftWallet', { name: personName(w.person) }), value: w.left, color: '#34d399' })),
   ].filter((s) => s.value > 0);
 
   const total = segments.reduce((s, x) => s + x.value, 0);
@@ -80,6 +82,11 @@ export function SalaryFlowBar({ resto }: { resto: MonthResto }) {
             {s.label}: <span className="font-medium text-slate-700 dark:text-slate-200">{formatBRL(s.value)}</span>
           </span>
         ))}
+        {f.wallets.length > 0 && f.totalLeft > 0 && (
+          <span className="text-xs text-slate-500 dark:text-slate-400">
+            {t('insights.sfb.totalLeft')}: <span className="font-semibold text-emerald-600 dark:text-emerald-400">{formatBRL(f.totalLeft)}</span>
+          </span>
+        )}
         {f.overspent > 0 ? (
           <span className="flex items-center gap-1.5 text-xs font-medium text-red-600 dark:text-red-400">
             ⚠ {t('insights.sfb.over', { amount: formatBRL(f.overspent) })}
