@@ -37,6 +37,13 @@ interface FinancialState {
   // and purpose as SpendingTemplate.skippedMonths, so generateTaxEntries()
   // doesn't recreate a "Receita Federal" prediction that was deliberately removed.
   skippedTaxMonths: Record<number, number[]>;
+  /**
+   * Monthly salary in US cents; 0 = off (the expected salary is typed in reais per
+   * month, as before). When set, the current and later months' expected salary is
+   * this × the Investment app's USD rate (components/shared/UsdSalarySync.tsx).
+   */
+  salaryUSD: number;
+  setSalaryUSD: (usdCents: number) => void;
 
   // Entry CRUD
   addEntry: (e: Omit<MonthlyEntry, 'id'>) => string;
@@ -139,6 +146,26 @@ export const useFinancialStore = create<FinancialState>()(
       entries: [],
       monthConfigs: [],
       skippedTaxMonths: {},
+      salaryUSD: 0,
+
+      setSalaryUSD: (usdCents) => {
+        const salaryUSD = Number.isFinite(usdCents) && usdCents > 0 ? Math.round(usdCents) : 0;
+        set((s) => {
+          if (salaryUSD > 0) return { salaryUSD };
+          // Off again: months stop claiming to follow the dollar salary and keep
+          // their last BRL figure as a typed one.
+          return {
+            salaryUSD,
+            monthConfigs: s.monthConfigs.map((c) => {
+              if (c.plannedSalaryUSD === undefined && c.plannedRate === undefined) return c;
+              const rest = { ...c };
+              delete rest.plannedSalaryUSD;
+              delete rest.plannedRate;
+              return rest;
+            }),
+          };
+        });
+      },
 
       addEntry: (e) => {
         const id = nanoid();

@@ -308,6 +308,13 @@ export interface MonthConfig {
   year: number;
   month: number;
   plannedSalary: number; // centavos
+  /**
+   * Set when the expected salary follows a salary configured in dollars
+   * (financialStore.salaryUSD): the US cents and the BRL-per-USD rate (from the
+   * Investment app) that plannedSalary was worked out from. See utils/usdSalary.ts.
+   */
+  plannedSalaryUSD?: number;
+  plannedRate?: number;
   // Legacy single-shot value from before partial receipts existed. Once
   // `receipts` is non-empty, this is kept in sync as their sum (centavos) —
   // every existing selector/UI that reads actualSalary keeps working unchanged.

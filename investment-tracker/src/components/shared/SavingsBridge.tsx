@@ -39,7 +39,10 @@ export function SavingsBridge() {
           { id: w.id, name: w.name },
           ...(w.caixinhas ?? []).map((c) => ({ id: c.id, name: `${w.name} · ${c.name}` })),
         ]);
-      const payload = { months, wallets: walletList };
+      // The live USD rate too (rates.BRL is USD per 1 real), so finance can turn a
+      // salary set in dollars into the reais to expect. Left out until it has loaded.
+      const fx = brlRate && brlRate > 0 ? { brlPerUsd: 1 / brlRate, asOf: new Date().toISOString() } : undefined;
+      const payload = { months, wallets: walletList, ...(fx ? { fx } : {}) };
       postToHub({ source: 'orbit-investment', type: 'savings-contributions', payload });
     }
 

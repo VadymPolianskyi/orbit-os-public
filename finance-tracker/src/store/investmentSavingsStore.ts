@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import { guardedStorage } from '../utils/guardedStorage';
 import type { SyncedMonthSavings, SyncedWallet } from '../types';
+import type { UsdRate } from '../utils/usdSalary';
 
 interface InvestmentSavingsState {
   /** Keyed by 'YYYY-MM'. Mirrors what the Investment app reports; never edited here. */
@@ -9,6 +10,9 @@ interface InvestmentSavingsState {
   /** Wallets known to the Investment app (id + name), for the goal-linking picker. */
   wallets: SyncedWallet[];
   lastSyncedAt: string | null;
+  /** The Investment app's live USD→BRL rate, for a salary set in dollars. */
+  usdRate: UsdRate | null;
+  setUsdRate: (rate: UsdRate) => void;
   replaceAll: (months: SyncedMonthSavings[], wallets: SyncedWallet[]) => void;
 }
 
@@ -28,6 +32,8 @@ export const useInvestmentSavingsStore = create<InvestmentSavingsState>()(
       months: {},
       wallets: [],
       lastSyncedAt: null,
+      usdRate: null,
+      setUsdRate: (usdRate) => set({ usdRate }),
       // Wholesale replace, not merge: an edited or deleted transaction upstream
       // must be able to lower a month's figure, which a merge could never do.
       replaceAll: (months, wallets) => {
