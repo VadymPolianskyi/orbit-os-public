@@ -1,5 +1,5 @@
 import { useMemo, useState, useSyncExternalStore } from 'react';
-import { ArrowDownLeft, ChevronLeft, ChevronRight, ShoppingBag, Send, Trash2, Sparkles } from 'lucide-react';
+import { ArrowDownLeft, ChevronDown, ChevronLeft, ChevronRight, ShoppingBag, Send, Trash2, Sparkles } from 'lucide-react';
 import { DailySpendingChart } from '../components/insights/DailySpendingChart';
 import { useFinancialStore } from '../store/financialStore';
 import { useCategoryStore } from '../store/categoryStore';
@@ -49,6 +49,12 @@ export function Wallet() {
   const summary = useMemo(() => walletSummary(entries, person, walletEarnings), [entries, person, walletEarnings]);
   const st = useMemo(() => walletMonthStats(summary, year, month, getTodayISO()), [summary, year, month]);
   const [sending, setSending] = useState(false);
+  // The daily chart is extra: folded away unless the person opened it (remembered per browser).
+  const [showChart, setShowChart] = useState(() => localStorage.getItem('finance:wallet-chart') === 'open');
+  const toggleChart = () => setShowChart((v) => {
+    localStorage.setItem('finance:wallet-chart', v ? 'closed' : 'open');
+    return !v;
+  });
   const [pendingDelete, setPendingDelete] = useState<MonthlyEntry | null>(null);
   const first = personName(person).split(' ')[0];
   const ownerName = personName('vadym').split(' ')[0];
@@ -65,7 +71,7 @@ export function Wallet() {
   const maxCat = top?.[1] ?? 0;
 
   return (
-    <div className="max-w-5xl">
+    <div className="max-w-[1600px]">
       <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
         <div>
           <h1 className="text-2xl font-bold text-slate-800 dark:text-slate-100">{t('wallet.pageTitle')}</h1>
@@ -95,122 +101,134 @@ export function Wallet() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
-        <Side
-          title={t('wallet.sideOwner', { name: ownerName })}
-          value={resto.actualSalary === undefined && resto.plannedSalary === 0 ? '—' : formatBRL(resto.resto)}
-          valueHint={t('wallet.ownerHint', { month: monthLabel })}
-          tone={resto.resto < 0 ? 'text-red-600 dark:text-red-400' : 'text-emerald-600 dark:text-emerald-400'}
-          stats={[
-            [t('wallet.statOneOffs'), formatBRL(resto.quickSpent)],
-            [t('wallet.statSentTo', { name: first }), formatBRL(st.sent)],
-          ]}
-        />
-        <Side
-          title={t('wallet.sideOf', { name: first })}
-          value={formatBRL(summary.balance)}
-          valueHint={summary.balance < 0 ? t('wallet.negative') : t('wallet.balanceHint')}
-          tone={summary.balance < 0 ? 'text-red-600 dark:text-red-400' : 'text-pink-600 dark:text-pink-400'}
-          stats={[
-            [t('wallet.statReceived', { month: monthLabel }), formatBRL(st.sent)],
-            ...(st.earned > 0 ? [[t('wallet.statEarned', { month: monthLabel }), formatBRL(st.earned)] as [string, string]] : []),
-            [t('wallet.statSpent'), formatBRL(st.spent)],
-            [t('wallet.statTop'), top ? `${catLabel(top[0])} · ${formatBRL(top[1])}` : '—'],
-            [t('wallet.statAllTime'), summary.earned > 0
-              ? t('wallet.allTimeEarned', { sent: formatBRL(summary.sent), earned: formatBRL(summary.earned), spent: formatBRL(summary.spent) })
-              : t('wallet.allTimeValue', { sent: formatBRL(summary.sent), spent: formatBRL(summary.spent) })],
-          ]}
-        />
-      </div>
-
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
-        <Tile label={t('wallet.tilePurchases')} value={String(st.count)} hint={st.count ? t('wallet.tileAvgTicket', { amount: formatBRL(Math.round(st.spent / st.count)) }) : ''} />
-        <Tile label={t('wallet.tilePerDay')} value={formatBRL(st.perDay)} hint={isCurrent ? t('wallet.tileSoFar') : ''} />
-        <Tile label={t('wallet.tileBiggest')} value={st.biggest ? formatBRL(amt(st.biggest)) : '—'} hint={st.biggest?.name ?? ''} />
-        <Tile label={t('wallet.tileUnexplained')} value={formatBRL(st.unexplained)} hint={st.sent ? t('wallet.tileExplainedPct', { pct: String(Math.min(100, Math.round((st.spent / st.sent) * 100))) }) : ''} />
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-5 gap-4 mb-1">
-        <div className="lg:col-span-3 min-w-0">
-          <DailySpendingChart
-            entries={st.spends}
-            categories={categories}
-            year={year}
-            month={month}
-            title={t('wallet.chartDaily', { name: first })}
-            emptyLabel={t('wallet.noSpendsMonth', { month: monthLabel })}
-          />
-        </div>
-        <div className="lg:col-span-2 bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 rounded-2xl p-4 shadow-sm mb-5">
-          <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-200 mb-3">{t('wallet.byCategory')}</h3>
-          {st.byCategory.length === 0 ? (
-            <p className="text-sm text-slate-400 dark:text-slate-500">{t('wallet.noSpendsMonth', { month: monthLabel })}</p>
-          ) : (
-            <ul className="space-y-2.5">
-              {st.byCategory.map(([id, v]) => (
-                <li key={id}>
-                  <div className="flex justify-between gap-2 text-sm">
-                    <span className="truncate text-slate-600 dark:text-slate-300">{catLabel(id) || id}</span>
-                    <span className="tabular-nums text-slate-700 dark:text-slate-200">
-                      {formatBRL(v)} <span className="text-xs text-slate-400 dark:text-slate-500">{Math.round((v / st.spent) * 100)}%</span>
-                    </span>
-                  </div>
-                  <div className="mt-1 h-1.5 rounded-full bg-slate-100 dark:bg-slate-800">
-                    <div className="h-1.5 rounded-full" style={{ width: `${(v / maxCat) * 100}%`, background: catOf(id)?.color ?? '#94a3b8' }} />
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      </div>
-
-      <p className="text-xs text-slate-400 dark:text-slate-500 mb-4">{t('wallet.howToLog', { name: first })}</p>
-
-      <div className="grid grid-cols-1 md:grid-cols-5 gap-5">
-        <div className="md:col-span-2">
-          <List
-            title={t('wallet.transfersMonth', { month: monthLabel })}
-            empty={t('wallet.noTransfersMonth')}
-            groups={st.transfers.length ? [{ date: '', total: st.sent, rows: st.transfers }] : []}
-            icon={<ArrowDownLeft size={14} className="text-pink-500" />}
-            categoryLabel={() => ''}
-            showDate
-            onDelete={setPendingDelete}
-          />
-          <div className="mt-5 bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 shadow-sm overflow-hidden">
-            <h2 className="px-4 pt-3 pb-2 text-sm font-semibold text-slate-700 dark:text-slate-200">{t('wallet.earningsMonth', { month: monthLabel })}</h2>
-            {st.earnings.length === 0 ? (
-              <p className="px-4 pb-4 text-sm text-slate-400 dark:text-slate-500">{t('wallet.noEarningsMonth')}</p>
-            ) : (
-              <ul className="divide-y divide-slate-100 dark:divide-slate-800">
-                {st.earnings.map((e) => (
-                  <li key={e.id} className="group flex items-center gap-2 px-4 py-2">
-                    <Sparkles size={14} className="text-emerald-500" />
-                    <div className="min-w-0 flex-1">
-                      <div className="text-sm text-slate-700 dark:text-slate-200 truncate">{e.note}</div>
-                      <div className="text-xs text-slate-400 dark:text-slate-500">{formatDayHeader(e.date)}</div>
-                    </div>
-                    <span className="text-sm font-semibold tabular-nums text-emerald-600 dark:text-emerald-400">+{formatBRL(e.amount)}</span>
-                    <button onClick={() => setPendingEarningDelete(e)} aria-label={t('wallet.delete')} className="p-1 text-slate-300 hover:text-red-500 opacity-0 group-hover:opacity-100">
-                      <Trash2 size={14} />
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
+      <div className="grid grid-cols-1 xl:grid-cols-3 gap-5 items-start">
+        <div className="xl:col-span-2 space-y-5 min-w-0">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <Side
+              title={t('wallet.sideOwner', { name: ownerName })}
+              value={resto.actualSalary === undefined && resto.plannedSalary === 0 ? '—' : formatBRL(resto.resto)}
+              valueHint={t('wallet.ownerHint', { month: monthLabel })}
+              tone={resto.resto < 0 ? 'text-red-600 dark:text-red-400' : 'text-emerald-600 dark:text-emerald-400'}
+              stats={[
+                [t('wallet.statOneOffs'), formatBRL(resto.quickSpent)],
+                [t('wallet.statSentTo', { name: first }), formatBRL(st.sent)],
+              ]}
+            />
+            <Side
+              title={t('wallet.sideOf', { name: first })}
+              value={formatBRL(summary.balance)}
+              valueHint={summary.balance < 0 ? t('wallet.negative') : t('wallet.balanceHint')}
+              tone={summary.balance < 0 ? 'text-red-600 dark:text-red-400' : 'text-pink-600 dark:text-pink-400'}
+              stats={[
+                [t('wallet.statReceived', { month: monthLabel }), formatBRL(st.sent)],
+                ...(st.earned > 0 ? [[t('wallet.statEarned', { month: monthLabel }), formatBRL(st.earned)] as [string, string]] : []),
+                [t('wallet.statSpent'), formatBRL(st.spent)],
+                [t('wallet.statTop'), top ? `${catLabel(top[0])} · ${formatBRL(top[1])}` : '—'],
+                [t('wallet.statAllTime'), summary.earned > 0
+                  ? t('wallet.allTimeEarned', { sent: formatBRL(summary.sent), earned: formatBRL(summary.earned), spent: formatBRL(summary.spent) })
+                  : t('wallet.allTimeValue', { sent: formatBRL(summary.sent), spent: formatBRL(summary.spent) })],
+              ]}
+            />
           </div>
+          <div className="grid grid-cols-1 md:grid-cols-5 gap-5">
+            <div className="md:col-span-2">
+              <List
+                title={t('wallet.transfersMonth', { month: monthLabel })}
+                empty={t('wallet.noTransfersMonth')}
+                groups={st.transfers.length ? [{ date: '', total: st.sent, rows: st.transfers }] : []}
+                icon={<ArrowDownLeft size={14} className="text-pink-500" />}
+                categoryLabel={() => ''}
+                showDate
+                onDelete={setPendingDelete}
+              />
+              <div className="mt-5 bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 shadow-sm overflow-hidden">
+                <h2 className="px-4 pt-3 pb-2 text-sm font-semibold text-slate-700 dark:text-slate-200">{t('wallet.earningsMonth', { month: monthLabel })}</h2>
+                {st.earnings.length === 0 ? (
+                  <p className="px-4 pb-4 text-sm text-slate-400 dark:text-slate-500">{t('wallet.noEarningsMonth')}</p>
+                ) : (
+                  <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+                    {st.earnings.map((e) => (
+                      <li key={e.id} className="group flex items-center gap-2 px-4 py-2">
+                        <Sparkles size={14} className="text-emerald-500" />
+                        <div className="min-w-0 flex-1">
+                          <div className="text-sm text-slate-700 dark:text-slate-200 truncate">{e.note}</div>
+                          <div className="text-xs text-slate-400 dark:text-slate-500">{formatDayHeader(e.date)}</div>
+                        </div>
+                        <span className="text-sm font-semibold tabular-nums text-emerald-600 dark:text-emerald-400">+{formatBRL(e.amount)}</span>
+                        <button onClick={() => setPendingEarningDelete(e)} aria-label={t('wallet.delete')} className="p-1 text-slate-300 hover:text-red-500 opacity-0 group-hover:opacity-100">
+                          <Trash2 size={14} />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </div>
+            <div className="md:col-span-3">
+              <List
+                title={t('wallet.spends')}
+                empty={t('wallet.noSpendsMonth', { month: monthLabel })}
+                groups={st.byDay}
+                icon={<ShoppingBag size={14} className="text-slate-400" />}
+                categoryLabel={(e) => catLabel(e.categoryId)}
+                onDelete={setPendingDelete}
+              />
+            </div>
+          </div>
+          <p className="text-xs text-slate-400 dark:text-slate-500">{t('wallet.howToLog', { name: first })}</p>
         </div>
-        <div className="md:col-span-3">
-          <List
-            title={t('wallet.spends')}
-            empty={t('wallet.noSpendsMonth', { month: monthLabel })}
-            groups={st.byDay}
-            icon={<ShoppingBag size={14} className="text-slate-400" />}
-            categoryLabel={(e) => catLabel(e.categoryId)}
-            onDelete={setPendingDelete}
-          />
-        </div>
+
+        {/* Analytics: secondary, beside the lists rather than above them. */}
+        <aside className="space-y-4 min-w-0" aria-label={t('wallet.analytics')}>
+          <div className="grid grid-cols-2 gap-3">
+            <Tile label={t('wallet.tilePurchases')} value={String(st.count)} hint={st.count ? t('wallet.tileAvgTicket', { amount: formatBRL(Math.round(st.spent / st.count)) }) : ''} />
+            <Tile label={t('wallet.tilePerDay')} value={formatBRL(st.perDay)} hint={isCurrent ? t('wallet.tileSoFar') : ''} />
+            <Tile label={t('wallet.tileBiggest')} value={st.biggest ? formatBRL(amt(st.biggest)) : '—'} hint={st.biggest?.name ?? ''} />
+            <Tile label={t('wallet.tileUnexplained')} value={formatBRL(st.unexplained)} hint={st.sent ? t('wallet.tileExplainedPct', { pct: String(Math.min(100, Math.round((st.spent / st.sent) * 100))) }) : ''} />
+          </div>
+          <div className="bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 rounded-2xl p-4 shadow-sm">
+              <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-200 mb-3">{t('wallet.byCategory')}</h3>
+              {st.byCategory.length === 0 ? (
+                <p className="text-sm text-slate-400 dark:text-slate-500">{t('wallet.noSpendsMonth', { month: monthLabel })}</p>
+              ) : (
+                <ul className="space-y-2.5">
+                  {st.byCategory.map(([id, v]) => (
+                    <li key={id}>
+                      <div className="flex justify-between gap-2 text-sm">
+                        <span className="truncate text-slate-600 dark:text-slate-300">{catLabel(id) || id}</span>
+                        <span className="tabular-nums text-slate-700 dark:text-slate-200">
+                          {formatBRL(v)} <span className="text-xs text-slate-400 dark:text-slate-500">{Math.round((v / st.spent) * 100)}%</span>
+                        </span>
+                      </div>
+                      <div className="mt-1 h-1.5 rounded-full bg-slate-100 dark:bg-slate-800">
+                        <div className="h-1.5 rounded-full" style={{ width: `${(v / maxCat) * 100}%`, background: catOf(id)?.color ?? '#94a3b8' }} />
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          <button
+            onClick={toggleChart}
+            aria-expanded={showChart}
+            className="w-full flex items-center justify-between gap-2 px-4 py-2.5 text-sm rounded-2xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-50 hover:dark:bg-slate-800/60"
+          >
+            <span>{t('wallet.chartDaily', { name: first })}</span>
+            <ChevronDown size={15} className={`transition-transform ${showChart ? 'rotate-180' : ''}`} />
+          </button>
+          {showChart && (
+            <div className="min-w-0">
+              <DailySpendingChart
+                entries={st.spends}
+                categories={categories}
+                year={year}
+                month={month}
+                title={t('wallet.chartDaily', { name: first })}
+                emptyLabel={t('wallet.noSpendsMonth', { month: monthLabel })}
+              />
+            </div>
+          )}
+        </aside>
       </div>
 
       {sending && <TransferForm person={person} onClose={() => setSending(false)} />}
