@@ -30,6 +30,7 @@ describe('full backup round trip through the stores', () => {
   it('restores every store, including the ones v1 never imported', () => {
     useFinancialStore.getState().addEntry({ year: 2026, month: 9, categoryId: 'cat-casa', name: 'Luz', plannedAmount: 100, isPaid: false, addedBy: 'joyce' });
     useFinancialStore.setState({ skippedTaxMonths: { 2026: [3] }, salaryUSD: 300_000 });
+    useFinancialStore.getState().addWalletEarning({ person: 'joyce', date: '2026-12-01', amount: 12_000, note: 'Roupas' });
     useInvestmentSavingsStore.getState().setUsdRate({ brlPerUsd: 5.4, asOf: '2026-12-01T10:00:00.000Z' });
     useCategoryStore.getState().addCategory({ name: 'Pets', color: '#123' });
     useTemplateStore.setState({ templates: [{ id: 't', categoryId: 'cat-casa', name: 'Net', plannedAmount: 1, isRecurring: true, recurringMonths: [], recurringYears: [] }] });
@@ -51,6 +52,7 @@ describe('full backup round trip through the stores', () => {
     applyImport(result.data);
 
     expect(snapshotStores()).toEqual(before);
+    expect(useFinancialStore.getState().walletEarnings).toHaveLength(1);
     expect(useFinancialStore.getState().salaryUSD).toBe(300_000);
     expect(useInvestmentSavingsStore.getState().usdRate?.brlPerUsd).toBe(5.4);
   });

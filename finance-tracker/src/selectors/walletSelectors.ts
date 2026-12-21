@@ -1,4 +1,4 @@
-import type { MonthlyEntry } from '../types';
+import type { MonthlyEntry, WalletEarning } from '../types';
 
 /**
  * Wallets: money sent to a person (Joyce's own card) and what she spent from it.
@@ -59,18 +59,24 @@ export interface WalletSummary {
   sent: number;
   /** Everything they logged as spent from it. */
   spent: number;
-  /** sent − spent: what they still have, as far as anyone knows. Negative = spent more than was sent. */
+  /** What they earned on their own (clothes sold, her site…). */
+  earned: number;
+  /** sent + earned − spent: what they still have, as far as anyone knows. Negative = spent more than came in. */
   balance: number;
   transfers: MonthlyEntry[];
   spends: MonthlyEntry[];
+  /** Newest first. */
+  earnings: WalletEarning[];
 }
 
-export function walletSummary(entries: MonthlyEntry[], person: string): WalletSummary {
+export function walletSummary(entries: MonthlyEntry[], person: string, allEarnings: WalletEarning[] = []): WalletSummary {
+  const earnings = allEarnings.filter((e) => e.person === person).sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
+  const earned = earnings.reduce((s, e) => s + e.amount, 0);
   const transfers = entries.filter((e) => e.walletTransferTo === person).sort(byDate).reverse();
   const spends = entries.filter((e) => e.paidFromWallet === person).sort(byDate).reverse();
   const sent = transfers.reduce((s, e) => s + amountOf(e), 0);
   const spent = spends.reduce((s, e) => s + amountOf(e), 0);
-  return { person, sent, spent, balance: sent - spent, transfers, spends };
+  return { person, sent, spent, earned, balance: sent + earned - spent, transfers, spends, earnings };
 }
 
 /** Wallet people: everyone the app knows except `self`; Joyce when nobody is known (sync off). */
@@ -89,6 +95,9 @@ export interface WalletMonthStats {
   spends: MonthlyEntry[];
   sent: number;
   spent: number;
+  /** Earned on their own this month, and the records. */
+  earned: number;
+  earnings: WalletEarning[];
   /** What was sent this month and no spend this month explains (never below 0). */
   unexplained: number;
   count: number;
@@ -108,6 +117,9 @@ export function walletMonthStats(summary: WalletSummary, year: number, month: nu
   const spends = summary.spends.filter(inMonth);
   const sent = transfers.reduce((s, e) => s + amountOf(e), 0);
   const spent = spends.reduce((s, e) => s + amountOf(e), 0);
+  const key0 = `${year}-${String(month).padStart(2, '0')}`;
+  const earnings = summary.earnings.filter((e) => e.date.slice(0, 7) === key0);
+  const earned = earnings.reduce((s, e) => s + e.amount, 0);
   const key = `${year}-${String(month).padStart(2, '0')}`;
   const lastDay = new Date(year, month, 0).getDate();
   const days = today.slice(0, 7) === key ? Number(today.slice(8, 10)) : today.slice(0, 7) < key ? 0 : lastDay;
@@ -121,7 +133,7 @@ export function walletMonthStats(summary: WalletSummary, year: number, month: nu
     if (!biggest || amountOf(e) > amountOf(biggest)) biggest = e;
   }
   return {
-    transfers, spends, sent, spent,
+    transfers, spends, sent, spent, earned, earnings,
     unexplained: Math.max(0, sent - spent),
     count: spends.length,
     perDay: days > 0 ? Math.round(spent / days) : 0,

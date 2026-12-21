@@ -304,6 +304,20 @@ export interface SalaryReceipt {
   syncedToInvestment?: boolean;
 }
 
+/**
+ * Money a wallet person earned on their own (clothes sold, her site…). It never touches the
+ * account, so it never counts in Resto; it adds to what that person has (walletSummary.balance).
+ */
+export interface WalletEarning {
+  id: string;
+  person: string;
+  date: string; // YYYY-MM-DD
+  amount: number; // centavos
+  /** Where it came from. */
+  note: string;
+  addedBy?: string;
+}
+
 export interface MonthConfig {
   year: number;
   month: number;

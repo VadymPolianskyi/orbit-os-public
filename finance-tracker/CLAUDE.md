@@ -679,6 +679,11 @@ Tests:
 
 ## Carteiras (`/wallet`) and "Não rastreado"
 
+**Earnings** (`financialStore.walletEarnings`, type `WalletEarning`): money the wallet person made on
+her own (clothes sold, her site), with a note of where it came from — the "Joyce earned" button.
+It never touches the account, so it is not in Resto; it adds to her balance (`walletSummary`:
+sent + earned − spent) and shows per month on Carteiras. Part of the backup (`walletEarnings`).
+
 **Carteiras** (`pages/Wallet.tsx`, `selectors/walletSelectors.ts`, `store/walletActions.ts`): Vadym's side
 (the account: this month's real Resto, avulsos, sent to Joyce) next to Joyce's (money sent − what she spent
 from it, this month's figures, top category). The page only sends money; her spends are logged in Gastos
