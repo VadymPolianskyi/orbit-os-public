@@ -314,6 +314,11 @@ export interface MonthConfig {
   actualSalary?: number;
   receipts?: SalaryReceipt[];
   /**
+   * The salary is in: what was received is all that comes this month, even when it is less
+   * than planned. Nothing is "still expected" (monthResto.salaryStillExpected = 0).
+   */
+  salaryComplete?: boolean;
+  /**
    * Of a finished month's positive Resto, how much really stayed in the account. The rest
    * is "Não rastreado" — money that went somewhere nobody logged (monthSelectors.untrackedOf).
    */

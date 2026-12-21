@@ -135,7 +135,7 @@ export function monthResto(
   // and a shortfall against plan is a real shortfall.
   const monthIsOver = isMonthOver(config?.year, config?.month);
   const salaryStillExpected =
-    actualSalary === undefined || monthIsOver ? 0 : Math.max(0, plannedSalary - actualSalary);
+    actualSalary === undefined || monthIsOver || config?.salaryComplete ? 0 : Math.max(0, plannedSalary - actualSalary);
   const effectiveSalary = (actualSalary ?? plannedSalary) + salaryStillExpected;
 
   const plannedSavings = savings.reduce((s, x) => s + x.plannedAmount, 0);
