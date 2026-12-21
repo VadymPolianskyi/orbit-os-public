@@ -19,6 +19,7 @@ import type {
   Caixinha,
   SyncedMonthSavings,
   SyncedWallet,
+  WalletEarning,
 } from '../types';
 
 // v1 exported categories/subcategories/templates/entries/monthConfigs/savings
@@ -56,6 +57,7 @@ export interface ExportSections {
   vehicles: Vehicle[];
   vehicleExpenses: VehicleExpense[];
   caixinhas: Caixinha[];
+  walletEarnings: WalletEarning[];
 }
 
 export interface ExportData extends ExportSections {
@@ -134,6 +136,7 @@ const SHAPES = {
   shoppingItems: { shape: { id: 'string', name: 'string', categoryId: 'string', estimate: 'number', priority: 'string', status: 'string' } },
   vehicles: { shape: { id: 'string', name: 'string', kind: 'string', purchaseDate: 'string', purchaseOdometer: 'number', revisionEveryKm: 'number' } },
   caixinhas: { shape: { id: 'string', name: 'string', movements: 'array' } },
+  walletEarnings: { shape: { id: 'string', person: 'string', date: 'string', amount: 'number', note: 'string' } },
   vehicleExpenses: { shape: { id: 'string', vehicleId: 'string', date: 'string', type: 'string', title: 'string', amount: 'number', status: 'string' } },
 } satisfies Record<string, { shape: Shape }>;
 
@@ -213,7 +216,7 @@ export function validateImport(json: unknown): ImportResult {
   for (const k of [
     'categories', 'subcategories', 'templates', 'skippedTaxMonths', 'salaryUSD', 'savingGoals', 'savingsTargets', 'monthlySavings',
     'installmentPlans', 'creditCards', 'debts', 'investmentSavings', 'dismissedSuggestions', 'shoppingItems',
-    'vehicles', 'vehicleExpenses', 'caixinhas',
+    'vehicles', 'vehicleExpenses', 'caixinhas', 'walletEarnings',
   ] as const) {
     const v = pick(k);
     if (v !== undefined) (data as Record<string, unknown>)[k] = v;
@@ -224,7 +227,7 @@ export function validateImport(json: unknown): ImportResult {
 type Section = Exclude<ListKey, 'entries' | 'monthConfigs'>;
 const OPTIONAL_SECTIONS: Section[] = [
   'categories', 'subcategories', 'templates', 'savingGoals', 'savingsTargets', 'monthlySavings', 'installmentPlans',
-  'creditCards', 'debts', 'shoppingItems', 'vehicles', 'vehicleExpenses', 'caixinhas',
+  'creditCards', 'debts', 'shoppingItems', 'vehicles', 'vehicleExpenses', 'caixinhas', 'walletEarnings',
 ];
 
 /** Confirmation text: what the import is about to overwrite, and what it keeps. */

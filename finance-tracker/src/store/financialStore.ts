@@ -5,7 +5,7 @@ import { nanoid } from './nanoid';
 import { currentPersonId } from '../sync/people';
 import { markEntriesAddedBy, OWNER_ID } from '../utils/addedBy';
 
-import type { MonthlyEntry, MonthConfig, SpendingTemplate, InstallmentPlan, SalaryReceipt } from '../types';
+import type { MonthlyEntry, MonthConfig, SpendingTemplate, InstallmentPlan, SalaryReceipt, WalletEarning } from '../types';
 import { useTemplateStore } from './templateStore';
 import { useCategoryStore } from './categoryStore';
 import { useInstallmentStore } from './installmentStore';
@@ -37,6 +37,10 @@ interface FinancialState {
   // and purpose as SpendingTemplate.skippedMonths, so generateTaxEntries()
   // doesn't recreate a "Receita Federal" prediction that was deliberately removed.
   skippedTaxMonths: Record<number, number[]>;
+  /** What wallet people earned on their own (types WalletEarning). */
+  walletEarnings: WalletEarning[];
+  addWalletEarning: (e: Omit<WalletEarning, 'id' | 'addedBy'>) => string;
+  deleteWalletEarning: (id: string) => void;
   /**
    * Monthly salary in US cents; 0 = off (the expected salary is typed in reais per
    * month, as before). When set, the current and later months' expected salary is
@@ -146,6 +150,15 @@ export const useFinancialStore = create<FinancialState>()(
       entries: [],
       monthConfigs: [],
       skippedTaxMonths: {},
+      walletEarnings: [],
+
+      addWalletEarning: (e) => {
+        const id = nanoid();
+        const addedBy = currentPersonId() ?? undefined;
+        set((s) => ({ walletEarnings: [...s.walletEarnings, { ...e, id, ...(addedBy ? { addedBy } : {}) }] }));
+        return id;
+      },
+      deleteWalletEarning: (id) => set((s) => ({ walletEarnings: s.walletEarnings.filter((x) => x.id !== id) })),
       salaryUSD: 0,
 
       setSalaryUSD: (usdCents) => {

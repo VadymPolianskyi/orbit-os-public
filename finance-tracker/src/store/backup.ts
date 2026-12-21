@@ -41,6 +41,7 @@ export function snapshotStores(): ExportSections {
     vehicles: useVehicleStore.getState().vehicles,
     vehicleExpenses: useVehicleStore.getState().expenses,
     caixinhas: useCaixinhaStore.getState().caixinhas,
+    walletEarnings: fin.walletEarnings,
   };
 }
 
@@ -94,6 +95,7 @@ export function applyImport(data: ImportData): void {
   if (data.shoppingItems) useShoppingStore.setState({ items: data.shoppingItems });
   if (data.vehicles) useVehicleStore.setState({ vehicles: data.vehicles });
   if (data.vehicleExpenses) useVehicleStore.setState({ expenses: data.vehicleExpenses });
+  if (data.walletEarnings) useFinancialStore.setState({ walletEarnings: data.walletEarnings });
   if (data.caixinhas) useCaixinhaStore.getState().importData(data.caixinhas);
 
   // Same reason as below, for duplicate ids: a backup taken while the store held

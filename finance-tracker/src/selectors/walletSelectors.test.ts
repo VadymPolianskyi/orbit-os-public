@@ -135,3 +135,19 @@ describe('walletMonthStats', () => {
     expect(walletMonthStats(walletSummary(entries, 'joyce'), 2026, 11, '2026-12-18').perDay).toBe(Math.round(R(80) / 30));
   });
 });
+
+describe('wallet earnings', () => {
+  it('add to what the person has and show in their month, never in Resto', () => {
+    const earnings = [
+      { id: 'a', person: 'joyce', date: '2027-01-10', amount: 15_000, note: 'Roupas' },
+      { id: 'b', person: 'joyce', date: '2027-02-02', amount: 5_000, note: 'Site' },
+      { id: 'c', person: 'other', date: '2027-01-10', amount: 99_999, note: 'x' },
+    ];
+    const s = walletSummary([], 'joyce', earnings);
+    expect(s.earned).toBe(20_000);
+    expect(s.balance).toBe(20_000);
+    const jan = walletMonthStats(s, 2027, 1, '2027-03-01');
+    expect(jan.earned).toBe(15_000);
+    expect(jan.earnings.map((e) => e.id)).toEqual(['a']);
+  });
+});

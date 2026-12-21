@@ -1,5 +1,5 @@
 import { useMemo, useState, useSyncExternalStore } from 'react';
-import { ArrowDownLeft, ChevronLeft, ChevronRight, ShoppingBag, Send, Trash2 } from 'lucide-react';
+import { ArrowDownLeft, ChevronLeft, ChevronRight, ShoppingBag, Send, Trash2, Sparkles } from 'lucide-react';
 import { DailySpendingChart } from '../components/insights/DailySpendingChart';
 import { useFinancialStore } from '../store/financialStore';
 import { useCategoryStore } from '../store/categoryStore';
@@ -14,7 +14,7 @@ import { getTodayISO, formatDayHeader, getCurrentYearMonth } from '../utils/date
 import { Modal } from '../components/shared/Modal';
 import { AmountInput } from '../components/shared/AmountInput';
 import { ConfirmDialog } from '../components/shared/ConfirmDialog';
-import type { MonthlyEntry } from '../types';
+import type { MonthlyEntry, WalletEarning } from '../types';
 import { t } from '../i18n';
 
 const INPUT = 'w-full border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500';
@@ -32,6 +32,10 @@ export function Wallet() {
   const entries = useFinancialStore((s) => s.entries);
   const monthConfigs = useFinancialStore((s) => s.monthConfigs);
   const deleteEntry = useFinancialStore((s) => s.deleteEntry);
+  const walletEarnings = useFinancialStore((s) => s.walletEarnings);
+  const deleteWalletEarning = useFinancialStore((s) => s.deleteWalletEarning);
+  const [earning, setEarning] = useState(false);
+  const [pendingEarningDelete, setPendingEarningDelete] = useState<WalletEarning | null>(null);
   const categories = useCategoryStore((s) => s.categories);
   const savings = useResolvedSavings();
   const caixinhaFlow = useCaixinhaFlow();
@@ -42,7 +46,7 @@ export function Wallet() {
     const n = y * 12 + (m - 1) + d;
     return { year: Math.floor(n / 12), month: (n % 12) + 1 };
   });
-  const summary = useMemo(() => walletSummary(entries, person), [entries, person]);
+  const summary = useMemo(() => walletSummary(entries, person, walletEarnings), [entries, person, walletEarnings]);
   const st = useMemo(() => walletMonthStats(summary, year, month, getTodayISO()), [summary, year, month]);
   const [sending, setSending] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<MonthlyEntry | null>(null);
@@ -82,6 +86,9 @@ export function Wallet() {
               {people.map((p) => <option key={p} value={p}>{personName(p)}</option>)}
             </select>
           )}
+          <button onClick={() => setEarning(true)} className="flex items-center gap-1.5 px-3 py-2 text-sm font-medium rounded-lg border border-pink-300 dark:border-pink-500/40 text-pink-700 dark:text-pink-300 hover:bg-pink-50 hover:dark:bg-pink-500/10">
+            <Sparkles size={15} /> {t('wallet.earn', { name: first })}
+          </button>
           <button onClick={() => setSending(true)} className="flex items-center gap-1.5 px-3 py-2 text-sm font-medium rounded-lg bg-pink-600 text-white hover:bg-pink-700">
             <Send size={15} /> {t('wallet.send', { name: first })}
           </button>
@@ -106,9 +113,12 @@ export function Wallet() {
           tone={summary.balance < 0 ? 'text-red-600 dark:text-red-400' : 'text-pink-600 dark:text-pink-400'}
           stats={[
             [t('wallet.statReceived', { month: monthLabel }), formatBRL(st.sent)],
+            ...(st.earned > 0 ? [[t('wallet.statEarned', { month: monthLabel }), formatBRL(st.earned)] as [string, string]] : []),
             [t('wallet.statSpent'), formatBRL(st.spent)],
             [t('wallet.statTop'), top ? `${catLabel(top[0])} · ${formatBRL(top[1])}` : '—'],
-            [t('wallet.statAllTime'), t('wallet.allTimeValue', { sent: formatBRL(summary.sent), spent: formatBRL(summary.spent) })],
+            [t('wallet.statAllTime'), summary.earned > 0
+              ? t('wallet.allTimeEarned', { sent: formatBRL(summary.sent), earned: formatBRL(summary.earned), spent: formatBRL(summary.spent) })
+              : t('wallet.allTimeValue', { sent: formatBRL(summary.sent), spent: formatBRL(summary.spent) })],
           ]}
         />
       </div>
@@ -168,6 +178,28 @@ export function Wallet() {
             showDate
             onDelete={setPendingDelete}
           />
+          <div className="mt-5 bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 shadow-sm overflow-hidden">
+            <h2 className="px-4 pt-3 pb-2 text-sm font-semibold text-slate-700 dark:text-slate-200">{t('wallet.earningsMonth', { month: monthLabel })}</h2>
+            {st.earnings.length === 0 ? (
+              <p className="px-4 pb-4 text-sm text-slate-400 dark:text-slate-500">{t('wallet.noEarningsMonth')}</p>
+            ) : (
+              <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+                {st.earnings.map((e) => (
+                  <li key={e.id} className="group flex items-center gap-2 px-4 py-2">
+                    <Sparkles size={14} className="text-emerald-500" />
+                    <div className="min-w-0 flex-1">
+                      <div className="text-sm text-slate-700 dark:text-slate-200 truncate">{e.note}</div>
+                      <div className="text-xs text-slate-400 dark:text-slate-500">{formatDayHeader(e.date)}</div>
+                    </div>
+                    <span className="text-sm font-semibold tabular-nums text-emerald-600 dark:text-emerald-400">+{formatBRL(e.amount)}</span>
+                    <button onClick={() => setPendingEarningDelete(e)} aria-label={t('wallet.delete')} className="p-1 text-slate-300 hover:text-red-500 opacity-0 group-hover:opacity-100">
+                      <Trash2 size={14} />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
         </div>
         <div className="md:col-span-3">
           <List
@@ -182,6 +214,16 @@ export function Wallet() {
       </div>
 
       {sending && <TransferForm person={person} onClose={() => setSending(false)} />}
+      {earning && <EarningForm person={person} onClose={() => setEarning(false)} />}
+      {pendingEarningDelete && (
+        <ConfirmDialog
+          title={t('wallet.deleteTitle')}
+          message={t('wallet.deleteMsg', { name: pendingEarningDelete.note, amount: formatBRL(pendingEarningDelete.amount) })}
+          confirmLabel={t('wallet.delete')}
+          onConfirm={() => { deleteWalletEarning(pendingEarningDelete.id); setPendingEarningDelete(null); }}
+          onCancel={() => setPendingEarningDelete(null)}
+        />
+      )}
       {pendingDelete && (
         <ConfirmDialog
           title={t('wallet.deleteTitle')}
@@ -293,6 +335,43 @@ function TransferForm({ person, onClose }: { person: string; onClose: () => void
         <div className="flex justify-end gap-2 pt-1">
           <button onClick={onClose} className="px-3 py-2 text-sm rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800">{t('wallet.cancel')}</button>
           <button onClick={save} disabled={amount <= 0} className="px-3 py-2 text-sm font-medium rounded-lg bg-pink-600 text-white hover:bg-pink-700 disabled:opacity-40">{t('wallet.save')}</button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+function EarningForm({ person, onClose }: { person: string; onClose: () => void }) {
+  const addWalletEarning = useFinancialStore((s) => s.addWalletEarning);
+  const [amount, setAmount] = useState(0);
+  const [date, setDate] = useState(getTodayISO());
+  const [note, setNote] = useState('');
+  const first = personName(person).split(' ')[0];
+  const ok = amount > 0 && !!date && note.trim().length > 0;
+  function save() {
+    if (!ok) return;
+    addWalletEarning({ person, amount, date, note: note.trim() });
+    onClose();
+  }
+  return (
+    <Modal title={t('wallet.earn', { name: first })} onClose={onClose} size="sm">
+      <div className="space-y-3">
+        <div>
+          <label className={LABEL}>{t('wallet.amount')} *</label>
+          <AmountInput value={amount} onChange={setAmount} autoFocus aria-label={t('wallet.amount')} className={INPUT} />
+        </div>
+        <div>
+          <label className={LABEL}>{t('wallet.date')}</label>
+          <input type="date" value={date} max={getTodayISO()} onChange={(e) => setDate(e.target.value)} className={INPUT} />
+        </div>
+        <div>
+          <label className={LABEL}>{t('wallet.earnFrom')} *</label>
+          <input value={note} onChange={(e) => setNote(e.target.value)} placeholder={t('wallet.earnFromPlaceholder')} className={INPUT} />
+        </div>
+        <p className="text-xs text-slate-400 dark:text-slate-500">{t('wallet.earnHint', { name: first })}</p>
+        <div className="flex justify-end gap-2 pt-1">
+          <button onClick={onClose} className="px-3 py-2 text-sm rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800">{t('wallet.cancel')}</button>
+          <button onClick={save} disabled={!ok} className="px-3 py-2 text-sm font-medium rounded-lg bg-pink-600 text-white hover:bg-pink-700 disabled:opacity-40">{t('wallet.save')}</button>
         </div>
       </div>
     </Modal>
