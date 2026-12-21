@@ -2,6 +2,7 @@ import { formatBRL } from '../../utils/formatters';
 import type { MonthlyEntry, MonthConfig } from '../../types';
 import { plannedBoardEntries, restoBar, type MonthResto, type RestoBarParts } from '../../selectors/monthSelectors';
 import { t } from '../../i18n';
+import { useFinancialStore } from '../../store/financialStore';
 
 interface Props {
   entries: MonthlyEntry[];
@@ -44,10 +45,18 @@ export function DashboardSummary({ entries, config, plannedSavingsTotal, paidSav
   const currentResto = realResto ?? previstoResto;
   const bar = restoBar(resto);
 
+  const setMonthConfig = useFinancialStore((s) => s.setMonthConfig);
+  const salaryComplete = !!config?.salaryComplete;
+  const shortfall = salaryReceived && plannedSalary > 0 ? plannedSalary - actualSalary! : 0;
+  const markComplete = (on: boolean) => (ev: React.MouseEvent) => {
+    ev.stopPropagation();
+    if (config) setMonthConfig(config.year, config.month, { salaryComplete: on || undefined });
+  };
+
   return (
     <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 shadow-sm overflow-hidden">
-      {/* Equation row */}
-      {/* Phones: one block per row, so each label sits next to its amount instead of four squeezed columns. */}
+      {/* Each block: the actual figure big, the plan small and quiet under it. Before anything
+          actual exists (planning the month), the plan is the big figure. */}
       <div className="grid grid-cols-1 md:grid-cols-4 divide-y md:divide-y-0 md:divide-x divide-slate-100 dark:divide-slate-800">
         {/* Salário */}
         <div
@@ -55,39 +64,43 @@ export function DashboardSummary({ entries, config, plannedSavingsTotal, paidSav
           onClick={onEditSalary}
           title={t('dash.salaryTitle')}
         >
-          <div className="text-xs text-slate-400 dark:text-slate-500 font-medium uppercase tracking-wide mb-2">
-            {t('dash.salary')}
-          </div>
-          {plannedSalary > 0 ? (
+          <Head>{t('dash.salary')}</Head>
+          {plannedSalary > 0 || salaryReceived ? (
             <>
-              <div className="space-y-1">
-                <div className="flex items-baseline justify-between gap-2">
-                  <span className="text-xs text-slate-400 dark:text-slate-500 flex-shrink-0">{t('dash.expected')}</span>
-                  <span className="text-base font-bold text-slate-700 dark:text-slate-200 tabular-nums">{formatBRL(plannedSalary)}</span>
-                </div>
-                <div className="flex items-baseline justify-between gap-2">
-                  <span className="text-xs text-slate-400 dark:text-slate-500 flex-shrink-0">{t('dash.received')}</span>
-                  <span className={`text-base font-bold tabular-nums ${
-                    isPartialReceipt ? 'text-amber-600 dark:text-amber-400' : salaryReceived ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-300 dark:text-slate-600'
-                  }`}>
-                    {salaryReceived ? formatBRL(actualSalary!) : '—'}
-                  </span>
-                </div>
-              </div>
-              <div className="text-xs mt-2">
-                {isPartialReceipt ? (
-                  <span className="text-amber-600 dark:text-amber-400 font-medium">
-                    {t('dash.partial')}{receiptsCount > 1 ? ` · ${receiptsCount}x` : ''} · {t('dash.missing', { amount: formatBRL(plannedSalary - actualSalary!) })}{/* i18n-ignore */}
-                  </span>
+              {salaryReceived ? (
+                <Figure
+                  label={t('dash.received')}
+                  value={formatBRL(actualSalary!)}
+                  cls={isPartialReceipt && !salaryComplete ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400'}
+                  sub={plannedSalary > 0 ? t('dash.ofExpected', { amount: formatBRL(plannedSalary) }) : undefined}
+                />
+              ) : (
+                <Figure label={t('dash.expected')} value={formatBRL(plannedSalary)} cls="text-slate-700 dark:text-slate-200" />
+              )}
+              <div className="text-xs mt-2 flex flex-wrap items-center gap-x-2 gap-y-1">
+                {isPartialReceipt && !salaryComplete ? (
+                  <>
+                    <span className="text-amber-600 dark:text-amber-400 font-medium">
+                      {t('dash.partial')}{receiptsCount > 1 ? ` · ${receiptsCount}x` : ''} · {t('dash.missing', { amount: formatBRL(shortfall) })}{/* i18n-ignore */}
+                    </span>
+                    <button type="button" onClick={markComplete(true)} title={t('dash.markCompleteHint')}
+                      className="rounded-md border border-emerald-300 dark:border-emerald-400/40 px-1.5 py-0.5 font-medium text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 hover:dark:bg-emerald-400/10">
+                      ✓ {t('dash.markComplete')}
+                    </button>
+                  </>
                 ) : salaryReceived ? (
-                  <span className="text-emerald-500 dark:text-emerald-400 font-medium">
-                    ✓ {receiptsCount > 1 ? t('dash.receivedIn', { count: receiptsCount }) : t('dash.receivedDone')}
-                  </span>
+                  <>
+                    <span className="text-emerald-500 dark:text-emerald-400 font-medium">
+                      ✓ {receiptsCount > 1 ? t('dash.receivedIn', { count: receiptsCount }) : t('dash.receivedDone')}
+                    </span>
+                    {shortfall > 0 && <span className="text-slate-400 dark:text-slate-500">{t('dash.lessThanExpected', { amount: formatBRL(shortfall) })}</span>}
+                    {shortfall < 0 && <span className="text-emerald-400">(+{formatBRL(-shortfall)})</span>}
+                    {salaryComplete && (
+                      <button type="button" onClick={markComplete(false)} className="text-slate-400 dark:text-slate-500 hover:underline">{t('dash.undoComplete')}</button>
+                    )}
+                  </>
                 ) : (
                   <span className="text-blue-500 dark:text-blue-400 font-medium group-hover:underline">{t('dash.addReceipt')}</span>
-                )}
-                {salaryReceived && plannedSalary > 0 && actualSalary! > plannedSalary && (
-                  <span className="ml-1 text-emerald-400">(+{formatBRL(actualSalary! - plannedSalary)})</span>
                 )}
               </div>
             </>
@@ -99,81 +112,73 @@ export function DashboardSummary({ entries, config, plannedSavingsTotal, paidSav
           )}
         </div>
 
-        {/* Gastos — stacked: planned on top, realized below */}
+        {/* Gastos */}
         <div className="px-4 sm:px-5 py-3 sm:py-4">
-          <div className="text-xs text-slate-400 dark:text-slate-500 font-medium uppercase tracking-wide mb-2">{t('dash.spending')}</div>
-          <div className="space-y-1">
-            <div className="flex items-baseline justify-between gap-2">
-              <span className="text-xs text-slate-400 dark:text-slate-500 flex-shrink-0">{t('dash.planShort')}</span>
-              <span className="text-base font-bold text-slate-700 dark:text-slate-200 tabular-nums">{formatBRL(totalSpendingPlanned)}</span>
-            </div>
-            <div className="flex items-baseline justify-between gap-2">
-              <span className="text-xs text-slate-400 dark:text-slate-500 flex-shrink-0">{t('dash.real')}</span>
-              <span className={`text-base font-bold tabular-nums ${totalSpendingPaid > 0 ? 'text-red-500 dark:text-red-400' : 'text-slate-300 dark:text-slate-600'}`}>
-                {formatBRL(totalSpendingPaid)}
-              </span>
-            </div>
-          </div>
+          <Head>{t('dash.spending')}</Head>
+          {totalSpendingPaid > 0 ? (
+            <Figure label={t('dash.paidSoFar')} value={formatBRL(totalSpendingPaid)} cls="text-red-500 dark:text-red-400"
+              sub={t('dash.ofPlanned', { amount: formatBRL(totalSpendingPlanned) })} />
+          ) : (
+            <Figure label={t('dash.planned')} value={formatBRL(totalSpendingPlanned)} cls="text-slate-700 dark:text-slate-200" />
+          )}
           <div className="text-xs text-slate-400 dark:text-slate-500 mt-2">{t('dash.paidCount', { paid: paidCount, total: totalCount })}</div>
           {totalCount > 0 && (
             <div className="mt-1.5 h-1 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
-              <div
-                className="h-full bg-red-400 rounded-full transition-all"
-                style={{ width: `${Math.min(100, Math.round((totalSpendingPaid / (totalSpendingPlanned || 1)) * 100))}%` }}
-              />
+              <div className="h-full bg-red-400 rounded-full transition-all"
+                style={{ width: `${Math.min(100, Math.round((totalSpendingPaid / (totalSpendingPlanned || 1)) * 100))}%` }} />
             </div>
           )}
         </div>
 
-        {/* Poupança — stacked: planned on top, actually-paid below */}
+        {/* Poupança */}
         <div className="px-4 sm:px-5 py-3 sm:py-4">
-          <div className="text-xs text-slate-400 dark:text-slate-500 font-medium uppercase tracking-wide mb-2">{t('dash.savings')}</div>
-          <div className="space-y-1">
-            <div className="flex items-baseline justify-between gap-2">
-              <span className="text-xs text-slate-400 dark:text-slate-500 flex-shrink-0">{t('dash.planShort')}</span>
-              <span className="text-base font-bold text-slate-700 dark:text-slate-200 tabular-nums">
-                {plannedSavingsTotal > 0 ? formatBRL(plannedSavingsTotal) : '—'}
-              </span>
+          <Head>{t('dash.savings')}</Head>
+          {paidSavingsTotal > 0 ? (
+            <Figure label={t('dash.savedSoFar')} value={formatBRL(paidSavingsTotal)} cls="text-blue-600 dark:text-blue-400"
+              sub={plannedSavingsTotal > 0 ? t('dash.ofPlanned', { amount: formatBRL(plannedSavingsTotal) }) : undefined} />
+          ) : (
+            <Figure label={t('dash.planned')} value={plannedSavingsTotal > 0 ? formatBRL(plannedSavingsTotal) : '—'} cls="text-slate-700 dark:text-slate-200" />
+          )}
+          {plannedSavingsTotal > 0 && (
+            <div className="mt-3 h-1 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+              <div className="h-full bg-blue-400 rounded-full" style={{ width: `${Math.min(100, Math.round((paidSavingsTotal / plannedSavingsTotal) * 100))}%` }} />
             </div>
-            <div className="flex items-baseline justify-between gap-2">
-              <span className="text-xs text-slate-400 dark:text-slate-500 flex-shrink-0">{t('dash.real')}</span>
-              <span className={`text-base font-bold tabular-nums ${paidSavingsTotal > 0 ? 'text-blue-600 dark:text-blue-400' : 'text-slate-300 dark:text-slate-600'}`}>
-                {formatBRL(paidSavingsTotal)}
-              </span>
-            </div>
-          </div>
+          )}
         </div>
 
-        {/* Resto — forecast, real, and how much is already spent, with one bar of the month's money */}
+        {/* Resto */}
         <div className={`px-4 sm:px-5 py-3 sm:py-4 ${
           currentResto >= 0
             ? realResto !== null ? 'bg-emerald-50/60 dark:bg-emerald-400/10' : 'bg-violet-50/60 dark:bg-violet-400/10'
             : 'bg-red-50/60 dark:bg-red-400/10'
         }`}>
-          <div className="text-xs font-medium uppercase tracking-wide mb-2 text-slate-400 dark:text-slate-500">{t('dash.resto')}</div>
-          <div className="space-y-1">
-            <div className="flex items-baseline justify-between gap-2">
-              <span className="text-xs text-slate-400 dark:text-slate-500 flex-shrink-0">{t('dash.projected')}</span>
-              <span className={`text-base font-bold tabular-nums ${previstoResto >= 0 ? 'text-violet-700 dark:text-violet-400' : 'text-red-600 dark:text-red-400'}`}>
-                {previstoResto >= 0 ? '+' : ''}{formatBRL(previstoResto)}
-              </span>
-            </div>
-            <div className="flex items-baseline justify-between gap-2">
-              <span className="text-xs text-slate-400 dark:text-slate-500 flex-shrink-0">{t('dash.real')}</span>
-              <span className={`text-base font-bold tabular-nums ${
-                realResto === null ? 'text-slate-300 dark:text-slate-600' : realResto >= 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'
-              }`}>
-                {realResto === null ? '—' : <>{realResto >= 0 ? '+' : ''}{formatBRL(realResto)}</>}
-              </span>
-            </div>
-            <div className="flex items-baseline justify-between gap-2">
-              <span className="text-xs text-slate-400 dark:text-slate-500 flex-shrink-0">{t('dash.alreadySpent')}</span>
-              <span className="text-sm font-semibold tabular-nums text-slate-600 dark:text-slate-300">{formatBRL(bar.spent)}</span>
-            </div>
-          </div>
+          <Head>{t('dash.resto')}</Head>
+          {realResto !== null ? (
+            <Figure label={t('dash.willBeLeft')} value={`${realResto >= 0 ? '+' : ''}${formatBRL(realResto)}`}
+              cls={realResto >= 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'}
+              sub={t('dash.projectedWas', { amount: `${previstoResto >= 0 ? '+' : ''}${formatBRL(previstoResto)}` })} />
+          ) : (
+            <Figure label={t('dash.projected')} value={`${previstoResto >= 0 ? '+' : ''}${formatBRL(previstoResto)}`}
+              cls={previstoResto >= 0 ? 'text-violet-700 dark:text-violet-400' : 'text-red-600 dark:text-red-400'} />
+          )}
           {bar.total > 0 && <RestoBar bar={bar} />}
         </div>
       </div>
+    </div>
+  );
+}
+
+function Head({ children }: { children: React.ReactNode }) {
+  return <div className="text-xs text-slate-400 dark:text-slate-500 font-medium uppercase tracking-wide mb-1.5">{children}</div>;
+}
+
+/** The block's main figure; `sub` is the plan it is measured against, deliberately quiet. */
+function Figure({ label, value, cls, sub }: { label: string; value: string; cls: string; sub?: string }) {
+  return (
+    <div>
+      <div className="text-[11px] text-slate-400 dark:text-slate-500">{label}</div>
+      <div className={`text-2xl font-bold tabular-nums leading-tight ${cls}`}>{value}</div>
+      {sub && <div className="text-xs text-slate-400 dark:text-slate-500 tabular-nums mt-0.5">{sub}</div>}
     </div>
   );
 }

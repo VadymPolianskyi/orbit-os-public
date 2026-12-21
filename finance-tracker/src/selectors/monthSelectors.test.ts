@@ -55,6 +55,13 @@ describe('a salary that arrives in installments', () => {
     // moves as actual amounts come in differing from their estimates.
     expect(r.realResto).toBe(r.projectedResto);
   });
+
+  it('marked as fully received, the shortfall is final: nothing still expected', () => {
+    const closed = monthResto({ ...config, salaryComplete: true }, entries, savings);
+    expect(closed.salaryStillExpected).toBe(0);
+    expect(closed.effectiveSalary).toBe(R(46048.72));
+    expect(closed.realResto).toBe(R(12294.51) - R(13951.28));
+  });
 });
 
 describe('salary treatment across the month boundary', () => {
