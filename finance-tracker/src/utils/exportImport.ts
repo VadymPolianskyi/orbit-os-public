@@ -30,6 +30,8 @@ export interface InvestmentSavingsSnapshot {
   months: Record<string, SyncedMonthSavings>;
   wallets: SyncedWallet[];
   lastSyncedAt: string | null;
+  /** Investment's last USD rate (absent from backups made before the dollar salary). */
+  usdRate?: { brlPerUsd: number; asOf: string } | null;
 }
 
 /** Everything a full backup carries — one field per persisted store slice. */
@@ -40,6 +42,8 @@ export interface ExportSections {
   entries: MonthlyEntry[];
   monthConfigs: MonthConfig[];
   skippedTaxMonths: Record<number, number[]>;
+  /** Monthly salary in US cents, 0 = off (financialStore.salaryUSD). */
+  salaryUSD: number;
   savingGoals: SavingGoal[];
   savingsTargets: SavingsTarget[];
   monthlySavings: MonthlySaving[];
@@ -185,6 +189,12 @@ export function validateImport(json: unknown): ImportResult {
   if (json.skippedTaxMonths !== undefined && !isYearMonthsRecord(json.skippedTaxMonths)) {
     return { ok: false, error: t('bbackup.malformedKey', { key: 'skippedTaxMonths' }) };
   }
+  if (
+    json.salaryUSD !== undefined &&
+    !(typeof json.salaryUSD === 'number' && Number.isFinite(json.salaryUSD) && json.salaryUSD >= 0)
+  ) {
+    return { ok: false, error: t('bbackup.malformedKey', { key: 'salaryUSD' }) };
+  }
   if (json.investmentSavings !== undefined && !isInvestmentSnapshot(json.investmentSavings)) {
     return { ok: false, error: t('bbackup.malformedKey', { key: 'investmentSavings' }) };
   }
@@ -201,7 +211,7 @@ export function validateImport(json: unknown): ImportResult {
     monthConfigs: json.monthConfigs as MonthConfig[],
   };
   for (const k of [
-    'categories', 'subcategories', 'templates', 'skippedTaxMonths', 'savingGoals', 'savingsTargets', 'monthlySavings',
+    'categories', 'subcategories', 'templates', 'skippedTaxMonths', 'salaryUSD', 'savingGoals', 'savingsTargets', 'monthlySavings',
     'installmentPlans', 'creditCards', 'debts', 'investmentSavings', 'dismissedSuggestions', 'shoppingItems',
     'vehicles', 'vehicleExpenses', 'caixinhas',
   ] as const) {

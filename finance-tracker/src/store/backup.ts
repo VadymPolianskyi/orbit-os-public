@@ -28,13 +28,14 @@ export function snapshotStores(): ExportSections {
     entries: fin.entries,
     monthConfigs: fin.monthConfigs,
     skippedTaxMonths: fin.skippedTaxMonths,
+    salaryUSD: fin.salaryUSD,
     savingGoals: sav.goals,
     savingsTargets: sav.targets,
     monthlySavings: sav.monthlySavings,
     installmentPlans: useInstallmentStore.getState().plans,
     creditCards: useCreditCardStore.getState().cards,
     debts: useDebtStore.getState().debts,
-    investmentSavings: { months: inv.months, wallets: inv.wallets, lastSyncedAt: inv.lastSyncedAt },
+    investmentSavings: { months: inv.months, wallets: inv.wallets, lastSyncedAt: inv.lastSyncedAt, usdRate: inv.usdRate },
     dismissedSuggestions: useSuggestionStore.getState().dismissedSignatures,
     shoppingItems: useShoppingStore.getState().items,
     vehicles: useVehicleStore.getState().vehicles,
@@ -74,6 +75,7 @@ export function subscribeAllStores(cb: () => void): () => void {
 export function applyImport(data: ImportData): void {
   // A backup from before accounts existed: its spendings were all added by the owner.
   useFinancialStore.getState().importData(markEntriesAddedBy(data.entries, OWNER_ID), data.monthConfigs, data.skippedTaxMonths);
+  if (data.salaryUSD !== undefined) useFinancialStore.setState({ salaryUSD: data.salaryUSD });
   if (data.categories) useCategoryStore.setState({ categories: data.categories });
   if (data.subcategories) useCategoryStore.setState({ subcategories: data.subcategories });
   if (data.templates) useTemplateStore.setState({ templates: data.templates });
