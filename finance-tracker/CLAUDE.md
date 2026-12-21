@@ -84,6 +84,9 @@ InstallmentPlan   totalAmount/monthlyAmount/numberOfMonths/startYear/startMonth
                   → auto-generates MonthlyEntries via syncInstallmentEntries()
 
 MonthConfig       plannedSalary/actualSalary/receipts?: SalaryReceipt[]  (per year+month)
+                  + plannedSalaryUSD?/plannedRate? — set when plannedSalary follows the
+                  salary in dollars (financialStore.salaryUSD × Investment's USD rate,
+                  components/shared/UsdSalarySync.tsx + utils/usdSalary.ts)
                   // actualSalary is a DERIVED sum of `receipts` once any exist — kept
                   // in sync by addSalaryReceipt/deleteSalaryReceipt so every older
                   // consumer of actualSalary (selectors, DashboardSummary,

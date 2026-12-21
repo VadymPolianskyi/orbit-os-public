@@ -1,6 +1,7 @@
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { ParentBridge } from './components/shared/ParentBridge';
 import { InvestmentSavingsListener } from './components/shared/InvestmentSavingsListener';
+import { UsdSalarySync } from './components/shared/UsdSalarySync';
 import { RouteBridge } from './components/shared/RouteBridge';
 import { Layout } from './components/layout/Layout';
 import { AutoBackup } from './components/backup/AutoBackup';
@@ -24,6 +25,7 @@ export default function App() {
       <ParentBridge />
       <InvestmentSavingsListener />
       <RouteBridge />
+      <UsdSalarySync />
       <AutoBackup />
       <Routes>
         <Route element={<Layout />}>

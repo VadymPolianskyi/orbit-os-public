@@ -26,6 +26,8 @@ interface IncomingMonth {
 interface IncomingPayload {
   months: IncomingMonth[];
   wallets: SyncedWallet[];
+  /** Live rate, BRL per 1 USD — absent from an Investment build that predates it. */
+  fx?: { brlPerUsd?: number; asOf?: string };
 }
 
 const toCentavos = (reais: number) => Math.round(reais * 100);
@@ -43,6 +45,7 @@ const toCentavos = (reais: number) => Math.round(reais * 100);
  */
 export function InvestmentSavingsListener() {
   const replaceAll = useInvestmentSavingsStore((s) => s.replaceAll);
+  const setUsdRate = useInvestmentSavingsStore((s) => s.setUsdRate);
 
   useEffect(() => {
     if (window.parent === window) return;
@@ -93,12 +96,17 @@ export function InvestmentSavingsListener() {
           })),
         }));
       replaceAll(months, incomingWallets);
+
+      const fx = Array.isArray(payload) ? undefined : payload?.fx;
+      if (fx && typeof fx.brlPerUsd === 'number' && Number.isFinite(fx.brlPerUsd) && fx.brlPerUsd > 0) {
+        setUsdRate({ brlPerUsd: fx.brlPerUsd, asOf: typeof fx.asOf === 'string' ? fx.asOf : new Date().toISOString() });
+      }
     }
 
     window.addEventListener('message', onMessage);
     postToHub({ source: 'finance-tracker', type: 'request-savings-data' });
     return () => window.removeEventListener('message', onMessage);
-  }, [replaceAll]);
+  }, [replaceAll, setUsdRate]);
 
   return null;
 }

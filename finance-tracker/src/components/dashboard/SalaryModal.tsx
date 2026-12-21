@@ -5,11 +5,15 @@ import { ConfirmDialog } from '../shared/ConfirmDialog';
 import { AmountInput } from '../shared/AmountInput';
 import { useFinancialStore } from '../../store/financialStore';
 import { monthNameFull, formatBRL } from '../../utils/formatters';
-import { getTodayISO } from '../../utils/dateUtils';
+import { getTodayISO, getCurrentYearMonth } from '../../utils/dateUtils';
+import { useInvestmentSavingsStore } from '../../store/investmentSavingsStore';
+import { isUsableRate, usdToBRLCentavos } from '../../utils/usdSalary';
+import { formatCurrency } from '../../utils/formatters';
 import { postToHub } from '../../utils/orbitHub';
 import { salarySyncError } from '../../utils/salarySync';
 import type { SalaryReceipt } from '../../types';
 import { t } from '../../i18n';
+import { locale } from '../../i18n/lang';
 
 interface Props {
   year: number;
@@ -23,6 +27,15 @@ export function SalaryModal({ year, month, onClose }: Props) {
   const receipts = config?.receipts ?? [];
 
   const [planned, setPlanned] = useState(config?.plannedSalary ?? 0);
+  const storedSalaryUSD = useFinancialStore((s) => s.salaryUSD);
+  const setSalaryUSD = useFinancialStore((s) => s.setSalaryUSD);
+  const usdRate = useInvestmentSavingsStore((s) => s.usdRate);
+  const [salaryUSD, setSalaryUSDDraft] = useState(storedSalaryUSD);
+  const now = getCurrentYearMonth();
+  const notPast = year * 12 + month >= now.year * 12 + now.month;
+  // The expected salary follows the dollar salary for this month: it is worked out, not typed.
+  const followsUSD = salaryUSD > 0 && notPast && isUsableRate(usdRate);
+  const plannedFromUSD = followsUSD ? usdToBRLCentavos(salaryUSD, usdRate!.brlPerUsd) : planned;
 
   const [newAmount, setNewAmount] = useState(0);
   const [newDate, setNewDate] = useState(getTodayISO());
@@ -64,7 +77,9 @@ export function SalaryModal({ year, month, onClose }: Props) {
   }
 
   function handleSavePlanned() {
-    setMonthConfig(year, month, { plannedSalary: planned });
+    if (salaryUSD !== storedSalaryUSD) setSalaryUSD(salaryUSD);
+    // UsdSalarySync writes this month's figure (and the rate behind it) itself.
+    if (!followsUSD) setMonthConfig(year, month, { plannedSalary: planned });
   }
 
   function handleAddReceipt() {
@@ -115,8 +130,33 @@ export function SalaryModal({ year, month, onClose }: Props) {
           <label className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">
             {t('dash.expectedSalary')}
           </label>
-          <AmountInput value={planned} onChange={setPlanned} className="w-full" autoFocus />
-          <p className="text-xs text-slate-400 dark:text-slate-500 mt-1">{t('dash.expectedSalaryHint')}</p>
+          {followsUSD ? (
+            <div className="rounded-lg bg-slate-50 dark:bg-slate-800/50 px-3 py-2">
+              <div className="text-sm font-semibold text-slate-700 dark:text-slate-200">{formatBRL(plannedFromUSD)}</div>
+              <div className="text-xs text-slate-400 dark:text-slate-500">
+                {t('dash.expectedFromUsd', {
+                  usd: formatCurrency(salaryUSD, 'USD'),
+                  rate: usdRate!.brlPerUsd.toLocaleString('pt-BR', { minimumFractionDigits: 4, maximumFractionDigits: 4 }),
+                  date: new Date(usdRate!.asOf).toLocaleDateString(locale()),
+                })}
+              </div>
+            </div>
+          ) : (
+            <>
+              <AmountInput value={planned} onChange={setPlanned} className="w-full" autoFocus />
+              <p className="text-xs text-slate-400 dark:text-slate-500 mt-1">{t('dash.expectedSalaryHint')}</p>
+            </>
+          )}
+        </div>
+
+        <div>
+          <label className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">
+            {t('dash.salaryUsd')}
+          </label>
+          <AmountInput value={salaryUSD} onChange={setSalaryUSDDraft} currency="USD" placeholder={formatCurrency(0, 'USD')} className="w-full" aria-label={t('dash.salaryUsd')} />
+          <p className="text-xs text-slate-400 dark:text-slate-500 mt-1">
+            {salaryUSD > 0 && !isUsableRate(usdRate) ? t('dash.salaryUsdNoRate') : t('dash.salaryUsdHint')}
+          </p>
         </div>
 
         <div className="border-t border-slate-100 dark:border-slate-800 pt-4">
