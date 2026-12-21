@@ -143,3 +143,33 @@ export function walletMonthStats(summary: WalletSummary, year: number, month: nu
       .map(([date, rows]) => ({ date, rows, total: rows.reduce((s, e) => s + amountOf(e), 0) })),
   };
 }
+
+/**
+ * What each wallet person still has from this month's transfers: sent this month minus
+ * spent from it this month (never below 0), keyed by person. Household money, not spent:
+ * Insights counts it as leftover (selectors/salaryFlow.ts).
+ */
+export function walletLeftInMonth(
+  monthEntries: MonthlyEntry[],
+  monthEarnings: WalletEarning[] = []
+): Map<string, { left: number; inQuick: number; earnedLeft: number }> {
+  const out = new Map<string, { left: number; inQuick: number; earnedLeft: number }>();
+  const people = new Set([
+    ...monthEntries.filter((e) => e.walletTransferTo).map((e) => e.walletTransferTo!),
+    ...monthEarnings.map((e) => e.person),
+  ]);
+  for (const person of people) {
+    const transfers = monthEntries.filter((e) => e.walletTransferTo === person);
+    const sent = transfers.reduce((s, e) => s + amountOf(e), 0);
+    const earned = monthEarnings.filter((e) => e.person === person).reduce((s, e) => s + e.amount, 0);
+    const spent = monthEntries.filter((e) => e.paidFromWallet === person).reduce((s, e) => s + amountOf(e), 0);
+    // Spends use up what was sent first, then what she earned.
+    const left = Math.max(0, sent - spent);
+    const earnedLeft = Math.max(0, earned - Math.max(0, spent - sent));
+    if (left <= 0 && earnedLeft <= 0) continue;
+    // How much of the transfers sit in one-off spending (the rest is on the board).
+    const quick = transfers.filter((e) => e.isQuickExpense).reduce((s, e) => s + amountOf(e), 0);
+    out.set(person, { left, inQuick: Math.min(left, Math.round((left * quick) / (sent || 1))), earnedLeft });
+  }
+  return out;
+}

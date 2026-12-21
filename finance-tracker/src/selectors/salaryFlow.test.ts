@@ -40,4 +40,22 @@ describe('salaryFlow', () => {
     expect(f.spent).toBe(150_000);
     expect(f.caixinha).toBe(0);
   });
+
+  it('money sent to Joyce and not spent yet is leftover, not spending', () => {
+    const r = { ...base, actualSalary: 900_000, paid: 200_000, quickSpent: 150_000, paidOrPlanned: 200_000, paidOrPlannedSavings: 0, plannedSavings: 0 };
+    const f = salaryFlow(r, [{ person: 'joyce', left: 80_000, inQuick: 80_000 }]);
+    expect(f.quick).toBe(70_000);
+    expect(f.wallets).toEqual([{ person: 'joyce', left: 80_000 }]);
+    expect(f.left).toBe(900_000 - 200_000 - 70_000 - 80_000);
+    expect(f.totalLeft).toBe(f.left + 80_000);
+  });
+
+  it('what Joyce earned and has not spent adds to what is left, without touching the salary', () => {
+    const r = { ...base, actualSalary: 900_000, paid: 200_000, quickSpent: 150_000, paidOrPlanned: 200_000, paidOrPlannedSavings: 0, plannedSavings: 0 };
+    const f = salaryFlow(r, [{ person: 'joyce', left: 80_000, inQuick: 80_000, earnedLeft: 30_000 }]);
+    expect(f.salary).toBe(900_000);
+    expect(f.left).toBe(900_000 - 200_000 - 70_000 - 80_000);
+    expect(f.wallets).toEqual([{ person: 'joyce', left: 110_000 }]);
+    expect(f.totalLeft).toBe(f.left + 110_000);
+  });
 });
