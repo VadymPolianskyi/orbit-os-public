@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import { setLang } from '../i18n/lang';
-import { walletRemainders, walletSummary, walletPeople, walletMonthStats } from './walletSelectors';
+import { walletRemainders, walletSummary, walletPeople, walletMonthStats, walletLeftInMonth } from './walletSelectors';
 import { countableEntries, monthResto, quickSpentTotal, untrackedOf, untrackedByMonth } from './monthSelectors';
 import { quickExpenseEntries } from './quickExpenseSelectors';
 import { categorySpend, purchasePlanIds } from './categorySpend';
@@ -133,5 +133,16 @@ describe('walletMonthStats', () => {
     expect(st.byDay.map((d) => [d.date, d.total])).toEqual([['2026-12-16', R(150)], ['2026-12-14', R(300)]]);
     // A past month averages over all its days.
     expect(walletMonthStats(walletSummary(entries, 'joyce'), 2026, 11, '2026-12-18').perDay).toBe(Math.round(R(80) / 30));
+  });
+});
+
+describe('walletLeftInMonth', () => {
+  it('sent this month minus spent from it, split by where the transfer was logged', () => {
+    const e = (o: Partial<MonthlyEntry>) => ({ id: Math.random().toString(), year: 2027, month: 1, categoryId: 'c', name: 'x', plannedAmount: 0, isPaid: true, ...o }) as MonthlyEntry;
+    const m = walletLeftInMonth([
+      e({ walletTransferTo: 'joyce', plannedAmount: 100_000, actualAmount: 100_000, isQuickExpense: true }),
+      e({ paidFromWallet: 'joyce', plannedAmount: 30_000 }),
+    ]);
+    expect(m.get('joyce')).toEqual({ left: 70_000, inQuick: 70_000 });
   });
 });

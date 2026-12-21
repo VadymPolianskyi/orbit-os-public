@@ -25,28 +25,49 @@ export interface SalaryFlow {
   caixinha: number;
   /** Planned spending and savings not done yet (0 in the plan view). */
   due: number;
-  /** salary − spent − quick − saved − caixinha − due; negative = the plan doesn't fit. */
+  /** salary − spent − quick − saved − caixinha − wallets − due: still in the account; negative = the plan doesn't fit. */
   left: number;
+  /** Sent to someone's wallet this month and not spent by them yet — household money, part of what is left. */
+  wallets: { person: string; left: number }[];
+  /** left (when positive) + wallets: everything the household still has. */
+  totalLeft: number;
   /** Real money out already beyond what was received (0 if within it). */
   overspent: number;
 }
 
-export function salaryFlow(r: MonthResto): SalaryFlow {
+export interface WalletLeft {
+  person: string;
+  left: number;
+  /** How much of `left` was logged as one-off spending (the rest as board spending). */
+  inQuick: number;
+}
+
+export function salaryFlow(r: MonthResto, walletLeft: WalletLeft[] = []): SalaryFlow {
+  // Money sent to a wallet and not spent yet counted as money out; take it back out of
+  // spending and show it as leftover.
+  const walletQuick = walletLeft.reduce((s, w) => s + w.inQuick, 0);
+  const walletBoard = walletLeft.reduce((s, w) => s + w.left - w.inQuick, 0);
+  const wallets = walletLeft.map(({ person, left }) => ({ person, left }));
+  const walletTotal = walletQuick + walletBoard;
+  r = { ...r, quickSpent: Math.max(0, r.quickSpent - walletQuick) };
   const caixinha = Math.max(0, r.caixinhaNet);
   // A fatura a caixinha already held the money for left the account in an earlier month.
   const caixinhaCovered = Math.min(0, r.caixinhaNet);
 
   if (r.actualSalary === undefined) {
-    const spent = Math.max(0, r.planned + caixinhaCovered);
-    const left = r.plannedSalary - spent - r.quickSpent - r.plannedSavings - caixinha;
-    return { actual: false, salary: r.plannedSalary, spent, quick: r.quickSpent, saved: r.plannedSavings, caixinha, due: 0, left, overspent: 0 };
+    const spent = Math.max(0, r.planned - walletBoard + caixinhaCovered);
+    const left = r.plannedSalary - spent - r.quickSpent - r.plannedSavings - caixinha - walletTotal;
+    return {
+      actual: false, salary: r.plannedSalary, spent, quick: r.quickSpent, saved: r.plannedSavings, caixinha, due: 0,
+      left, wallets, totalLeft: Math.max(0, left) + walletTotal, overspent: 0,
+    };
   }
 
   const salary = r.actualSalary;
-  const spent = Math.max(0, r.paid + caixinhaCovered);
+  const spent = Math.max(0, r.paid - walletBoard + caixinhaCovered);
   const saved = r.paidSavings;
   const due = Math.max(0, r.paidOrPlanned - r.paid) + Math.max(0, r.paidOrPlannedSavings - r.paidSavings);
-  const out = spent + r.quickSpent + saved + caixinha;
+  const out = spent + r.quickSpent + saved + caixinha + walletTotal;
   return {
     actual: true,
     salary,
@@ -56,6 +77,8 @@ export function salaryFlow(r: MonthResto): SalaryFlow {
     caixinha,
     due,
     left: salary - out - due,
+    wallets,
+    totalLeft: Math.max(0, salary - out - due) + walletTotal,
     overspent: Math.max(0, out - salary),
   };
 }

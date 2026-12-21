@@ -13,6 +13,7 @@ import { SavingsYearChart } from '../components/insights/SavingsYearChart';
 import { CategoryTrendChart } from '../components/insights/CategoryTrendChart';
 import { ReportModal } from '../components/insights/ReportModal';
 import { SalaryFlowBar } from '../components/insights/SalaryFlowBar';
+import { walletLeftInMonth } from '../selectors/walletSelectors';
 import { CategoryPlannedVsActual } from '../components/insights/CategoryPlannedVsActual';
 import { CategoryMonthTrendList } from '../components/insights/CategoryMonthTrendList';
 import { CategoriesTab } from '../components/insights/CategoriesTab';
@@ -230,7 +231,7 @@ export function Insights() {
         <div className="space-y-5">
           <div className="bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 rounded-2xl p-5 shadow-sm">
             <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-200 mb-4">{t('insights.page.whereSalary')}</h3>
-            <SalaryFlowBar resto={monthResult} />
+            <SalaryFlowBar resto={monthResult} walletLeft={[...walletLeftInMonth(monthEntries)].map(([person, w]) => ({ person, ...w }))} />
           </div>
 
           <div className="bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 rounded-2xl p-5 shadow-sm">
