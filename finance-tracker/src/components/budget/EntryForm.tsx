@@ -11,6 +11,9 @@ import { getTodayISO } from '../../utils/dateUtils';
 import { t } from '../../i18n';
 import { WhoSpentPicker } from '../shared/WhoSpentPicker';
 import { currentPersonId } from '../../sync/people';
+import { PaidFromFields } from './PaidFromFields';
+import { caixinhaPaidFor, caixinhaSplitValid } from './paidFrom';
+import { useCaixinhaStore } from '../../store/caixinhaStore';
 
 interface Props {
   year: number;
@@ -42,6 +45,11 @@ export function EntryForm({ year, month, entry, initial, onSave, onClose }: Prop
 
   const lessonTemplate = entry?.templateId ? templates.find((tpl) => tpl.id === entry.templateId && tpl.lessons) : undefined;
   const [lessonsOpen, setLessonsOpen] = useState(false);
+  // A paid planned lançamento: where the money came from can be fixed afterwards.
+  const editsSource = !!entry?.isPaid && !entry.isQuickExpense && !entry.linkedCreditCardId;
+  const caixinhas = useCaixinhaStore((s) => s.caixinhas);
+  const [wallet, setWallet] = useState(entry?.paidFromWallet ?? '');
+  const [fromCaixinha, setFromCaixinha] = useState<Record<string, number>>(() => (entry ? caixinhaPaidFor(entry.id, useCaixinhaStore.getState().caixinhas) : {}));
 
   const availableSubs = subcategories.filter((s) => s.categoryId === categoryId);
 
@@ -93,7 +101,18 @@ export function EntryForm({ year, month, entry, initial, onSave, onClose }: Prop
       creditCardId: creditCardId || undefined,
       linkedCreditCardId: entry?.linkedCreditCardId,
       addedBy,
+      ...(editsSource ? { paidFromWallet: !creditCardId && wallet ? wallet : undefined } : {}),
     });
+    if (editsSource && entry) {
+      const before = caixinhaPaidFor(entry.id, useCaixinhaStore.getState().caixinhas);
+      const useCaixinhas = !wallet && !creditCardId;
+      for (const id of new Set([...Object.keys(before), ...Object.keys(fromCaixinha)])) {
+        const next = useCaixinhas ? (fromCaixinha[id] ?? 0) : 0;
+        if (next !== (before[id] ?? 0)) {
+          useCaixinhaStore.getState().setEntryPayment(id, entry.id, next, (paidDate || entry.paidDate || getTodayISO()).slice(0, 10), name.trim());
+        }
+      }
+    }
     onClose();
   }
 
@@ -216,6 +235,10 @@ export function EntryForm({ year, month, entry, initial, onSave, onClose }: Prop
           </div>
         )}
 
+        {editsSource && entry && !creditCardId && (
+          <PaidFromFields entryId={entry.id} amount={actualAmount} wallet={wallet} setWallet={setWallet} fromCaixinha={fromCaixinha} setFromCaixinha={setFromCaixinha} />
+        )}
+
         <div className="flex gap-2 pt-2">
           <button
             type="button"
@@ -226,7 +249,7 @@ export function EntryForm({ year, month, entry, initial, onSave, onClose }: Prop
           </button>
           <button
             type="submit"
-            disabled={!name.trim() || plannedAmount <= 0}
+            disabled={!name.trim() || plannedAmount <= 0 || (editsSource && !!entry && !wallet && !creditCardId && !caixinhaSplitValid(entry.id, actualAmount, fromCaixinha, caixinhas))}
             className="flex-1 bg-blue-600 text-white rounded-xl py-2.5 text-sm font-medium hover:bg-blue-700 disabled:opacity-50 transition-colors"
           >
             {entry ? t('common.save') : t('budgetA.form.add')}

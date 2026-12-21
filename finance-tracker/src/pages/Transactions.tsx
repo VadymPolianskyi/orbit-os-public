@@ -33,24 +33,31 @@ export function Transactions() {
     <div>
       {/* The pages below pull their sticky header up by the page padding (-mt-3/6/8): the
           margin under the tabs matches it, so that header starts under the tabs, never over them. */}
-      <div role="tablist" aria-label={t('tx.switch')} className="relative z-30 mb-3 sm:mb-6 lg:mb-8 flex w-full sm:inline-flex sm:w-auto rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-1 shadow-sm">
-        {opts.map(({ id, label, hint, Icon }) => (
-          <button
-            key={id}
-            role="tab"
-            aria-selected={view === id}
-            title={hint}
-            onClick={() => choose(id)}
-            className={`flex flex-1 sm:flex-none items-center justify-center gap-2 whitespace-nowrap rounded-lg px-4 py-2 text-sm font-medium transition-colors ${
-              view === id
-                ? 'bg-blue-600 text-white shadow-sm'
-                : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 hover:dark:bg-slate-800'
-            }`}
-          >
-            <Icon size={15} className="shrink-0" />
-            {label}
-          </button>
-        ))}
+      <div role="tablist" aria-label={t('tx.switch')} className="relative z-30 mb-3 sm:mb-6 lg:mb-8 grid grid-cols-2 gap-2 sm:gap-3">
+        {opts.map(({ id, label, hint, Icon }) => {
+          const on = view === id;
+          return (
+            <button
+              key={id}
+              role="tab"
+              aria-selected={on}
+              onClick={() => choose(id)}
+              className={`flex items-center gap-3 rounded-2xl border-2 px-3 py-2.5 sm:px-4 sm:py-3 text-left transition-colors ${
+                on
+                  ? 'border-blue-600 bg-blue-50 dark:bg-blue-500/15 dark:border-blue-500'
+                  : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-slate-300 hover:dark:border-slate-600'
+              }`}
+            >
+              <span className={`shrink-0 rounded-xl p-2 ${on ? 'bg-blue-600 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400'}`}>
+                <Icon size={18} />
+              </span>
+              <span className="min-w-0">
+                <span className={`block text-sm sm:text-base font-semibold ${on ? 'text-blue-700 dark:text-blue-300' : 'text-slate-700 dark:text-slate-200'}`}>{label}</span>
+                <span className="hidden sm:block text-xs text-slate-500 dark:text-slate-400 truncate">{hint}</span>
+              </span>
+            </button>
+          );
+        })}
       </div>
       {view === 'avulsos' ? <Spending /> : <Ledger />}
     </div>

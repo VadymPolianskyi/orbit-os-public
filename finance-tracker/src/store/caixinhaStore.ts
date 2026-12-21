@@ -58,6 +58,11 @@ interface CaixinhaState {
   /** Called when a lançamento is un-paid or deleted: the money goes back into the caixinha. */
   clearEntryPayments: (entryId: string) => void;
   /**
+   * What this caixinha paid toward `entryId`, set after the fact (edit of a paid entry):
+   * its payment movements for the entry become one of `amount` (none when 0).
+   */
+  setEntryPayment: (id: string, entryId: string, amount: number, date: string, note?: string) => void;
+  /**
    * A planned lançamento was paid on a card: money reserved for it (`forEntryIds`)
    * now covers that purchase's parcelas (`purchaseEntryId`). A deposit shared with
    * other lançamentos is split: its share for this one becomes a deposit of its own,
@@ -155,6 +160,16 @@ export const useCaixinhaStore = create<CaixinhaState>()(
           }),
         }));
       },
+      setEntryPayment: (id, entryId, amount, date, note) =>
+        set((s) => ({
+          caixinhas: patch(s.caixinhas, id, (c) => ({
+            ...c,
+            movements: [
+              ...c.movements.filter((m) => !(m.type === 'payment' && m.entryId === entryId)),
+              ...(amount > 0 ? [{ id: nanoid(), type: 'payment' as const, amount, date, entryId, note }] : []),
+            ],
+          })),
+        })),
       clearEntryPayments: (entryId) =>
         set((s) =>
           s.caixinhas.some((c) => c.movements.some((m) => m.type === 'payment' && m.entryId === entryId))

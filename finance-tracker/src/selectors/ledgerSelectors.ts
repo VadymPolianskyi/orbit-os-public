@@ -155,3 +155,11 @@ export function groupByDay(rows: LedgerRow[]): { date: string; rows: LedgerRow[]
   }
   return out;
 }
+
+/**
+ * The Extrato lists what was done: a planned lançamento shows up once it is paid (in part
+ * or in full), never while it is only a plan. Plans live in Orçamento and Pagamentos.
+ */
+export function doneRows(rows: LedgerRow[]): LedgerRow[] {
+  return rows.filter((r) => !(r.kind === 'planned' && r.status !== 'paid'));
+}
