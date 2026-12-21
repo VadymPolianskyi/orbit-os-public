@@ -11,7 +11,7 @@ import { useSavingsStore } from '../store/savingsStore';
 import { useEntryEditor } from '../components/budget/useEntryEditor';
 import { useCaixinhaActions } from '../components/caixinhas/useCaixinhaActions';
 import { AddedByBadge } from '../components/shared/AddedByBadge';
-import { buildLedger, groupByDay, ledgerTotals, type LedgerKind, type LedgerRow } from '../selectors/ledgerSelectors';
+import { buildLedger, doneRows, groupByDay, ledgerTotals, type LedgerKind, type LedgerRow } from '../selectors/ledgerSelectors';
 import { matchesQuery } from '../selectors/caixinhaSelectors';
 import { formatBRL, monthNameFull } from '../utils/formatters';
 import { formatDayHeader, getCurrentYearMonth } from '../utils/dateUtils';
@@ -19,7 +19,6 @@ import { t, type TKey } from '../i18n';
 
 type Period = 'month' | 'year' | 'all';
 type KindFilter = 'all' | LedgerKind;
-type StatusFilter = 'all' | 'paid' | 'pending';
 /** 'all', 'account' (no card) or a card id. */
 type MethodFilter = string;
 
@@ -47,7 +46,6 @@ export function Ledger() {
   const [year, setYear] = useState(now.year);
   const [month, setMonth] = useState(now.month);
   const [kind, setKind] = useState<KindFilter>('all');
-  const [status, setStatus] = useState<StatusFilter>('all');
   const [method, setMethod] = useState<MethodFilter>('all');
   const [categoryId, setCategoryId] = useState('all');
   const [query, setQuery] = useState('');
@@ -62,7 +60,7 @@ export function Ledger() {
   const caixinhaActions = useCaixinhaActions();
   const navigate = useNavigate();
 
-  const all = useMemo(() => buildLedger({ entries, caixinhas, savings, goals }), [entries, caixinhas, savings, goals]);
+  const all = useMemo(() => doneRows(buildLedger({ entries, caixinhas, savings, goals })), [entries, caixinhas, savings, goals]);
   const catById = useMemo(() => new Map(categories.map((c) => [c.id, c])), [categories]);
   const cardById = useMemo(() => new Map(cards.map((c) => [c.id, c])), [cards]);
 
@@ -74,17 +72,16 @@ export function Ledger() {
       if (period === 'year' && r.year !== year) return false;
     }
     if (kind !== 'all' && r.kind !== kind) return false;
-    if (status !== 'all' && r.status !== status) return false;
     if (method === 'account' && r.cardId) return false;
     if (method !== 'all' && method !== 'account' && r.cardId !== method) return false;
     if (categoryId !== 'all' && r.categoryId !== categoryId) return false;
     if (searching && !matchesQuery(query, r.name, r.comment, r.categoryId ? catById.get(r.categoryId)?.name : undefined)) return false;
     return true;
-  }), [all, searching, period, year, month, kind, status, method, categoryId, query, catById]);
+  }), [all, searching, period, year, month, kind, method, categoryId, query, catById]);
 
   const totals = ledgerTotals(rows);
   const days = groupByDay(rows);
-  const filtered = kind !== 'all' || status !== 'all' || method !== 'all' || categoryId !== 'all' || searching;
+  const filtered = kind !== 'all' || method !== 'all' || categoryId !== 'all' || searching;
 
   function step(d: -1 | 1) {
     if (period === 'year') return setYear((y) => y + d);
@@ -93,7 +90,7 @@ export function Ledger() {
     setMonth((idx % 12) + 1);
   }
   function clearFilters() {
-    setKind('all'); setStatus('all'); setMethod('all'); setCategoryId('all'); setQuery('');
+    setKind('all'); setMethod('all'); setCategoryId('all'); setQuery('');
   }
   function openRow(r: LedgerRow) {
     if (r.entry) {
@@ -167,11 +164,6 @@ export function Ledger() {
           ))}
         </div>
         <div className="flex items-center gap-2 overflow-x-auto sm:flex-wrap pb-0.5 [&>*]:shrink-0">
-          <select aria-label={t('ledger.status')} value={status} onChange={(e) => setStatus(e.target.value as StatusFilter)} className={SELECT}>
-            <option value="all">{t('ledger.statusAll')}</option>
-            <option value="paid">{t('ledger.statusPaid')}</option>
-            <option value="pending">{t('ledger.statusPending')}</option>
-          </select>
           <select aria-label={t('ledger.method')} value={method} onChange={(e) => setMethod(e.target.value)} className={SELECT}>
             <option value="all">{t('ledger.methodAll')}</option>
             <option value="account">{t('ledger.methodAccount')}</option>
@@ -190,9 +182,8 @@ export function Ledger() {
       </div>
 
       {/* Totals for what is shown */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
         <Stat label={t('ledger.statSpent')} value={formatBRL(totals.spent)} cls="text-slate-800 dark:text-slate-100" sub={t('ledger.statSpentHint')} />
-        <Stat label={t('ledger.statPending')} value={formatBRL(totals.pending)} cls="text-amber-600 dark:text-amber-400" />
         <Stat label={t('ledger.statSetAside')} value={formatBRL(totals.setAside)} cls="text-sky-700 dark:text-sky-300" />
         <Stat label={t('ledger.statCount')} value={String(rows.length)} cls="text-slate-800 dark:text-slate-100" sub={periodLabel} />
       </div>
