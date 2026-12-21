@@ -1,0 +1,80 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  * {
+    box-sizing: border-box;
+  }
+  body {
+    margin: 0;
+    background-color: #f8fafc;
+    color: #1e293b;
+    font-family: 'Inter', system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    transition: background-color 200ms ease, color 200ms ease; /* theme switch fades instead of flashing */
+  }
+  .dark body {
+    background-color: #0f172a;
+    color: #e2e8f0;
+  }
+  #root {
+    min-height: 100vh;
+  }
+}
+
+/* Keyboard focus: one consistent teal ring on everything focusable. Mouse clicks don't show it. */
+@layer base {
+  :focus-visible {
+    outline: 2px solid #14b8a6;
+    outline-offset: 2px;
+  }
+  .dark :focus-visible {
+    outline-color: #2dd4bf;
+  }
+  input:focus-visible,
+  textarea:focus-visible,
+  select:focus-visible {
+    outline: none; /* these draw their own focus ring */
+  }
+  button {
+    -webkit-tap-highlight-color: transparent;
+  }
+}
+
+@layer utilities {
+  .scrollbar-thin {
+    scrollbar-width: thin;
+    scrollbar-color: #cbd5e1 transparent;
+  }
+}
+
+
+@layer utilities {
+  .tabular-nums { font-variant-numeric: tabular-nums; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 1ms !important; transition-duration: 1ms !important; }
+}
+
+/* Touch screens: iOS zooms the whole page into any field whose text is under 16px, which on a
+   tablet throws the layout off screen behind the keyboard. 16px stops the zoom. */
+@media (pointer: coarse) {
+  input:not([type='checkbox']):not([type='radio']):not([type='range']),
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}
+
+/* Touch screens have no hover, so row actions revealed by `opacity-0 group-hover:opacity-100`
+   (edit, delete, …) would never appear on a phone or tablet. Show them there. Hover-only
+   tooltips (pointer-events-none) stay hidden: always shown, they'd cover the page. */
+@media (hover: none) {
+  .opacity-0[class*='group-hover:opacity-100']:not(.pointer-events-none),
+  .opacity-0[class*='group-hover/row:opacity-100']:not(.pointer-events-none),
+  .opacity-0[class*='group-hover/col:opacity-100']:not(.pointer-events-none),
+  .opacity-0[class*='group-hover/wt:opacity-100']:not(.pointer-events-none) {
+    opacity: 1;
+  }
+}

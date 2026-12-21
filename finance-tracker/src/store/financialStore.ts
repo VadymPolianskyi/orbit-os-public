@@ -1,0 +1,662 @@
+import { create } from 'zustand';
+import { persist, createJSONStorage } from 'zustand/middleware';
+import { guardedStorage } from '../utils/guardedStorage';
+import { nanoid } from './nanoid';
+import { currentPersonId } from '../sync/people';
+import { markEntriesAddedBy, OWNER_ID } from '../utils/addedBy';
+
+import type { MonthlyEntry, MonthConfig, SpendingTemplate, InstallmentPlan, SalaryReceipt } from '../types';
+import { useTemplateStore } from './templateStore';
+import { useCategoryStore } from './categoryStore';
+import { useInstallmentStore } from './installmentStore';
+import { useDebtStore } from './debtStore';
+import { useShoppingStore } from './shoppingStore';
+import { useVehicleStore } from './vehicleStore';
+import { useCaixinhaStore } from './caixinhaStore';
+import { normalizeName } from '../utils/normalizeName';
+import { getTodayISO } from '../utils/dateUtils';
+import { TAX_TYPES, predictTaxAmount } from '../selectors/taxSelectors';
+import { templateMonthAmount } from '../selectors/recurringDebtSelectors';
+
+/**
+ * Id for an entry the app generates (template, parcela, tax forecast). Deterministic, so
+ * two people opening the same month at once generate the SAME entry, which the sync merge
+ * then keeps once instead of twice. Falls back to a random id if that one is taken.
+ */
+export function stableEntryId(base: string, entries: { id: string }[]): string {
+  return entries.some((e) => e.id === base) ? nanoid() : base;
+}
+
+
+const creditOf = (e: MonthlyEntry) => (e.advanceCredits ?? []).reduce((s, c) => s + c.amount, 0);
+
+interface FinancialState {
+  entries: MonthlyEntry[];
+  monthConfigs: MonthConfig[];
+  // year → months(1-12) whose predicted tax entry the user deleted — same shape
+  // and purpose as SpendingTemplate.skippedMonths, so generateTaxEntries()
+  // doesn't recreate a "Receita Federal" prediction that was deliberately removed.
+  skippedTaxMonths: Record<number, number[]>;
+
+  // Entry CRUD
+  addEntry: (e: Omit<MonthlyEntry, 'id'>) => string;
+  updateEntry: (id: string, e: Partial<MonthlyEntry>) => void;
+  deleteEntry: (id: string) => void;
+  /** `paidDate` (YYYY-MM-DD) defaults to today. */
+  togglePaid: (id: string, actualAmount?: number, paidDate?: string) => void;
+
+  // Records a payment toward an entry — adds `amountNow` on top of whatever was
+  // already paid. `markComplete` forces isPaid even if the running total is
+  // still short of plannedAmount (e.g. you're settling for less than planned);
+  // otherwise it's auto-derived from the total reaching plannedAmount, so a
+  // partial payment that happens to complete the bill still closes it out.
+  /** `paidDate` (YYYY-MM-DD) is when the money actually left — defaults to today. */
+  recordPayment: (id: string, amountNow: number, markComplete: boolean, paidDate?: string, nativeNow?: number) => void;
+  // Clears any payment progress (partial or full) back to "unpaid".
+  resetPayment: (id: string) => void;
+  /**
+   * Undoes `payEntryOnCard` (store/cardPurchase.ts): the parcelas go, the entry is an
+   * account payment again and caixinha money moves back to it. Called by un-paying
+   * and resetting; a no-op for any other entry.
+   */
+  undoCardPayment: (id: string) => void;
+  /**
+   * Paid adiantado: the fatura `fromId` was paid above its plan and the extra comes
+   * off later faturas — lowers each target's plannedAmount and records it both ways.
+   */
+  recordAdvance: (fromId: string, targets: { entryId: string; amount: number }[]) => void;
+  /** Gives back every discount `fromId` put on later faturas (un-paid or deleted). */
+  undoAdvance: (fromId: string) => void;
+
+  // Move an entry to a different year/month (e.g. postpone a bill to next month)
+  moveEntry: (id: string, year: number, month: number) => void;
+
+  // Bulk: re-tag every entry matching a category (or one specific subcategory,
+  // when subcategoryId is given) to a different category/subcategory. Returns
+  // how many entries were changed.
+  reassignCategory: (
+    from: { categoryId: string; subcategoryId?: string },
+    to: { categoryId: string; subcategoryId?: string }
+  ) => number;
+
+  // Bulk: generate from templates
+  generateFromTemplates: (year: number, month: number, templates: SpendingTemplate[]) => void;
+
+  // Bulk: generate predicted Simples Nacional / Receita Federal entries for a
+  // month, if they don't exist yet (see selectors/taxSelectors.ts)
+  generateTaxEntries: (year: number, month: number) => void;
+
+  // Template sync — push template changes to all already-generated entries, and
+  // remove entries whose year/month is no longer covered by the (possibly just
+  // edited) recurringMonths/recurringYears/skippedMonths.
+  syncTemplateEntries: (templateId: string, template: Pick<SpendingTemplate, 'name' | 'plannedAmount' | 'monthlyAmounts' | 'categoryId' | 'subcategoryId' | 'dueDayOfMonth' | 'creditCardId' | 'linkedCreditCardId' | 'paysCardId' | 'recurringMonths' | 'recurringMonthsByYear' | 'recurringYears' | 'skippedMonths' | 'currency' | 'nativePlannedAmount' | 'lessons'>) => void;
+
+  // Credit card bill sync — recalculate a bill entry's amount from its charges
+  syncCreditCardBill: (creditCardId: string, year: number, month: number) => void;
+
+  // Installment plan sync — creates one entry per month in the plan range
+  syncInstallmentEntries: (plan: InstallmentPlan) => void;
+  removeInstallmentEntries: (planId: string) => void;
+
+  // Delete cascades — detach (never delete) entries still pointing at a deleted
+  // credit card / template, so historical entries survive without a dangling id.
+  clearCreditCardRefs: (creditCardId: string) => void;
+  clearTemplateRefs: (templateId: string) => void;
+
+  // Month config
+  setMonthConfig: (year: number, month: number, config: Partial<Omit<MonthConfig, 'year' | 'month'>>) => void;
+  getMonthConfig: (year: number, month: number) => MonthConfig | undefined;
+
+  // Salary receipts — one or more partial deposits toward a month's salary.
+  // Keeps MonthConfig.actualSalary in sync as their sum so every existing
+  // consumer of actualSalary keeps working unchanged.
+  addSalaryReceipt: (year: number, month: number, receipt: Omit<SalaryReceipt, 'id'>) => SalaryReceipt;
+  deleteSalaryReceipt: (year: number, month: number, receiptId: string) => void;
+
+  // Selectors
+  getEntriesForMonth: (year: number, month: number) => MonthlyEntry[];
+  getEntriesForYear: (year: number) => MonthlyEntry[];
+
+  // Import — skippedTaxMonths is only replaced when the file carries it
+  importData: (entries: MonthlyEntry[], configs: MonthConfig[], skippedTaxMonths?: Record<number, number[]>) => void;
+}
+
+// A "Receita Federal" (TAX_TYPES) entry under Impostos — the thing generateTaxEntries() looks for.
+function isTrackedTaxEntry(entry: MonthlyEntry): boolean {
+  const impostos = useCategoryStore
+    .getState()
+    .categories.find((c) => normalizeName(c.name) === normalizeName('Impostos'));
+  return (
+    !!impostos &&
+    entry.categoryId === impostos.id &&
+    TAX_TYPES.some((t) => normalizeName(t) === normalizeName(entry.name))
+  );
+}
+
+export const useFinancialStore = create<FinancialState>()(
+  persist(
+    (set, get) => ({
+      entries: [],
+      monthConfigs: [],
+      skippedTaxMonths: {},
+
+      addEntry: (e) => {
+        const id = nanoid();
+        // Who added it (shared household data): whoever is using the app now, unless the
+        // caller already says. Generated entries go through the generators, not here.
+        // A form that passes `addedBy: undefined` on purpose means "comum" (nobody's).
+        const addedBy = 'addedBy' in e ? e.addedBy : currentPersonId() ?? undefined;
+        set((s) => ({ entries: [...s.entries, addedBy ? { ...e, id, addedBy } : { ...e, id }] }));
+        return id;
+      },
+      updateEntry: (id, e) => {
+        set((s) => ({
+          entries: s.entries.map((x) => (x.id === id ? { ...x, ...e } : x)),
+        }));
+      },
+      deleteEntry: (id) => {
+        const entry = get().entries.find((e) => e.id === id);
+        // If this came from a recurring template, mark that exact year+month as skipped —
+        // otherwise the next generateFromTemplates() call (e.g. just navigating back to this
+        // month) recreates it, since it only checks "does an entry for this template already
+        // exist this month", not "did the user delete one". Installment-plan entries aren't
+        // affected: syncInstallmentEntries manages its own range, unrelated to this.
+        if (entry?.templateId) {
+          useTemplateStore.getState().addSkippedMonth(entry.templateId, entry.year, entry.month);
+        }
+        // Same idea for a generated tax prediction: generateTaxEntries() only checks
+        // "is there a Receita Federal entry this month", so without a marker it
+        // would just recreate the one the user deleted.
+        const isTaxEntry = entry && (entry.isTaxPrediction || isTrackedTaxEntry(entry));
+        // A parcelado card purchase owns its plan: the parcelas only exist
+        // because of it, so they go with it (the confirm dialog says so).
+        const purchasePlanId = entry?.purchaseInstallmentPlanId;
+        if (purchasePlanId) {
+          useInstallmentStore.getState().deletePlan(purchasePlanId);
+          useDebtStore.getState().clearInstallmentPlanRefs(purchasePlanId);
+        }
+        // A shopping-list item it paid for stays bought (with its frozen amount), just unlinked.
+        useShoppingStore.getState().clearEntryRefs(id);
+        // A Garagem expense that created it keeps its own record, just unlinked.
+        useVehicleStore.getState().clearEntryRefs(id);
+        // Caixinha money that paid it goes back into the caixinha.
+        useCaixinhaStore.getState().clearEntryPayments(id);
+        // Paid adiantado: the later faturas get their discount back.
+        get().undoAdvance(id);
+        set((s) => {
+          // A fatura that carried a discount is gone: the faturas that paid it ahead forget it.
+          const entries = s.entries.filter((x) => x.id !== id).map((x) =>
+            x.advancedTo?.some((a) => a.entryId === id)
+              ? { ...x, advancedTo: x.advancedTo.filter((a) => a.entryId !== id) }
+              : x);
+          if (!entry || !isTaxEntry) return { entries };
+          const forYear = s.skippedTaxMonths[entry.year] ?? [];
+          if (forYear.includes(entry.month)) return { entries };
+          return {
+            entries,
+            skippedTaxMonths: { ...s.skippedTaxMonths, [entry.year]: [...forYear, entry.month].sort((a, b) => a - b) },
+          };
+        });
+      },
+
+      moveEntry: (id, year, month) => {
+        set((s) => ({
+          entries: s.entries.map((e) => {
+            if (e.id !== id || (e.year === year && e.month === month)) return e;
+            // Detach from its recurring template / installment plan — moved entries
+            // become standalone so the original series isn't disrupted and won't
+            // later get wiped out by syncInstallmentEntries/generateFromTemplates.
+            return { ...e, year, month, templateId: undefined, installmentPlanId: undefined };
+          }),
+        }));
+      },
+
+      reassignCategory: (from, to) => {
+        const matches = (e: MonthlyEntry) =>
+          e.categoryId === from.categoryId &&
+          (from.subcategoryId === undefined || e.subcategoryId === from.subcategoryId);
+        const count = get().entries.filter(matches).length;
+        set((s) => ({
+          entries: s.entries.map((e) =>
+            matches(e) ? { ...e, categoryId: to.categoryId, subcategoryId: to.subcategoryId } : e
+          ),
+        }));
+        return count;
+      },
+
+      togglePaid: (id, actualAmount, paidDate) => {
+        const entry = get().entries.find((e) => e.id === id);
+        if (!entry) return;
+        const nowPaid = !entry.isPaid;
+        // Un-paying: whatever a caixinha paid toward it goes back into the caixinha,
+        // and a discount it gave later faturas (paid adiantado) is taken back.
+        if (!nowPaid) {
+          get().undoCardPayment(id);
+          useCaixinhaStore.getState().clearEntryPayments(id);
+          get().undoAdvance(id);
+        }
+        set((s) => ({
+          entries: s.entries.map((x) =>
+            x.id === id
+              ? {
+                  ...x,
+                  isPaid: nowPaid,
+                  paidDate: nowPaid ? (paidDate ?? getTodayISO()) : undefined,
+                  actualAmount: nowPaid ? (actualAmount ?? x.plannedAmount) : undefined,
+                  nativePaidAmount: nowPaid && x.currency ? x.nativePlannedAmount : undefined,
+                  // A planned payment made from someone's wallet stops being one when un-paid.
+                  paidFromWallet: nowPaid || x.isQuickExpense ? x.paidFromWallet : undefined,
+                }
+              : x
+          ),
+        }));
+      },
+
+      recordPayment: (id, amountNow, markComplete, paidDate, nativeNow) => {
+        const entry = get().entries.find((e) => e.id === id);
+        if (!entry) return;
+        const cumulative = (entry.actualAmount ?? 0) + amountNow;
+        // A foreign-currency bill is settled by the dollars, not by however
+        // many reais they happened to cost that day.
+        const foreign = !!entry.currency && nativeNow !== undefined;
+        const nativeCumulative = foreign ? (entry.nativePaidAmount ?? 0) + nativeNow : undefined;
+        const isPaid = markComplete || (foreign && entry.nativePlannedAmount
+          ? nativeCumulative! >= entry.nativePlannedAmount
+          : cumulative >= entry.plannedAmount);
+        set((s) => ({
+          entries: s.entries.map((x) =>
+            x.id === id
+              ? {
+                  ...x,
+                  isPaid,
+                  actualAmount: cumulative,
+                  paidDate: paidDate ?? getTodayISO(),
+                  ...(foreign ? { nativePaidAmount: nativeCumulative } : {}),
+                }
+              : x
+          ),
+        }));
+      },
+
+      recordAdvance: (fromId, targets) => {
+        const valid = targets.filter((t) => t.amount > 0 && t.entryId !== fromId);
+        if (valid.length === 0) return;
+        const by = new Map(valid.map((t) => [t.entryId, t.amount]));
+        set((s) => ({
+          entries: s.entries.map((e) => {
+            if (e.id === fromId) return { ...e, advancedTo: [...(e.advancedTo ?? []), ...valid] };
+            const amount = by.get(e.id);
+            if (!amount) return e;
+            return {
+              ...e,
+              plannedAmount: Math.max(0, e.plannedAmount - amount),
+              advanceCredits: [...(e.advanceCredits ?? []), { fromEntryId: fromId, amount }],
+            };
+          }),
+        }));
+      },
+
+      undoAdvance: (fromId) => {
+        const from = get().entries.find((e) => e.id === fromId);
+        if (!from?.advancedTo?.length) return;
+        set((s) => ({
+          entries: s.entries.map((e) => {
+            if (e.id === fromId) return { ...e, advancedTo: undefined };
+            const mine = (e.advanceCredits ?? []).filter((c) => c.fromEntryId === fromId);
+            if (mine.length === 0) return e;
+            const rest = e.advanceCredits!.filter((c) => c.fromEntryId !== fromId);
+            return {
+              ...e,
+              plannedAmount: e.plannedAmount + mine.reduce((sum, c) => sum + c.amount, 0),
+              advanceCredits: rest.length ? rest : undefined,
+            };
+          }),
+        }));
+      },
+
+      undoCardPayment: (id) => {
+        const entry = get().entries.find((e) => e.id === id);
+        if (!entry?.paidOnCard) return;
+        const planId = entry.purchaseInstallmentPlanId;
+        if (planId) {
+          useInstallmentStore.getState().deletePlan(planId);
+          useDebtStore.getState().clearInstallmentPlanRefs(planId);
+        }
+        useCaixinhaStore.getState().reservationsToEntry(id);
+        set((s) => ({
+          entries: s.entries.map((x) =>
+            x.id === id ? { ...x, creditCardId: undefined, paidOnCard: undefined, purchaseInstallmentPlanId: undefined } : x
+          ),
+        }));
+      },
+
+      resetPayment: (id) => {
+        get().undoCardPayment(id);
+        useCaixinhaStore.getState().clearEntryPayments(id);
+        get().undoAdvance(id);
+        set((s) => ({
+          entries: s.entries.map((x) =>
+            x.id === id ? { ...x, isPaid: false, actualAmount: undefined, paidDate: undefined, nativePaidAmount: undefined, paidFromWallet: x.isQuickExpense ? x.paidFromWallet : undefined } : x
+          ),
+        }));
+      },
+
+      syncInstallmentEntries: (plan) => {
+        const existing = get().entries.filter((e) => e.installmentPlanId === plan.id);
+        const existingKeys = new Set(existing.map((e) => `${e.year}-${e.month}`));
+        const toAdd: MonthlyEntry[] = [];
+        let year = plan.startYear;
+        let month = plan.startMonth;
+        for (let i = 0; i < plan.numberOfMonths; i++) {
+          const key = `${year}-${month}`;
+          if (!existingKeys.has(key)) {
+            toAdd.push({
+              id: stableEntryId(`inst-${plan.id}-${year}-${month}`, get().entries),
+              year,
+              month,
+              installmentPlanId: plan.id,
+              categoryId: plan.categoryId,
+              subcategoryId: plan.subcategoryId,
+              name: plan.name,
+              plannedAmount: plan.monthlyAmount,
+              isPaid: false,
+              dueDayOfMonth: plan.dueDayOfMonth,
+              comment: plan.comment,
+              creditCardId: plan.creditCardId,
+            });
+          } else {
+            // Update fields if plan changed
+            set((s) => ({
+              entries: s.entries.map((e) =>
+                e.installmentPlanId === plan.id && e.year === year && e.month === month
+                  ? {
+                      ...e,
+                      plannedAmount: plan.monthlyAmount,
+                      name: plan.name,
+                      dueDayOfMonth: plan.dueDayOfMonth,
+                      creditCardId: plan.creditCardId ?? undefined,
+                      categoryId: plan.categoryId,
+                      subcategoryId: plan.subcategoryId,
+                    }
+                  : e
+              ),
+            }));
+          }
+          month++;
+          if (month > 12) { month = 1; year++; }
+        }
+        // Remove entries beyond new range
+        const validKeys = new Set<string>();
+        let vy = plan.startYear, vm = plan.startMonth;
+        for (let i = 0; i < plan.numberOfMonths; i++) {
+          validKeys.add(`${vy}-${vm}`);
+          vm++; if (vm > 12) { vm = 1; vy++; }
+        }
+        set((s) => ({
+          entries: [
+            ...s.entries.filter((e) => {
+              if (e.installmentPlanId !== plan.id) return true;
+              return validKeys.has(`${e.year}-${e.month}`);
+            }),
+            ...toAdd,
+          ],
+        }));
+      },
+
+      syncTemplateEntries: (templateId, template) => {
+        // Mirrors getTemplatesForMonth's own validity check (templateStore.ts) — an
+        // entry whose year/month no longer passes this is stale and gets dropped,
+        // the same way syncInstallmentEntries drops entries beyond a shrunk range.
+        const isValidMonth = (year: number, month: number) => {
+          const months = template.recurringMonthsByYear?.[year] ?? template.recurringMonths;
+          const monthsOk = !months || months.length === 0 || months.includes(month);
+          const yearsOk = !template.recurringYears || template.recurringYears.length === 0 || template.recurringYears.includes(year);
+          const notSkipped = !template.skippedMonths?.[year]?.includes(month);
+          return monthsOk && yearsOk && notSkipped;
+        };
+        set((s) => ({
+          entries: s.entries
+            .filter((e) => e.templateId !== templateId || isValidMonth(e.year, e.month))
+            .map((e) => {
+              if (e.templateId !== templateId) return e;
+              return {
+                ...e,
+                name: template.name,
+                categoryId: template.categoryId,
+                subcategoryId: template.subcategoryId,
+                dueDayOfMonth: template.dueDayOfMonth,
+                // A discount from a fatura paid adiantado stays off the new amount.
+                plannedAmount: Math.max(0, templateMonthAmount(template, e.year, e.month) - creditOf(e)),
+                // Paid on a card instead of from the account: that stays a fact.
+                creditCardId: e.paidOnCard ? e.creditCardId : template.creditCardId ?? undefined,
+                linkedCreditCardId: template.linkedCreditCardId ?? undefined,
+                paysCardId: template.paysCardId ?? undefined,
+                // A payment already made in a currency stays a fact in it.
+                currency: e.nativePaidAmount !== undefined ? e.currency : template.currency,
+                nativePlannedAmount: template.currency ? template.nativePlannedAmount : undefined,
+              };
+            }),
+        }));
+      },
+
+      removeInstallmentEntries: (planId) =>
+        set((s) => ({ entries: s.entries.filter((e) => e.installmentPlanId !== planId) })),
+
+      clearCreditCardRefs: (creditCardId) =>
+        set((s) => ({
+          entries: s.entries.map((e) =>
+            e.creditCardId === creditCardId || e.linkedCreditCardId === creditCardId || e.paysCardId === creditCardId
+              ? {
+                  ...e,
+                  paysCardId: e.paysCardId === creditCardId ? undefined : e.paysCardId,
+                  creditCardId: e.creditCardId === creditCardId ? undefined : e.creditCardId,
+                  paidOnCard: e.creditCardId === creditCardId ? undefined : e.paidOnCard,
+                  linkedCreditCardId: e.linkedCreditCardId === creditCardId ? undefined : e.linkedCreditCardId,
+                }
+              : e
+          ),
+        })),
+
+      clearTemplateRefs: (templateId) =>
+        set((s) => ({
+          entries: s.entries.map((e) => (e.templateId === templateId ? { ...e, templateId: undefined } : e)),
+        })),
+
+      syncCreditCardBill: (creditCardId, year, month) => {
+        const all = get().entries.filter((e) => e.year === year && e.month === month);
+        const charges = all.filter((e) => e.creditCardId === creditCardId && !e.linkedCreditCardId);
+        const billEntry = all.find((e) => e.linkedCreditCardId === creditCardId);
+        if (!billEntry) return;
+        const sum = charges.reduce((s, e) => s + e.plannedAmount, 0);
+        if (sum > 0 && sum !== billEntry.plannedAmount) {
+          set((s) => ({
+            entries: s.entries.map((e) =>
+              e.id === billEntry.id ? { ...e, plannedAmount: sum } : e
+            ),
+          }));
+        }
+      },
+
+      generateFromTemplates: (year, month, templates) => {
+        const existing = get().entries.filter((e) => e.year === year && e.month === month);
+        const existingTemplateIds = new Set(existing.map((e) => e.templateId).filter(Boolean));
+        const toAdd = templates
+          .filter((t) => !existingTemplateIds.has(t.id))
+          .map((t) => ({
+            id: stableEntryId(`tpl-${t.id}-${year}-${month}`, get().entries),
+            year,
+            month,
+            templateId: t.id,
+            categoryId: t.categoryId,
+            subcategoryId: t.subcategoryId,
+            name: t.name,
+            plannedAmount: templateMonthAmount(t, year, month),
+            isPaid: false,
+            dueDayOfMonth: t.dueDayOfMonth,
+            comment: t.comment,
+            creditCardId: t.creditCardId,
+            linkedCreditCardId: t.linkedCreditCardId,
+            paysCardId: t.paysCardId,
+            currency: t.currency,
+            nativePlannedAmount: t.currency ? t.nativePlannedAmount : undefined,
+          }));
+        if (toAdd.length > 0) {
+          set((s) => ({ entries: [...s.entries, ...toAdd] }));
+        }
+      },
+
+      generateTaxEntries: (year, month) => {
+        const impostosCategory = useCategoryStore
+          .getState()
+          .categories.find((c) => normalizeName(c.name) === normalizeName('Impostos'));
+        if (!impostosCategory) return;
+
+        const { entries, monthConfigs, skippedTaxMonths } = get();
+        if (skippedTaxMonths[year]?.includes(month)) return; // prediction deleted by the user
+        const existing = entries.filter(
+          (e) => e.year === year && e.month === month && e.categoryId === impostosCategory.id
+        );
+
+        const toAdd: MonthlyEntry[] = [];
+        const toUpdate = new Map<string, number>(); // entry id → refreshed amount
+
+        for (const taxType of TAX_TYPES) {
+          const amount = predictTaxAmount(entries, monthConfigs, impostosCategory.id, taxType, year, month);
+          if (amount <= 0) continue; // no income data yet for this month — nothing to predict
+          const current = existing.find((e) => normalizeName(e.name) === normalizeName(taxType));
+
+          if (!current) {
+            toAdd.push({
+              id: stableEntryId(`tax-${normalizeName(taxType).replace(/[^a-z0-9]+/g, '-')}-${year}-${month}`, entries),
+              year,
+              month,
+              categoryId: impostosCategory.id,
+              name: taxType,
+              plannedAmount: amount,
+              isPaid: false,
+              dueDayOfMonth: 20,
+              isTaxPrediction: true,
+              predictedAmount: amount,
+            });
+            continue;
+          }
+
+          // Refresh a prediction that's gone stale. Generating all 12 months of a
+          // year on page open used to make every month "already generated" within
+          // seconds, so a prediction kept whatever income and rate existed the
+          // moment it was created — three months in a row showed the identical
+          // amount while their incomes differed. Only an untouched, unpaid
+          // prediction is rewritten:
+          //  - paid → it's a real bill now, never a prediction again;
+          //  - plannedAmount ≠ predictedAmount → the user corrected it by hand,
+          //    and their number wins (the Taxes page invites exactly that edit);
+          //  - predictedAmount undefined → generated before this field existed,
+          //    so there's no way to tell edited from stale; refresh it once and
+          //    stamp it, after which edits are detectable like any other.
+          if (!current.isTaxPrediction || current.isPaid) continue;
+          const untouched =
+            current.predictedAmount === undefined || current.predictedAmount === current.plannedAmount;
+          if (untouched && current.plannedAmount !== amount) toUpdate.set(current.id, amount);
+        }
+
+        // Converges: a second call recomputes the same amounts and finds nothing
+        // to change, so the effects that call this can't loop.
+        if (toAdd.length > 0 || toUpdate.size > 0) {
+          set((s) => ({
+            entries: [
+              ...s.entries.map((e) =>
+                toUpdate.has(e.id)
+                  ? { ...e, plannedAmount: toUpdate.get(e.id)!, predictedAmount: toUpdate.get(e.id)! }
+                  : e
+              ),
+              ...toAdd,
+            ],
+          }));
+        }
+      },
+
+      setMonthConfig: (year, month, config) => {
+        set((s) => {
+          const existing = s.monthConfigs.find((c) => c.year === year && c.month === month);
+          if (existing) {
+            return {
+              monthConfigs: s.monthConfigs.map((c) =>
+                c.year === year && c.month === month ? { ...c, ...config } : c
+              ),
+            };
+          }
+          return {
+            monthConfigs: [
+              ...s.monthConfigs,
+              { year, month, plannedSalary: 0, ...config },
+            ],
+          };
+        });
+      },
+
+      getMonthConfig: (year, month) =>
+        get().monthConfigs.find((c) => c.year === year && c.month === month),
+
+      addSalaryReceipt: (year, month, receipt) => {
+        const newReceipt: SalaryReceipt = { ...receipt, id: nanoid() };
+        set((s) => {
+          const existing = s.monthConfigs.find((c) => c.year === year && c.month === month);
+          // A pre-existing actualSalary set before itemized receipts existed —
+          // fold it into a synthetic first receipt so it isn't silently
+          // dropped once `receipts` becomes the source of truth for the sum.
+          const priorReceipts = existing?.receipts ?? [];
+          const legacyReceipt: SalaryReceipt[] =
+            priorReceipts.length === 0 && (existing?.actualSalary ?? 0) > 0
+              ? [{ id: nanoid(), date: `${year}-${String(month).padStart(2, '0')}-01`, amountBRL: existing!.actualSalary! }]
+              : [];
+          const receipts = [...legacyReceipt, ...priorReceipts, newReceipt];
+          const actualSalary = receipts.reduce((sum, r) => sum + r.amountBRL, 0);
+          if (existing) {
+            return {
+              monthConfigs: s.monthConfigs.map((c) =>
+                c.year === year && c.month === month ? { ...c, receipts, actualSalary } : c
+              ),
+            };
+          }
+          return {
+            monthConfigs: [...s.monthConfigs, { year, month, plannedSalary: 0, receipts, actualSalary }],
+          };
+        });
+        return newReceipt;
+      },
+
+      deleteSalaryReceipt: (year, month, receiptId) => {
+        set((s) => ({
+          monthConfigs: s.monthConfigs.map((c) => {
+            if (c.year !== year || c.month !== month) return c;
+            const receipts = (c.receipts ?? []).filter((r) => r.id !== receiptId);
+            const actualSalary = receipts.length > 0 ? receipts.reduce((sum, r) => sum + r.amountBRL, 0) : undefined;
+            return { ...c, receipts, actualSalary };
+          }),
+        }));
+      },
+
+      getEntriesForMonth: (year, month) =>
+        get().entries.filter((e) => e.year === year && e.month === month),
+
+      getEntriesForYear: (year) =>
+        get().entries.filter((e) => e.year === year),
+
+      importData: (entries, configs, skippedTaxMonths) =>
+        set(skippedTaxMonths ? { entries, monthConfigs: configs, skippedTaxMonths } : { entries, monthConfigs: configs }),
+    }),
+    {
+      name: 'finance-entries',
+      storage: createJSONStorage(() => guardedStorage),
+      // v2: `addedBy`. Everything tracked before accounts existed was added by the owner.
+      version: 2,
+      migrate: (persisted, version) => {
+        const state = persisted as FinancialState;
+        if (version < 2 && Array.isArray(state?.entries)) {
+          return { ...state, entries: markEntriesAddedBy(state.entries, OWNER_ID) };
+        }
+        return state;
+      },
+    }
+  )
+);

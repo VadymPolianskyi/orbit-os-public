@@ -1,0 +1,43 @@
+import { defineDict } from '../lang';
+
+// The hub's frame: nav (the app names), header buttons, account menu, the error screen.
+export default defineDict(
+  {
+    'nav.dashboard': 'Home',
+    'nav.goals': 'Goals',
+    'nav.finance': 'Finance',
+    'nav.investment': 'Investments',
+    'nav.events': 'Events',
+    'nav.fitness': 'Fitness',
+    'nav.saude': 'Health',
+    'nav.eventScout': 'Event Scout',
+    'nav.pending_one': '{count} pending',
+    'nav.pending_other': '{count} pending',
+    'shell.themeLight': 'Light theme',
+    'shell.themeDark': 'Dark theme',
+    'shell.refresh': 'Refresh summaries',
+    'account.signedInAs': 'Signed in as {name}',
+    'account.signOut': 'Sign out',
+    'error.title': 'Something went wrong',
+    'error.reload': 'Reload',
+  },
+  {
+    'nav.dashboard': 'Início',
+    'nav.goals': 'Metas',
+    'nav.finance': 'Finança',
+    'nav.investment': 'Investimentos',
+    'nav.events': 'Eventos',
+    'nav.fitness': 'Fitness',
+    'nav.saude': 'Saúde',
+    'nav.eventScout': 'Event Scout',
+    'nav.pending_one': '{count} pendente',
+    'nav.pending_other': '{count} pendentes',
+    'shell.themeLight': 'Tema claro',
+    'shell.themeDark': 'Tema escuro',
+    'shell.refresh': 'Atualizar resumos',
+    'account.signedInAs': 'Conectado como {name}',
+    'account.signOut': 'Sair',
+    'error.title': 'Algo deu errado',
+    'error.reload': 'Recarregar',
+  },
+);

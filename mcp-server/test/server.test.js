@@ -1,0 +1,369 @@
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const request = require('supertest');
+const { createApp } = require('../server');
+const { parsePeople } = require('../people');
+const { fakeBackends, connect, rpc, callTool } = require('./helpers');
+
+const people = parsePeople('vadym|Vadym Polianskyi|vadym,vadym@example.com|en;joyce|Joyce Example|joyce|pt');
+
+const financeDoc = () => ({
+  'finance-categories': {
+    version: 3,
+    state: {
+      categories: [{ id: 'food', name: 'Alimentação' }, { id: 'car', name: 'Carro' }],
+      subcategories: [{ id: 'mkt', categoryId: 'food', name: 'Mercado' }],
+    },
+  },
+  'finance-credit-cards': { version: 1, state: { cards: [{ id: 'nu', name: 'Nubank' }] } },
+  'finance-entries': {
+    version: 2,
+    state: {
+      monthConfigs: [{ year: 2026, month: 11, plannedSalary: 1000000, actualSalary: 1000000 }],
+      entries: [
+        { id: 'a', year: 2026, month: 11, categoryId: 'food', name: 'Mercado', plannedAmount: 50000, actualAmount: 45000, isPaid: true },
+        { id: 'b', year: 2026, month: 11, categoryId: 'food', name: 'iFood', plannedAmount: 3000, isPaid: true, creditCardId: 'nu' },
+        { id: 'c', year: 2026, month: 11, categoryId: 'car', name: 'Fatura', plannedAmount: 3000, isPaid: true, linkedCreditCardId: 'nu' },
+        { id: 'd', year: 2026, month: 12, categoryId: 'car', name: 'IPVA', plannedAmount: 80000, isPaid: false },
+      ],
+    },
+  },
+});
+
+function setup({ backends = fakeBackends({ 'finance/shared': financeDoc() }), devUser = null } = {}) {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'orbit-mcp-'));
+  const app = createApp({ publicUrl: 'http://localhost:8751', dataDir, people, devUser, backends });
+  return { app, backends, dataDir };
+}
+
+describe('OAuth', () => {
+  test('publishes the metadata ChatGPT discovers the server with', async () => {
+    const { app } = setup();
+    const as = await request(app).get('/.well-known/oauth-authorization-server');
+    expect(as.body.registration_endpoint).toBe('http://localhost:8751/register');
+    expect(as.body.code_challenge_methods_supported).toEqual(['S256']);
+    const pr = await request(app).get('/.well-known/oauth-protected-resource/mcp');
+    expect(pr.body.resource).toBe('http://localhost:8751/mcp');
+    const mcp = await request(app).post('/mcp').send({});
+    expect(mcp.status).toBe(401);
+    expect(mcp.headers['www-authenticate']).toContain('resource_metadata="http://localhost:8751/.well-known/oauth-protected-resource/mcp"');
+  });
+
+  test('a full sign-in gives tokens for the person who signed in', async () => {
+    const { app } = setup();
+    const c = await connect(app, { as: 'vadym@example.com' });
+    expect(c.consentPage).toContain('Vadym Polianskyi');
+    expect(c.redirect.searchParams.get('state')).toBe('st4te');
+    expect(c.tokenStatus).toBe(200);
+    expect(c.token.scope).toBe('read write');
+    const who = await callTool(app, c.token.access_token, 'whoami');
+    expect(who.json.me).toEqual({ id: 'vadym', name: 'Vadym Polianskyi' });
+    expect(who.json.canMakeChanges).toBe(true);
+  });
+
+  test('the consent page speaks the person\'s language', async () => {
+    const { app } = setup();
+    const c = await connect(app, { as: 'joyce' });
+    expect(c.consentPage).toContain('Conectar ao Orbit');
+  });
+
+  test('nobody signed in (no trusted Remote-User) gets no consent page', async () => {
+    const { app } = setup();
+    const reg = await request(app).post('/register').send({ redirect_uris: ['https://chatgpt.com/cb'], token_endpoint_auth_method: 'none' });
+    const res = await request(app).get('/authorize').query({
+      response_type: 'code',
+      client_id: reg.body.client_id,
+      redirect_uri: 'https://chatgpt.com/cb',
+      code_challenge: 'x'.repeat(43),
+      code_challenge_method: 'S256',
+    });
+    expect(res.status).toBe(403);
+  });
+
+  test('a consent can only be answered by the person it was shown to', async () => {
+    const { app } = setup();
+    const reg = await request(app).post('/register').send({ redirect_uris: ['https://chatgpt.com/cb'], token_endpoint_auth_method: 'none' });
+    const page = await request(app).get('/authorize').set('Remote-User', 'vadym').query({
+      response_type: 'code',
+      client_id: reg.body.client_id,
+      redirect_uri: 'https://chatgpt.com/cb',
+      code_challenge: 'x'.repeat(43),
+      code_challenge_method: 'S256',
+    });
+    const pending = /name="pending" value="([^"]+)"/.exec(page.text)[1];
+    const res = await request(app).post('/oauth/consent').set('Remote-User', 'joyce').type('form').send({ pending, decision: 'allow' });
+    expect(res.status).toBe(400);
+  });
+
+  test('Cancel sends access_denied back and issues nothing', async () => {
+    const { app } = setup();
+    const c = await connect(app, { approve: false });
+    expect(c.redirect.searchParams.get('error')).toBe('access_denied');
+    expect(c.redirect.searchParams.get('code')).toBeNull();
+  });
+
+  test('a code works once, and only with its PKCE verifier', async () => {
+    const { app } = setup();
+    const c = await connect(app);
+    const again = await request(app).post('/token').type('form').send({
+      grant_type: 'authorization_code',
+      code: c.redirect.searchParams.get('code'),
+      code_verifier: c.verifier,
+      client_id: c.client.client_id,
+    });
+    expect(again.status).toBe(400);
+  });
+
+  test('refresh tokens rotate: the old one stops working', async () => {
+    const { app } = setup();
+    const c = await connect(app);
+    const r1 = await request(app).post('/token').type('form').send({ grant_type: 'refresh_token', refresh_token: c.token.refresh_token, client_id: c.client.client_id });
+    expect(r1.status).toBe(200);
+    expect(r1.body.scope).toBe('read write');
+    const r2 = await request(app).post('/token').type('form').send({ grant_type: 'refresh_token', refresh_token: c.token.refresh_token, client_id: c.client.client_id });
+    expect(r2.status).toBe(400);
+    expect((await callTool(app, r1.body.access_token, 'whoami')).json.me.id).toBe('vadym');
+  });
+
+  test('tokens are stored only as hashes', async () => {
+    const { app, dataDir } = setup();
+    const c = await connect(app);
+    const file = fs.readFileSync(path.join(dataDir, 'oauth.json'), 'utf8');
+    expect(file).not.toContain(c.token.access_token);
+    expect(file).not.toContain(c.token.refresh_token);
+  });
+
+  test('a forged Remote-User from an untrusted address is ignored', async () => {
+    const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'orbit-mcp-'));
+    const app = createApp({ publicUrl: 'http://localhost:8751', dataDir, people, trustedProxies: ['10.9.9.9'], backends: fakeBackends() });
+    const reg = await request(app).post('/register').send({ redirect_uris: ['https://chatgpt.com/cb'], token_endpoint_auth_method: 'none' });
+    const res = await request(app).get('/authorize').set('Remote-User', 'vadym').query({
+      response_type: 'code',
+      client_id: reg.body.client_id,
+      redirect_uri: 'https://chatgpt.com/cb',
+      code_challenge: 'x'.repeat(43),
+      code_challenge_method: 'S256',
+    });
+    expect(res.status).toBe(403);
+  });
+});
+
+describe('scopes', () => {
+  test('the consent checkbox decides write, even when the client asked only for read (ChatGPT does)', async () => {
+    const { app } = setup();
+    const c = await connect(app, { scope: 'read' });
+    expect(c.token.scope).toBe('read write');
+    const { json } = await callTool(app, c.token.access_token, 'whoami');
+    expect(json.canMakeChanges).toBe(true);
+    const ro = await connect(app, { scope: 'read write', write: false });
+    expect(ro.token.scope).toBe('read');
+  });
+
+  test('a refresh that names only "read" keeps the write access the person granted', async () => {
+    const { app } = setup();
+    const c = await connect(app, { scope: 'read' });
+    const r = await request(app).post('/token').type('form').send({
+      grant_type: 'refresh_token',
+      refresh_token: c.token.refresh_token,
+      client_id: c.client.client_id,
+      scope: 'read',
+    });
+    expect(r.status).toBe(200);
+    expect(r.body.scope).toBe('read write');
+  });
+});
+
+describe('tools', () => {
+  test('read-only consent: no write tools, and reads still work', async () => {
+    const { app } = setup();
+    const c = await connect(app, { write: false });
+    expect(c.token.scope).toBe('read');
+    const { result } = await rpc(app, c.token.access_token, 'tools/list');
+    const names = result.tools.map((t) => t.name);
+    expect(names).toContain('finance_months');
+    expect(names).toEqual(expect.arrayContaining(['finance_debts', 'finance_budget', 'finance_plans']));
+    expect(names).not.toContain('finance_add_spending');
+    expect(result.tools.find((t) => t.name === 'finance_months').annotations.readOnlyHint).toBe(true);
+  });
+
+  test('finance_months counts a card charge once, through its bill', async () => {
+    const { app } = setup();
+    const c = await connect(app);
+    const { json } = await callTool(app, c.token.access_token, 'finance_months', { from: '2026-11', to: '2026-11' });
+    expect(json.months).toEqual([
+      expect.objectContaining({ month: '2026-11', receivedSalaryBRL: 10000, spentBRL: 480, spentByCategoryBRL: { Alimentação: 450, Carro: 30 } }),
+    ]);
+  });
+
+  test('finance_add_spending adds a paid quick spending by the signed-in person', async () => {
+    const { app, backends } = setup();
+    const c = await connect(app, { as: 'joyce' });
+    const res = await callTool(app, c.token.access_token, 'finance_add_spending', {
+      name: 'Padaria',
+      amountBRL: 12.34,
+      categoryId: 'food',
+      subcategoryId: 'mkt',
+      date: '2026-12-18',
+    });
+    expect(res.json.added).toMatchObject({ month: '2026-12', category: 'Alimentação', actualBRL: 12.34, kind: 'quick-spending', addedBy: 'joyce' });
+    const saved = backends.docs.get('finance/shared').data['finance-entries'].state.entries.at(-1);
+    expect(saved).toMatchObject({ year: 2026, month: 12, plannedAmount: 1234, actualAmount: 1234, isPaid: true, isQuickExpense: true, paidDate: '2026-12-18', addedBy: 'joyce' });
+    expect(backends.docs.get('finance/shared').data['finance-entries'].version).toBe(2);
+  });
+
+  test('a wrong category is refused with a useful message, nothing saved', async () => {
+    const { app, backends } = setup();
+    const c = await connect(app);
+    const res = await callTool(app, c.token.access_token, 'finance_add_spending', { name: 'X', amountBRL: 1, categoryId: 'food', subcategoryId: 'nope' });
+    expect(res.isError).toBe(true);
+    expect(res.content[0].text).toContain('not in Alimentação');
+    expect(backends.calls.puts).toBe(0);
+  });
+
+  test('a write that meets a newer document is re-applied on it, not lost', async () => {
+    const backends = fakeBackends({ 'finance/shared': financeDoc() }, { staleTimes: 2 });
+    const { app } = setup({ backends });
+    const c = await connect(app);
+    await callTool(app, c.token.access_token, 'finance_add_spending', { name: 'Café', amountBRL: 5, categoryId: 'food' });
+    expect(backends.calls.puts).toBe(3);
+    expect(backends.docs.get('finance/shared').data['finance-entries'].state.entries).toHaveLength(5);
+  });
+
+  test('goals of another person stay off limits', async () => {
+    const backends = fakeBackends({ 'goals/joyce': { 'goals-habits': { version: 1, state: { habits: [], logs: {} } } } });
+    const { app } = setup({ backends });
+    const c = await connect(app, { as: 'vadym' });
+    // The tool only ever asks for the signed-in person's own goals.
+    const res = await callTool(app, c.token.access_token, 'goals_habits');
+    expect(res.json.habits).toEqual([]);
+  });
+
+  test('fitness writes go to the signed-in person\'s own document', async () => {
+    const backends = fakeBackends({});
+    const { app } = setup({ backends });
+    const c = await connect(app, { as: 'joyce' });
+    await callTool(app, c.token.access_token, 'fitness_log_food', { name: 'Açaí', meal: 'snack', calories: 300, date: '2026-12-18' });
+    expect(backends.docs.get('fitness/joyce').data['fitness-food'].state.entries[0]).toMatchObject({ name: 'Açaí', calories: 300 });
+    expect(backends.docs.has('fitness/vadym')).toBe(false);
+  });
+
+  test('a food fix over MCP: check finds it, update corrects it, an unknown id is a clear error', async () => {
+    const backends = fakeBackends({});
+    const { app } = setup({ backends });
+    const c = await connect(app, { as: 'joyce' });
+    const t = c.token.access_token;
+    const { json: added } = await callTool(app, t, 'fitness_log_food', { name: 'Frango', meal: 'lunch', calories: 1650, protein: 31, fat: 3.6, grams: 100, date: '2026-12-18' });
+    const { json: check } = await callTool(app, t, 'fitness_check_food', { from: '2026-12-01' });
+    expect(check.issues.map((i) => i.id)).toEqual([added.added.id]);
+    await callTool(app, t, 'fitness_update_food', { id: added.added.id, calories: 165 });
+    expect(backends.docs.get('fitness/joyce').data['fitness-food'].state.entries[0].calories).toBe(165);
+    const bad = await callTool(app, t, 'fitness_delete_food', { id: 'nope' });
+    expect(bad.isError).toBe(true);
+    expect(bad.content[0].text).toContain('no food entry');
+    const { result } = await rpc(app, t, 'tools/list');
+    expect(result.tools.find((x) => x.name === 'fitness_delete_food').annotations.destructiveHint).toBe(true);
+  });
+
+  test('goals: a plan created over MCP shows in the outline; a refused change saves nothing', async () => {
+    const backends = fakeBackends({});
+    const { app } = setup({ backends });
+    const c = await connect(app);
+    const t = c.token.access_token;
+    const { json: path } = await callTool(app, t, 'goals_create_path', { name: 'Career' });
+    const { json: plan } = await callTool(app, t, 'goals_create_plan', {
+      title: 'Learn Rust', pathId: path.created.id,
+      subGoals: [{ key: 'b', title: 'Book', tasks: [{ title: 'Ch. 1', status: 'completed' }, { title: 'Ch. 2' }] }, { title: 'Project', dependsOn: ['b'] }],
+    });
+    expect(plan.created).toMatchObject({ subGoals: 2, tasks: 2 });
+    const { json: out } = await callTool(app, t, 'goals_outline');
+    expect(out.paths[0].goals[0]).toMatchObject({ title: 'Learn Rust', status: 'in-progress', progressPct: 50 });
+    const puts = backends.calls.puts;
+    const bad = await callTool(app, t, 'goals_update_goal', { id: plan.created.goalId, dependsOn: [plan.created.goalId] });
+    expect(bad.isError).toBe(true);
+    expect(backends.calls.puts).toBe(puts);
+  });
+
+  test('saude writes go through Saúde\'s own API and never queue its AI', async () => {
+    const backends = fakeBackends({});
+    const { app } = setup({ backends });
+    const c = await connect(app);
+    const t = c.token.access_token;
+    await callTool(app, t, 'saude_add_medicine', { name: 'Ibuprofeno', package: { expiresOn: '2027-08', quantity: 20 }, note: 'Gaveta' });
+    await callTool(app, t, 'saude_log_dose', { personId: 'p1', medicineId: 'm9', units: 1 });
+    await callTool(app, t, 'saude_update_document', { id: 'doc 1', followUpOn: '2027-03-01', note: null });
+    expect(backends.calls.saude).toEqual([
+      { method: 'POST', path: '/api/medicines', body: { name: 'Ibuprofeno', package: { expiresOn: '2027-08', quantity: 20 }, classify: false } },
+      { method: 'PATCH', path: '/api/medicines/m9', body: { note: 'Gaveta' } },
+      { method: 'POST', path: '/api/doses', body: { personId: 'p1', medicineId: 'm9', units: 1 } },
+      { method: 'PATCH', path: '/api/documents/doc%201', body: { followUpOn: '2027-03-01', note: null } },
+    ]);
+  });
+
+  test('investment asset descriptions are written to the shared document; market data and tax rules are readable', async () => {
+    const backends = fakeBackends({ 'investment/shared': { 'investment-assets': { version: 1, state: { assets: [{ id: 'a1', symbol: 'BTC', assetClass: 'Crypto' }] } } } });
+    const { app } = setup({ backends });
+    const c = await connect(app);
+    const t = c.token.access_token;
+    const { result } = await rpc(app, t, 'tools/list');
+    const names = result.tools.map((x) => x.name);
+    expect(names).toEqual(expect.arrayContaining(['investment_update_asset', 'investment_holdings', 'finance_add_debt', 'finance_update_recurring', 'finance_taxes', 'market_rates', 'market_quote', 'tax_reference']));
+    await callTool(app, t, 'investment_update_asset', { assetId: 'a1', descriptionEn: 'Bitcoin', addReferences: [{ label: 'Whitepaper', url: 'https://bitcoin.org/bitcoin.pdf' }] });
+    expect(backends.docs.get('investment/shared').data['investment-assets']).toEqual({ version: 1, state: { assets: [{ id: 'a1', symbol: 'BTC', assetClass: 'Crypto', descriptionEn: 'Bitcoin', references: [{ label: 'Whitepaper', url: 'https://bitcoin.org/bitcoin.pdf' }] }] } });
+    expect((await callTool(app, t, 'market_rates')).json.rates.selicTarget.latest.value).toBe(14.25);
+    expect((await callTool(app, t, 'tax_reference', { topic: 'crypto' })).json.crypto.inBrazil).toMatch(/35,000/);
+  });
+
+  test('the signed-in person can act for another household member with forPerson', async () => {
+    const backends = fakeBackends({ 'finance/shared': financeDoc(), 'goals/joyce': { 'goals-habits': { version: 1, state: { habits: [{ id: 'h1', name: 'Ler' }], logs: {} } } } });
+    const { app } = setup({ backends });
+    const c = await connect(app, { as: 'vadym' });
+    const t = c.token.access_token;
+    const { result } = await rpc(app, t, 'tools/list');
+    const schema = (n) => result.tools.find((x) => x.name === n).inputSchema.properties;
+    expect(schema('fitness_log_food')).toHaveProperty('forPerson');
+    expect(schema('goals_roadmap')).toHaveProperty('forPerson');
+    expect(schema('finance_add_spending')).toHaveProperty('forPerson');
+    expect(schema('finance_budget') || {}).not.toHaveProperty('forPerson');
+    await callTool(app, t, 'fitness_log_food', { forPerson: 'joyce', name: 'Salada', meal: 'lunch', calories: 300, date: '2026-12-20' });
+    expect(backends.docs.get('fitness/joyce')).toBeTruthy();
+    expect(backends.docs.get('fitness/vadym')).toBeUndefined();
+    await callTool(app, t, 'goals_set_habit', { forPerson: 'joyce', habitId: 'h1', date: '2026-12-20', status: 'success' });
+    expect(JSON.stringify(backends.docs.get('goals/joyce').data)).toContain('2026-12-20');
+    expect((await callTool(app, t, 'goals_habits', { forPerson: 'joyce' })).json).not.toHaveProperty('error');
+    await callTool(app, t, 'finance_add_spending', { forPerson: 'joyce', name: 'Café', amountBRL: 5, categoryId: 'food' });
+    expect(backends.docs.get('finance/shared').data['finance-entries'].state.entries.at(-1).addedBy).toBe('joyce');
+    const bad = await rpc(app, t, 'tools/call', { name: 'goals_habits', arguments: { forPerson: 'someone' } });
+    expect(JSON.stringify(bad)).toMatch(/error|invalid/i);
+  });
+
+  test('fitness_set_plan writes the plan and the targets into the person\'s fitness document', async () => {
+    const backends = fakeBackends({});
+    const { app } = setup({ backends });
+    const c = await connect(app);
+    await callTool(app, c.token.access_token, 'fitness_set_plan', { forPerson: 'joyce', text: '1800 kcal', calories: 1800, protein: 120, from: '2026-12-21' });
+    const data = backends.docs.get('fitness/joyce').data;
+    expect(data['fitness-goals'].state.plan).toMatchObject({ text: '1800 kcal', by: 'chatgpt', calories: 1800 });
+    expect(data['fitness-body'].state.goalTargets[0]).toMatchObject({ date: '2026-12-21', calorieGoal: 1800, proteinGoal: 120 });
+    const prof = (await callTool(app, c.token.access_token, 'fitness_profile', { forPerson: 'joyce' })).json;
+    expect(prof.plan.text).toBe('1800 kcal');
+  });
+
+  test('saude_overview leaves settings out; events_list leaves dismissed ones out', async () => {
+    const { app } = setup();
+    const c = await connect(app);
+    expect((await callTool(app, c.token.access_token, 'saude_overview')).json).toEqual({ medicines: [{ id: 'm1', name: 'Dipirona' }] });
+    const ev = (await callTool(app, c.token.access_token, 'events_list')).json;
+    expect(ev.saved.map((e) => e.id)).toEqual(['s1']);
+    expect(ev.found[0]).not.toHaveProperty('image');
+  });
+
+  test('a token for someone no longer in ORBIT_PEOPLE is refused', async () => {
+    const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'orbit-mcp-'));
+    const app1 = createApp({ publicUrl: 'http://localhost:8751', dataDir, people, backends: fakeBackends() });
+    const c = await connect(app1, { as: 'joyce' });
+    const app2 = createApp({ publicUrl: 'http://localhost:8751', dataDir, people: [people[0]], backends: fakeBackends() });
+    const res = await rpc(app2, c.token.access_token, 'tools/list');
+    expect(res.status).toBe(403);
+  });
+});

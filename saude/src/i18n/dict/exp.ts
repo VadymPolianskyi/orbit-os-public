@@ -1,0 +1,38 @@
+import { defineDict } from '../lang';
+
+export default defineDict(
+  {
+    'exp.title': 'Expiry',
+    'exp.expired': 'Expired',
+    'exp.month': 'This month',
+    'exp.next3': 'Next 3 months',
+    'exp.later': 'Later',
+    'exp.discard': 'Discard',
+    'exp.usedUp': 'Used up',
+    'exp.boughtNew': 'Bought new',
+    'exp.allGood': 'Everything is within date.',
+    'exp.daysLeft_one': 'in {count} day',
+    'exp.daysLeft_other': 'in {count} days',
+    'exp.daysAgo_one': '{count} day ago',
+    'exp.daysAgo_other': '{count} days ago',
+    'exp.today': 'today',
+    'exp.afterOpening': 'after-opening limit',
+  },
+  {
+    'exp.title': 'Validade',
+    'exp.expired': 'Vencidos',
+    'exp.month': 'Este mês',
+    'exp.next3': 'Próximos 3 meses',
+    'exp.later': 'Depois',
+    'exp.discard': 'Descartar',
+    'exp.usedUp': 'Acabou',
+    'exp.boughtNew': 'Comprei nova',
+    'exp.allGood': 'Tudo dentro da validade.',
+    'exp.daysLeft_one': 'em {count} dia',
+    'exp.daysLeft_other': 'em {count} dias',
+    'exp.daysAgo_one': 'há {count} dia',
+    'exp.daysAgo_other': 'há {count} dias',
+    'exp.today': 'hoje',
+    'exp.afterOpening': 'prazo após aberto',
+  },
+);

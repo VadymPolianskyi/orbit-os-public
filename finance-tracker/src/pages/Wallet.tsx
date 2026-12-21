@@ -1,0 +1,300 @@
+import { useMemo, useState, useSyncExternalStore } from 'react';
+import { ArrowDownLeft, ChevronLeft, ChevronRight, ShoppingBag, Send, Trash2 } from 'lucide-react';
+import { DailySpendingChart } from '../components/insights/DailySpendingChart';
+import { useFinancialStore } from '../store/financialStore';
+import { useCategoryStore } from '../store/categoryStore';
+import { getMe, personName, subscribeMe } from '../sync/people';
+import { walletMonthStats, walletPeople, walletSummary } from '../selectors/walletSelectors';
+import { addWalletTransfer } from '../store/walletActions';
+import { monthResto } from '../selectors/monthSelectors';
+import { useResolvedSavings } from '../hooks/useResolvedSavings';
+import { useCaixinhaFlow } from '../hooks/useCaixinhaFlow';
+import { formatBRL, monthNameFull } from '../utils/formatters';
+import { getTodayISO, formatDayHeader, getCurrentYearMonth } from '../utils/dateUtils';
+import { Modal } from '../components/shared/Modal';
+import { AmountInput } from '../components/shared/AmountInput';
+import { ConfirmDialog } from '../components/shared/ConfirmDialog';
+import type { MonthlyEntry } from '../types';
+import { t } from '../i18n';
+
+const INPUT = 'w-full border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500';
+const LABEL = 'block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1';
+
+/**
+ * Carteiras: Vadym's side (the account: this month's Resto) next to Joyce's (money sent minus
+ * what she spent from it). Sending counts in Resto like any money out; her spends are logged
+ * in Gastos avulsos with "Como pagou? → Carteira da Joyce" and only say what it was for.
+ */
+export function Wallet() {
+  const me = useSyncExternalStore(subscribeMe, getMe);
+  const people = walletPeople(me?.people.map((p) => p.id) ?? [], null);
+  const [person, setPerson] = useState(people[0]);
+  const entries = useFinancialStore((s) => s.entries);
+  const monthConfigs = useFinancialStore((s) => s.monthConfigs);
+  const deleteEntry = useFinancialStore((s) => s.deleteEntry);
+  const categories = useCategoryStore((s) => s.categories);
+  const savings = useResolvedSavings();
+  const caixinhaFlow = useCaixinhaFlow();
+  const current = getCurrentYearMonth();
+  const [{ year, month }, setYm] = useState(current);
+  const isCurrent = year === current.year && month === current.month;
+  const shift = (d: number) => setYm(({ year: y, month: m }) => {
+    const n = y * 12 + (m - 1) + d;
+    return { year: Math.floor(n / 12), month: (n % 12) + 1 };
+  });
+  const summary = useMemo(() => walletSummary(entries, person), [entries, person]);
+  const st = useMemo(() => walletMonthStats(summary, year, month, getTodayISO()), [summary, year, month]);
+  const [sending, setSending] = useState(false);
+  const [pendingDelete, setPendingDelete] = useState<MonthlyEntry | null>(null);
+  const first = personName(person).split(' ')[0];
+  const ownerName = personName('vadym').split(' ')[0];
+
+  // Vadym's side: the shared account — the selected month's real Resto, the Dashboard's figure.
+  const monthEntries = entries.filter((e) => e.year === year && e.month === month);
+  const config = monthConfigs.find((c) => c.year === year && c.month === month);
+  const resto = monthResto(config, monthEntries, savings.filter((x) => x.year === year && x.month === month), caixinhaFlow(year, month).net);
+  const amt = (e: MonthlyEntry) => e.actualAmount ?? e.plannedAmount;
+  const catOf = (id: string) => categories.find((c) => c.id === id);
+  const catLabel = (id: string) => { const c = catOf(id); return c ? `${c.icon ?? ''} ${c.name}`.trim() : ''; };
+  const top = st.byCategory[0];
+  const monthLabel = `${monthNameFull(month)}/${year}`;
+  const maxCat = top?.[1] ?? 0;
+
+  return (
+    <div className="max-w-5xl">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-800 dark:text-slate-100">{t('wallet.pageTitle')}</h1>
+          <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">{t('wallet.pageSubtitle', { name: first })}</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-2 py-1">
+            <button onClick={() => shift(-1)} aria-label={t('wallet.prevMonth')} className="p-1 hover:bg-slate-100 hover:dark:bg-slate-800 rounded-lg">
+              <ChevronLeft size={16} className="text-slate-500 dark:text-slate-400" />
+            </button>
+            <span className="text-sm font-medium text-slate-700 dark:text-slate-200 min-w-[112px] text-center">{monthLabel}</span>
+            <button onClick={() => shift(1)} disabled={isCurrent} aria-label={t('wallet.nextMonth')} className="p-1 hover:bg-slate-100 hover:dark:bg-slate-800 rounded-lg disabled:opacity-30">
+              <ChevronRight size={16} className="text-slate-500 dark:text-slate-400" />
+            </button>
+          </div>
+          {people.length > 1 && (
+            <select value={person} onChange={(e) => setPerson(e.target.value)} className={`${INPUT} w-auto`} aria-label={t('wallet.person')}>
+              {people.map((p) => <option key={p} value={p}>{personName(p)}</option>)}
+            </select>
+          )}
+          <button onClick={() => setSending(true)} className="flex items-center gap-1.5 px-3 py-2 text-sm font-medium rounded-lg bg-pink-600 text-white hover:bg-pink-700">
+            <Send size={15} /> {t('wallet.send', { name: first })}
+          </button>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+        <Side
+          title={t('wallet.sideOwner', { name: ownerName })}
+          value={resto.actualSalary === undefined && resto.plannedSalary === 0 ? '—' : formatBRL(resto.resto)}
+          valueHint={t('wallet.ownerHint', { month: monthLabel })}
+          tone={resto.resto < 0 ? 'text-red-600 dark:text-red-400' : 'text-emerald-600 dark:text-emerald-400'}
+          stats={[
+            [t('wallet.statOneOffs'), formatBRL(resto.quickSpent)],
+            [t('wallet.statSentTo', { name: first }), formatBRL(st.sent)],
+          ]}
+        />
+        <Side
+          title={t('wallet.sideOf', { name: first })}
+          value={formatBRL(summary.balance)}
+          valueHint={summary.balance < 0 ? t('wallet.negative') : t('wallet.balanceHint')}
+          tone={summary.balance < 0 ? 'text-red-600 dark:text-red-400' : 'text-pink-600 dark:text-pink-400'}
+          stats={[
+            [t('wallet.statReceived', { month: monthLabel }), formatBRL(st.sent)],
+            [t('wallet.statSpent'), formatBRL(st.spent)],
+            [t('wallet.statTop'), top ? `${catLabel(top[0])} · ${formatBRL(top[1])}` : '—'],
+            [t('wallet.statAllTime'), t('wallet.allTimeValue', { sent: formatBRL(summary.sent), spent: formatBRL(summary.spent) })],
+          ]}
+        />
+      </div>
+
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
+        <Tile label={t('wallet.tilePurchases')} value={String(st.count)} hint={st.count ? t('wallet.tileAvgTicket', { amount: formatBRL(Math.round(st.spent / st.count)) }) : ''} />
+        <Tile label={t('wallet.tilePerDay')} value={formatBRL(st.perDay)} hint={isCurrent ? t('wallet.tileSoFar') : ''} />
+        <Tile label={t('wallet.tileBiggest')} value={st.biggest ? formatBRL(amt(st.biggest)) : '—'} hint={st.biggest?.name ?? ''} />
+        <Tile label={t('wallet.tileUnexplained')} value={formatBRL(st.unexplained)} hint={st.sent ? t('wallet.tileExplainedPct', { pct: String(Math.min(100, Math.round((st.spent / st.sent) * 100))) }) : ''} />
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-5 gap-4 mb-1">
+        <div className="lg:col-span-3 min-w-0">
+          <DailySpendingChart
+            entries={st.spends}
+            categories={categories}
+            year={year}
+            month={month}
+            title={t('wallet.chartDaily', { name: first })}
+            emptyLabel={t('wallet.noSpendsMonth', { month: monthLabel })}
+          />
+        </div>
+        <div className="lg:col-span-2 bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 rounded-2xl p-4 shadow-sm mb-5">
+          <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-200 mb-3">{t('wallet.byCategory')}</h3>
+          {st.byCategory.length === 0 ? (
+            <p className="text-sm text-slate-400 dark:text-slate-500">{t('wallet.noSpendsMonth', { month: monthLabel })}</p>
+          ) : (
+            <ul className="space-y-2.5">
+              {st.byCategory.map(([id, v]) => (
+                <li key={id}>
+                  <div className="flex justify-between gap-2 text-sm">
+                    <span className="truncate text-slate-600 dark:text-slate-300">{catLabel(id) || id}</span>
+                    <span className="tabular-nums text-slate-700 dark:text-slate-200">
+                      {formatBRL(v)} <span className="text-xs text-slate-400 dark:text-slate-500">{Math.round((v / st.spent) * 100)}%</span>
+                    </span>
+                  </div>
+                  <div className="mt-1 h-1.5 rounded-full bg-slate-100 dark:bg-slate-800">
+                    <div className="h-1.5 rounded-full" style={{ width: `${(v / maxCat) * 100}%`, background: catOf(id)?.color ?? '#94a3b8' }} />
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </div>
+
+      <p className="text-xs text-slate-400 dark:text-slate-500 mb-4">{t('wallet.howToLog', { name: first })}</p>
+
+      <div className="grid grid-cols-1 md:grid-cols-5 gap-5">
+        <div className="md:col-span-2">
+          <List
+            title={t('wallet.transfersMonth', { month: monthLabel })}
+            empty={t('wallet.noTransfersMonth')}
+            groups={st.transfers.length ? [{ date: '', total: st.sent, rows: st.transfers }] : []}
+            icon={<ArrowDownLeft size={14} className="text-pink-500" />}
+            categoryLabel={() => ''}
+            showDate
+            onDelete={setPendingDelete}
+          />
+        </div>
+        <div className="md:col-span-3">
+          <List
+            title={t('wallet.spends')}
+            empty={t('wallet.noSpendsMonth', { month: monthLabel })}
+            groups={st.byDay}
+            icon={<ShoppingBag size={14} className="text-slate-400" />}
+            categoryLabel={(e) => catLabel(e.categoryId)}
+            onDelete={setPendingDelete}
+          />
+        </div>
+      </div>
+
+      {sending && <TransferForm person={person} onClose={() => setSending(false)} />}
+      {pendingDelete && (
+        <ConfirmDialog
+          title={t('wallet.deleteTitle')}
+          message={t('wallet.deleteMsg', { name: pendingDelete.name, amount: formatBRL(amt(pendingDelete)) })}
+          confirmLabel={t('wallet.delete')}
+          onConfirm={() => { deleteEntry(pendingDelete.id); setPendingDelete(null); }}
+          onCancel={() => setPendingDelete(null)}
+        />
+      )}
+    </div>
+  );
+}
+
+function Tile({ label, value, hint }: { label: string; value: string; hint: string }) {
+  return (
+    <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 shadow-sm px-4 py-3 min-w-0">
+      <div className="text-xs text-slate-400 dark:text-slate-500">{label}</div>
+      <div className="text-lg font-semibold tabular-nums text-slate-800 dark:text-slate-100 truncate">{value}</div>
+      <div className="text-xs text-slate-400 dark:text-slate-500 truncate h-4">{hint}</div>
+    </div>
+  );
+}
+
+function Side({ title, value, valueHint, tone, stats }: { title: string; value: string; valueHint: string; tone: string; stats: [string, string][] }) {
+  return (
+    <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 shadow-sm p-4">
+      <div className="text-xs font-medium uppercase tracking-wide text-slate-400 dark:text-slate-500">{title}</div>
+      <div className={`text-2xl font-bold tabular-nums mt-1 ${tone}`}>{value}</div>
+      <div className="text-xs text-slate-400 dark:text-slate-500">{valueHint}</div>
+      <dl className="mt-3 space-y-1.5">
+        {stats.map(([k, v]) => (
+          <div key={k} className="flex justify-between gap-3 text-sm">
+            <dt className="text-slate-500 dark:text-slate-400">{k}</dt>
+            <dd className="tabular-nums text-slate-700 dark:text-slate-200 text-right">{v}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  );
+}
+
+function List({ title, empty, groups, icon, categoryLabel, onDelete, showDate }: {
+  title: string; empty: string; groups: { date: string; total: number; rows: MonthlyEntry[] }[]; icon: React.ReactNode;
+  categoryLabel: (e: MonthlyEntry) => string; onDelete: (e: MonthlyEntry) => void; showDate?: boolean;
+}) {
+  return (
+    <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 shadow-sm overflow-hidden">
+      <h2 className="px-4 pt-3 pb-2 text-sm font-semibold text-slate-700 dark:text-slate-200">{title}</h2>
+      {groups.length === 0 ? (
+        <p className="px-4 pb-4 text-sm text-slate-400 dark:text-slate-500">{empty}</p>
+      ) : groups.map((g) => (
+        <section key={g.date || 'all'}>
+          {g.date && (
+            <div className="flex justify-between px-4 py-1.5 bg-slate-50 dark:bg-slate-800/60 text-xs font-medium text-slate-500 dark:text-slate-400">
+              <span>{formatDayHeader(g.date)} · {g.rows.length}</span>
+              <span className="tabular-nums">{formatBRL(g.total)}</span>
+            </div>
+          )}
+          <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+            {g.rows.map((e) => {
+              const sub = [showDate && e.paidDate ? formatDayHeader(e.paidDate.slice(0, 10)) : '', categoryLabel(e)].filter(Boolean).join(' · ');
+              return (
+                <li key={e.id} className="group flex items-center gap-2 px-4 py-2">
+                  {icon}
+                  <div className="min-w-0 flex-1">
+                    <div className="text-sm text-slate-700 dark:text-slate-200 truncate">{e.name}</div>
+                    {sub && <div className="text-xs text-slate-400 dark:text-slate-500 truncate">{sub}</div>}
+                  </div>
+                  <span className="text-sm font-semibold tabular-nums text-slate-700 dark:text-slate-200">{formatBRL(e.actualAmount ?? e.plannedAmount)}</span>
+                  <button onClick={() => onDelete(e)} aria-label={t('wallet.delete')} className="p-1 text-slate-300 hover:text-red-500 opacity-0 group-hover:opacity-100">
+                    <Trash2 size={14} />
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      ))}
+    </div>
+  );
+}
+
+function TransferForm({ person, onClose }: { person: string; onClose: () => void }) {
+  const [amount, setAmount] = useState(0);
+  const [date, setDate] = useState(getTodayISO());
+  const [note, setNote] = useState('');
+  const first = personName(person).split(' ')[0];
+  function save() {
+    if (amount <= 0 || !date) return;
+    addWalletTransfer(person, amount, date, note);
+    onClose();
+  }
+  return (
+    <Modal title={t('wallet.send', { name: first })} onClose={onClose} size="sm">
+      <div className="space-y-3">
+        <div>
+          <label className={LABEL}>{t('wallet.amount')} *</label>
+          <AmountInput value={amount} onChange={setAmount} autoFocus aria-label={t('wallet.amount')} className={INPUT} />
+        </div>
+        <div>
+          <label className={LABEL}>{t('wallet.date')}</label>
+          <input type="date" value={date} max={getTodayISO()} onChange={(e) => setDate(e.target.value)} className={INPUT} />
+        </div>
+        <div>
+          <label className={LABEL}>{t('wallet.note')}</label>
+          <input value={note} onChange={(e) => setNote(e.target.value)} placeholder={t('wallet.notePlaceholder', { name: first })} className={INPUT} />
+        </div>
+        <p className="text-xs text-slate-400 dark:text-slate-500">{t('wallet.transferHint')}</p>
+        <div className="flex justify-end gap-2 pt-1">
+          <button onClick={onClose} className="px-3 py-2 text-sm rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800">{t('wallet.cancel')}</button>
+          <button onClick={save} disabled={amount <= 0} className="px-3 py-2 text-sm font-medium rounded-lg bg-pink-600 text-white hover:bg-pink-700 disabled:opacity-40">{t('wallet.save')}</button>
+        </div>
+      </div>
+    </Modal>
+  );
+}

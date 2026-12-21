@@ -1,0 +1,43 @@
+import { defineDict } from '../lang';
+
+// The CSV report (utils/reportExport.ts): headers and labels people read in a spreadsheet.
+export default defineDict(
+  {
+    'breport.typeQuick': 'One-off', 'breport.typeBill': 'Card bill', 'breport.typeCard': 'Card',
+    'breport.typeTax': 'Tax (forecast)', 'breport.typeInstallment': 'Installment', 'breport.typeRecurring': 'Recurring',
+    'breport.typePlanned': 'Planned',
+    'breport.paid': 'Paid', 'breport.partial': 'Partial', 'breport.open': 'Open',
+    'breport.title': 'Financial report — {period}',
+    'breport.periodRange': '{from} to {to}',
+    'breport.generated': 'Generated {when}',
+    'breport.summary': 'MONTHLY SUMMARY',
+    'breport.month': 'Month', 'breport.plannedSalary': 'Planned salary', 'breport.receivedSalary': 'Salary received',
+    'breport.plannedSpending': 'Planned spending', 'breport.paidSpending': 'Spending paid', 'breport.quick': 'One-offs',
+    'breport.plannedSavings': 'Planned savings', 'breport.paidSavings': 'Savings made', 'breport.caixinhasNet': 'Caixinhas (net)',
+    'breport.resto': 'Left over', 'breport.total': 'TOTAL',
+    'breport.detail': 'SPENDING IN DETAIL',
+    'breport.category': 'Category', 'breport.subcategory': 'Subcategory', 'breport.name': 'Name', 'breport.type': 'Type',
+    'breport.planned': 'Planned', 'breport.paidCol': 'Paid', 'breport.status': 'Status', 'breport.due': 'Due day',
+    'breport.savings': 'SAVINGS', 'breport.goal': 'Goal', 'breport.actual': 'Actual',
+    'breport.byCategory': 'TOTALS BY CATEGORY', 'breport.totalPlanned': 'Total planned', 'breport.totalPaid': 'Total paid',
+  },
+  {
+    'breport.typeQuick': 'Avulso', 'breport.typeBill': 'Fatura cartão', 'breport.typeCard': 'Cartão',
+    'breport.typeTax': 'Imposto (previsto)', 'breport.typeInstallment': 'Parcelamento', 'breport.typeRecurring': 'Recorrente',
+    'breport.typePlanned': 'Planejado',
+    'breport.paid': 'Pago', 'breport.partial': 'Parcial', 'breport.open': 'Em aberto',
+    'breport.title': 'Relatório financeiro — {period}',
+    'breport.periodRange': '{from} a {to}',
+    'breport.generated': 'Gerado em {when}',
+    'breport.summary': 'RESUMO MENSAL',
+    'breport.month': 'Mês', 'breport.plannedSalary': 'Salário planejado', 'breport.receivedSalary': 'Salário recebido',
+    'breport.plannedSpending': 'Gastos planejados', 'breport.paidSpending': 'Gastos pagos', 'breport.quick': 'Avulsos',
+    'breport.plannedSavings': 'Poupança planejada', 'breport.paidSavings': 'Poupança paga', 'breport.caixinhasNet': 'Caixinhas (líquido)',
+    'breport.resto': 'Resto', 'breport.total': 'TOTAL',
+    'breport.detail': 'GASTOS DETALHADOS',
+    'breport.category': 'Categoria', 'breport.subcategory': 'Subcategoria', 'breport.name': 'Nome', 'breport.type': 'Tipo',
+    'breport.planned': 'Planejado', 'breport.paidCol': 'Pago', 'breport.status': 'Status', 'breport.due': 'Vencimento',
+    'breport.savings': 'POUPANÇA', 'breport.goal': 'Meta', 'breport.actual': 'Realizado',
+    'breport.byCategory': 'TOTAIS POR CATEGORIA', 'breport.totalPlanned': 'Total planejado', 'breport.totalPaid': 'Total pago',
+  },
+);

@@ -1,0 +1,41 @@
+import { defineDict } from '../lang';
+
+// Shared pieces: the ⌘K search palette, toasts and the completion celebration.
+export default defineDict(
+  {
+    'shared.kind.goal': 'Goal',
+    'shared.kind.subgoal': 'Sub-goal',
+    'shared.kind.task': 'Task',
+    'shared.kind.habit': 'Habit',
+    'shared.kind.page': 'Go to',
+    'shared.search.habitAvoid': 'Habit · avoid',
+    'shared.palette.placeholder': 'Search goals, sub-goals, tasks, habits…',
+    'shared.palette.esc': 'esc',
+    'shared.palette.noMatch': 'Nothing matches “{query}”.',
+    'shared.palette.navigate': '↑↓ navigate',
+    'shared.palette.open': '↵ open',
+    'shared.palette.close': 'esc close',
+    'shared.goalCompleted': '🎉 Goal completed: {title}',
+    'shared.nodeDone': '✅ Done: {title}',
+    'shared.undo': 'Undo',
+    'shared.dismiss': 'Dismiss',
+  },
+  {
+    'shared.kind.goal': 'Meta',
+    'shared.kind.subgoal': 'Submeta',
+    'shared.kind.task': 'Tarefa',
+    'shared.kind.habit': 'Hábito',
+    'shared.kind.page': 'Ir para',
+    'shared.search.habitAvoid': 'Hábito · evitar',
+    'shared.palette.placeholder': 'Buscar metas, submetas, tarefas, hábitos…',
+    'shared.palette.esc': 'esc',
+    'shared.palette.noMatch': 'Nada encontrado para “{query}”.',
+    'shared.palette.navigate': '↑↓ navegar',
+    'shared.palette.open': '↵ abrir',
+    'shared.palette.close': 'esc fechar',
+    'shared.goalCompleted': '🎉 Meta concluída: {title}',
+    'shared.nodeDone': '✅ Concluído: {title}',
+    'shared.undo': 'Desfazer',
+    'shared.dismiss': 'Dispensar',
+  },
+);

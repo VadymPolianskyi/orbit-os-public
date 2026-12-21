@@ -1,0 +1,13 @@
+**/node_modules
+**/dist
+.git
+sites
+.run-logs
+.test-logs
+**/.env
+**/data.json*
+**/backups
+saude/server/photos
+saude/server/documents
+event-scout/server/image-cache
+tracker.retired

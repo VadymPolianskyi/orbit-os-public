@@ -1,0 +1,58 @@
+# ── Dependencies & build output ─────────────────────────────────────────────
+node_modules/
+dist/
+dist-ssr/
+build/
+coverage/
+*.tsbuildinfo
+.vite/
+.eslintcache
+
+# ── Logs & local runner state (run-all.sh / test-all.sh) ───────────────────
+*.log
+npm-debug.log*
+.run-logs/
+.run-pids
+.test-logs/
+
+# ── Secrets ─────────────────────────────────────────────────────────────────
+# Real env files never go in git; the committed templates are *.env.example.
+.env
+.env.*
+!.env.example
+*.local
+*.pem
+*.key
+
+# ── OS / editor ─────────────────────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.sw?
+
+# ── Claude Code: personal settings (launch.json is shared and stays tracked) ─
+.claude/settings.local.json
+
+# ── Personal data — NEVER commit ────────────────────────────────────────────
+# Local server data: API keys, preferences, events, workouts.
+event-scout/server/data.json
+event-scout/server/data.json.*
+fitness-tracker/server/data.json
+fitness-tracker/server/data.json.*
+
+# Saúde's server-owned data — personal health data (medicines, exams, scanned
+# documents and photos).
+saude/server/data.json
+saude/server/data.json.*
+saude/server/backups/
+saude/server/photos/
+saude/server/documents/
+
+# Timestamped data backups written by investment-tracker's dev server —
+# personal financial data.
+investment-tracker/backups/
+
+# Retired habit tracker's data file — personal habit logs.
+tracker.retired/data.json

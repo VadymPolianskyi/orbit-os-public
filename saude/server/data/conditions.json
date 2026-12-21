@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "conditions": [
+    { "id": "stomach", "emoji": "🫃", "label": { "pt": "Estômago sensível (gastrite, úlcera, refluxo)", "uk": "Чутливий шлунок (гастрит, виразка, рефлюкс)", "en": "Sensitive stomach (gastritis, ulcer, reflux)" } },
+    { "id": "liver", "emoji": "🟤", "label": { "pt": "Problema no fígado", "uk": "Проблеми з печінкою", "en": "Liver problem" } },
+    { "id": "kidney", "emoji": "🫘", "label": { "pt": "Problema nos rins", "uk": "Проблеми з нирками", "en": "Kidney problem" } },
+    { "id": "hypertension", "emoji": "🩺", "label": { "pt": "Pressão alta", "uk": "Високий тиск", "en": "High blood pressure" } },
+    { "id": "heart", "emoji": "❤️", "label": { "pt": "Doença do coração", "uk": "Хвороба серця", "en": "Heart disease" } },
+    { "id": "asthma", "emoji": "🌬️", "label": { "pt": "Asma", "uk": "Астма", "en": "Asthma" } },
+    { "id": "diabetes", "emoji": "🩸", "label": { "pt": "Diabetes ou glicose alta", "uk": "Діабет або високий цукор", "en": "Diabetes or high blood sugar" } },
+    { "id": "bleeding", "emoji": "🩹", "label": { "pt": "Risco de sangramento (anticoagulante)", "uk": "Ризик кровотечі (антикоагулянти)", "en": "Bleeding risk (blood thinners)" } },
+    { "id": "epilepsy", "emoji": "⚡", "label": { "pt": "Epilepsia ou convulsões", "uk": "Епілепсія або судоми", "en": "Epilepsy or seizures" } },
+    { "id": "glaucoma", "emoji": "👁️", "label": { "pt": "Glaucoma", "uk": "Глаукома", "en": "Glaucoma" } },
+    { "id": "prostate", "emoji": "🚻", "label": { "pt": "Próstata aumentada / dificuldade para urinar", "uk": "Збільшена простата / важке сечовипускання", "en": "Enlarged prostate / trouble urinating" } },
+    { "id": "pregnancy", "emoji": "🤰", "label": { "pt": "Gravidez", "uk": "Вагітність", "en": "Pregnancy" } },
+    { "id": "breastfeeding", "emoji": "🍼", "label": { "pt": "Amamentação", "uk": "Грудне вигодовування", "en": "Breastfeeding" } }
+  ]
+}

@@ -1,0 +1,11 @@
+node_modules
+.env
+data.json
+data.json.*
+backups
+photos
+documents
+image-cache
+test
+*.test.js
+vitest.config.*

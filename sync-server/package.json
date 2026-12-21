@@ -1,0 +1,19 @@
+{
+  "name": "orbit-sync-server",
+  "version": "1.0.0",
+  "private": true,
+  "type": "commonjs",
+  "description": "Stores the shared and per-person data of Finança, Investments, Fitness and Goals",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "DEV_USER=vadym node server.js",
+    "test": "TZ=America/Sao_Paulo vitest run"
+  },
+  "dependencies": {
+    "express": "^4.19.2"
+  },
+  "devDependencies": {
+    "supertest": "^7.3.0",
+    "vitest": "^3.2.7"
+  }
+}

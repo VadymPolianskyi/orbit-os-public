@@ -1,0 +1,7 @@
+# Secrets (GEMINI_API_KEY, ANTHROPIC_API_KEY) — copy .env.example instead.
+.env
+# Local app data (saved events, settings, AI note cache) — created on first run.
+data.json
+data.json.*
+# AI illustrations generated on demand (images/illustrate.js).
+image-cache

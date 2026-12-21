@@ -1,0 +1,53 @@
+/* Money-flow animations (Dashboard Sankey, waterfall, sunburst, heatmap).
+   Everything is static under prefers-reduced-motion. Links use pathLength="1",
+   so dash lengths are fractions of the link whatever its real length. */
+
+@keyframes flow-draw { to { stroke-dashoffset: 0; } }
+@keyframes flow-stream { to { stroke-dashoffset: -0.16; } }
+@keyframes flow-grow {
+  from { transform: scaleY(0); opacity: 0; }
+  to { transform: scaleY(1); opacity: 1; }
+}
+@keyframes flow-fade {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes flow-pop {
+  from { opacity: 0; transform: scale(0.6); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+.flow-link {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: flow-draw 0.9s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+  transition: stroke-opacity 0.25s ease;
+}
+.flow-stream {
+  stroke-dasharray: 0.035 0.125;
+  stroke-linecap: round;
+  animation: flow-stream 2.6s linear infinite;
+  pointer-events: none;
+  transition: opacity 0.25s ease;
+}
+.flow-node {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: flow-grow 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+  transition: opacity 0.25s ease;
+}
+.flow-label {
+  animation: flow-fade 0.5s ease-out both;
+  transition: opacity 0.25s ease;
+  paint-order: stroke;
+  stroke-linejoin: round;
+}
+.flow-fade { animation: flow-fade 0.45s ease-out both; }
+.flow-pop { transform-box: fill-box; transform-origin: center; animation: flow-pop 0.4s ease-out both; }
+.flow-arc { transition: opacity 0.25s ease; }
+
+@media (prefers-reduced-motion: reduce) {
+  .flow-link { animation: none; stroke-dashoffset: 0; }
+  .flow-stream { display: none; }
+  .flow-node, .flow-label, .flow-fade, .flow-pop { animation: none; }
+}

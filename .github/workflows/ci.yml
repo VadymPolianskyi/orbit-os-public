@@ -1,0 +1,61 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: ${{ matrix.package }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { package: hub,                dir: hub }
+          - { package: finance-tracker,    dir: finance-tracker }
+          - { package: investment-tracker, dir: investment-tracker }
+          - { package: fitness-tracker,    dir: fitness-tracker }
+          - { package: fitness-server,     dir: fitness-tracker/server }
+          - { package: goals-tracker,      dir: goals-tracker }
+          - { package: event-scout,        dir: event-scout }
+          - { package: event-scout-server, dir: event-scout/server }
+          - { package: saude,              dir: saude }
+          - { package: saude-server,       dir: saude/server }
+          - { package: backup-server,      dir: deploy/backup-server }
+          - { package: sync-server,        dir: sync-server }
+          - { package: mcp-server,         dir: mcp-server }
+          - { package: login-page,         dir: login-page }
+    defaults:
+      run:
+        working-directory: ${{ matrix.dir }}
+    env:
+      TZ: America/Sao_Paulo
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: ${{ matrix.dir }}/package-lock.json
+
+      - run: npm ci
+
+      - name: test
+        run: npm test --if-present
+      - name: typecheck
+        run: npm run typecheck --if-present
+      - name: lint
+        run: npm run lint --if-present
+      - name: build
+        run: npm run build --if-present

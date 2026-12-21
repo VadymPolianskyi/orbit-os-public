@@ -1,0 +1,3 @@
+node_modules/
+# The documents are the household's real data: created on first run, never committed.
+data/

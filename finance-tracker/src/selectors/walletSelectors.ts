@@ -1,0 +1,133 @@
+import type { MonthlyEntry } from '../types';
+
+/**
+ * Wallets: money sent to a person (Joyce's own card) and what she spent from it.
+ *
+ * - A transfer (`walletTransferTo`) is an avulso paid from the account: it counts in Resto
+ *   in the month it was sent, like any money out.
+ * - A spend (`paidFromWallet`) never left the account, so it never counts in Resto
+ *   (`countableEntries`). By purpose it counts in its own category, like a card purchase.
+ * - By purpose, a transfer counts only what her logged spends do not explain: spends use up
+ *   transfers oldest first (by date), and whatever is left of a transfer is "sem detalhe".
+ *   So over time the money counts exactly once.
+ */
+
+export function isWalletTransfer(e: MonthlyEntry): boolean {
+  return !!e.walletTransferTo;
+}
+
+export function isWalletSpend(e: MonthlyEntry): boolean {
+  return !!e.paidFromWallet;
+}
+
+function amountOf(e: MonthlyEntry): number {
+  return e.actualAmount ?? e.plannedAmount;
+}
+
+function dateOf(e: MonthlyEntry): string {
+  return e.paidDate?.slice(0, 10) ?? `${e.year}-${String(e.month).padStart(2, '0')}-01`;
+}
+
+function byDate(a: MonthlyEntry, b: MonthlyEntry): number {
+  return dateOf(a).localeCompare(dateOf(b)) || a.id.localeCompare(b.id);
+}
+
+/**
+ * Transfer id → the part of it no logged spend explains (oldest transfers are used up
+ * first). What `categorySpend` counts for a transfer.
+ */
+export function walletRemainders(entries: MonthlyEntry[]): Map<string, number> {
+  const out = new Map<string, number>();
+  const people = new Set<string>();
+  for (const e of entries) if (e.walletTransferTo) people.add(e.walletTransferTo);
+  for (const person of people) {
+    const transfers = entries.filter((e) => e.walletTransferTo === person).sort(byDate);
+    let spent = entries.filter((e) => e.paidFromWallet === person).reduce((s, e) => s + amountOf(e), 0);
+    for (const tr of transfers) {
+      const amount = amountOf(tr);
+      const used = Math.min(amount, spent);
+      spent -= used;
+      out.set(tr.id, amount - used);
+    }
+  }
+  return out;
+}
+
+export interface WalletSummary {
+  person: string;
+  /** Everything sent to them. */
+  sent: number;
+  /** Everything they logged as spent from it. */
+  spent: number;
+  /** sent − spent: what they still have, as far as anyone knows. Negative = spent more than was sent. */
+  balance: number;
+  transfers: MonthlyEntry[];
+  spends: MonthlyEntry[];
+}
+
+export function walletSummary(entries: MonthlyEntry[], person: string): WalletSummary {
+  const transfers = entries.filter((e) => e.walletTransferTo === person).sort(byDate).reverse();
+  const spends = entries.filter((e) => e.paidFromWallet === person).sort(byDate).reverse();
+  const sent = transfers.reduce((s, e) => s + amountOf(e), 0);
+  const spent = spends.reduce((s, e) => s + amountOf(e), 0);
+  return { person, sent, spent, balance: sent - spent, transfers, spends };
+}
+
+/** Wallet people: everyone the app knows except `self`; Joyce when nobody is known (sync off). */
+export function walletPeople(peopleIds: string[], self: string | null): string[] {
+  const others = peopleIds.filter((id) => id !== self && id !== 'vadym');
+  return others.length > 0 ? others : ['joyce'];
+}
+
+/** Category every transfer to `person` is filed under, created on first use. */
+export function walletCategoryId(person: string): string {
+  return `cat-wallet-${person}`;
+}
+
+export interface WalletMonthStats {
+  transfers: MonthlyEntry[];
+  spends: MonthlyEntry[];
+  sent: number;
+  spent: number;
+  /** What was sent this month and no spend this month explains (never below 0). */
+  unexplained: number;
+  count: number;
+  /** Spent ÷ days of the month so far (the whole month once it is over). */
+  perDay: number;
+  biggest?: MonthlyEntry;
+  /** Category id → amount, largest first. */
+  byCategory: [string, number][];
+  /** Newest day first; each day's spends and their total. */
+  byDay: { date: string; total: number; rows: MonthlyEntry[] }[];
+}
+
+/** One month of a wallet, for the Carteiras page: what came in, what went out and on what. */
+export function walletMonthStats(summary: WalletSummary, year: number, month: number, today: string): WalletMonthStats {
+  const inMonth = (e: MonthlyEntry) => e.year === year && e.month === month;
+  const transfers = summary.transfers.filter(inMonth);
+  const spends = summary.spends.filter(inMonth);
+  const sent = transfers.reduce((s, e) => s + amountOf(e), 0);
+  const spent = spends.reduce((s, e) => s + amountOf(e), 0);
+  const key = `${year}-${String(month).padStart(2, '0')}`;
+  const lastDay = new Date(year, month, 0).getDate();
+  const days = today.slice(0, 7) === key ? Number(today.slice(8, 10)) : today.slice(0, 7) < key ? 0 : lastDay;
+  const cats = new Map<string, number>();
+  const daysMap = new Map<string, MonthlyEntry[]>();
+  let biggest: MonthlyEntry | undefined;
+  for (const e of spends) {
+    cats.set(e.categoryId, (cats.get(e.categoryId) ?? 0) + amountOf(e));
+    const d = dateOf(e);
+    daysMap.set(d, [...(daysMap.get(d) ?? []), e]);
+    if (!biggest || amountOf(e) > amountOf(biggest)) biggest = e;
+  }
+  return {
+    transfers, spends, sent, spent,
+    unexplained: Math.max(0, sent - spent),
+    count: spends.length,
+    perDay: days > 0 ? Math.round(spent / days) : 0,
+    biggest,
+    byCategory: [...cats].sort((a, b) => b[1] - a[1]),
+    byDay: [...daysMap].sort((a, b) => b[0].localeCompare(a[0]))
+      .map(([date, rows]) => ({ date, rows, total: rows.reduce((s, e) => s + amountOf(e), 0) })),
+  };
+}

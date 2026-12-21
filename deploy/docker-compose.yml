@@ -1,0 +1,216 @@
+# Orbit OS production stack (one Hetzner VPS).
+#
+#   Internet ──443──> caddy ──forward_auth──> tinyauth   (one login for every subdomain)
+#                       │
+#                       ├── static sites  /srv/<app>   (built in GitHub Actions, rsynced to ../sites)
+#                       ├── /api          saude-api, events-api, fitness-sync
+#                       ├── /__sync       sync-server (finance/investments shared, fitness/goals per person)
+#                       ├── mcp.          mcp-server (ChatGPT connector: OAuth + MCP, reads via sync-server/saude/events)
+#                       └── /__backup(s)  backup-server (finance + investments disk backups)
+#
+# Only caddy publishes ports. Everything else is reachable on the internal network only.
+# Persistent data lives in ${DATA_DIR} (default /opt/orbit/data), outside the synced code,
+# so a deploy (rsync --delete) can never touch it.
+#
+# Run from this folder:  docker compose --env-file ../../.env up -d --build
+# (the deploy workflow does exactly that; see docs/DEPLOYMENT.md)
+
+name: orbit
+
+x-node-server-dockerfile: &node-server-dockerfile |
+  FROM node:24-alpine
+  ENV NODE_ENV=production
+  WORKDIR /app
+  COPY package*.json ./
+  RUN npm ci --omit=dev && npm cache clean --force
+  COPY . .
+  USER node
+  CMD ["node", "server.js"]
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+networks:
+  orbit:
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
+
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DOMAIN: ${DOMAIN}
+      ACME_EMAIL: ${ACME_EMAIL}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ../sites:/srv:ro
+      - ${DATA_DIR:-/opt/orbit/data}/caddy/data:/data
+      - ${DATA_DIR:-/opt/orbit/data}/caddy/config:/config
+    networks:
+      orbit:
+        ipv4_address: 172.30.0.10
+    depends_on:
+      - tinyauth
+    logging: *logging
+
+  # Checks a new Caddyfile before Caddy is restarted (deploy.yml). Not `run caddy`: that service
+  # has a fixed address on the orbit network, which the live Caddy already holds, so a second
+  # container of it fails with "Address already in use". This one needs no network at all.
+  # The profile keeps it out of `up`.
+  caddy-check:
+    image: caddy:2-alpine
+    profiles: ["check"]
+    network_mode: none
+    environment:
+      DOMAIN: ${DOMAIN}
+      ACME_EMAIL: ${ACME_EMAIL}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+    command: caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+
+  tinyauth:
+    image: ghcr.io/tinyauthapp/tinyauth:v5
+    restart: unless-stopped
+    environment:
+      TINYAUTH_APPURL: https://auth.${DOMAIN}
+      # "user:bcrypt-hash" pairs, comma-separated. In the .env file this value is
+      # single-quoted so the $ signs of the hashes are taken literally.
+      TINYAUTH_AUTH_USERS: ${AUTH_USERS}
+      TINYAUTH_AUTH_SECURECOOKIE: "true"
+      TINYAUTH_AUTH_SESSIONEXPIRY: ${AUTH_SESSION_SECONDS:-2592000}
+      TINYAUTH_AUTH_LOGINMAXRETRIES: "5"
+      TINYAUTH_AUTH_LOGINTIMEOUT: "900"
+      TINYAUTH_AUTH_TRUSTEDPROXIES: 172.30.0.10
+      TINYAUTH_UI_TITLE: Orbit OS
+      # Google sign-in (docs/DEPLOYMENT.md § Google sign-in). Only the addresses in
+      # GOOGLE_ALLOWED_EMAILS get in; the OAuth client lives in Google Cloud project
+      # "OrbitOS" (orbitos-517920).
+      TINYAUTH_OAUTH_PROVIDERS_GOOGLE_CLIENTID: ${GOOGLE_CLIENT_ID:?set GOOGLE_CLIENT_ID}
+      TINYAUTH_OAUTH_PROVIDERS_GOOGLE_CLIENTSECRET: ${GOOGLE_CLIENT_SECRET:?set GOOGLE_CLIENT_SECRET}
+      TINYAUTH_OAUTH_WHITELIST: ${GOOGLE_ALLOWED_EMAILS:?set GOOGLE_ALLOWED_EMAILS, or anyone with a Google account gets in}
+    networks: [orbit]
+    logging: *logging
+
+  saude-api:
+    build:
+      context: ../saude/server
+      dockerfile_inline: *node-server-dockerfile
+    restart: unless-stopped
+    environment:
+      PORT: "8748"
+      HOST: 0.0.0.0
+      DATA_FILE: /data/data.json
+      ALLOWED_ORIGINS: https://saude.${DOMAIN},https://${DOMAIN}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+    volumes:
+      - ${DATA_DIR:-/opt/orbit/data}/saude:/data
+    networks: [orbit]
+    logging: *logging
+
+  events-api:
+    build:
+      context: ../event-scout/server
+      dockerfile_inline: *node-server-dockerfile
+    restart: unless-stopped
+    environment:
+      PORT: "8745"
+      HOST: 0.0.0.0
+      DATA_FILE: /data/data.json
+      ALLOWED_ORIGINS: https://events.${DOMAIN},https://${DOMAIN}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    volumes:
+      - ${DATA_DIR:-/opt/orbit/data}/events:/data
+    networks: [orbit]
+    logging: *logging
+
+  fitness-sync:
+    build:
+      context: ../fitness-tracker/server
+      dockerfile_inline: *node-server-dockerfile
+    restart: unless-stopped
+    environment:
+      PORT: "8747"
+      DATA_FILE: /data/data.json
+      ALLOWED_ORIGINS: https://fitness.${DOMAIN}
+      WEBHOOK_SECRET: "${WEBHOOK_SECRET:?set WEBHOOK_SECRET, the webhook is public}"
+      # /pending and /ack are behind the login gate here, not loopback.
+      LOOPBACK_ONLY: "false"
+      # ...and answer only the person whose iPhone feeds the queue (their logins).
+      WORKOUT_SYNC_USERS: ${WORKOUT_SYNC_USERS:-vadym}
+    volumes:
+      - ${DATA_DIR:-/opt/orbit/data}/fitness:/data
+    networks: [orbit]
+    logging: *logging
+
+  sync-server:
+    build:
+      context: ../sync-server
+      dockerfile_inline: *node-server-dockerfile
+    restart: unless-stopped
+    environment:
+      PORT: "8749"
+      HOST: 0.0.0.0
+      DATA_DIR: /data
+      # "id|Full Name|login1,login2;..." — logins are tinyauth usernames and Google emails.
+      ORBIT_PEOPLE: ${ORBIT_PEOPLE:?set ORBIT_PEOPLE, see docs/DEPLOYMENT.md}
+      # Remote-User / Remote-Email are believed only from Caddy, and from mcp-server, which
+      # asks as the person who connected ChatGPT (so this server's own rules still apply).
+      TRUSTED_PROXIES: 172.30.0.10,172.30.0.11
+    volumes:
+      - ${DATA_DIR:-/opt/orbit/data}/sync:/data
+    networks: [orbit]
+    logging: *logging
+
+  # The ChatGPT connector (mcp.${DOMAIN}): an OAuth 2.1 server plus the MCP endpoint. It keeps
+  # only OAuth clients and token hashes; the data is read from (and the few changes saved to)
+  # sync-server as the signed-in person, and from saude-api / events-api. See mcp-server/.
+  mcp-server:
+    build:
+      context: ../mcp-server
+      dockerfile_inline: *node-server-dockerfile
+    restart: unless-stopped
+    environment:
+      PORT: "8751"
+      HOST: 0.0.0.0
+      PUBLIC_URL: https://mcp.${DOMAIN}
+      DATA_DIR: /data
+      ORBIT_PEOPLE: ${ORBIT_PEOPLE:?set ORBIT_PEOPLE, see docs/DEPLOYMENT.md}
+      # Remote-User on /authorize (behind tinyauth) is believed only from Caddy.
+      TRUSTED_PROXIES: 172.30.0.10
+      SYNC_URL: http://sync-server:8749
+      SAUDE_URL: http://saude-api:8748
+      EVENTS_URL: http://events-api:8745
+    volumes:
+      - ${DATA_DIR:-/opt/orbit/data}/mcp:/data
+    networks:
+      orbit:
+        # Fixed: sync-server trusts this address's Remote-User (its TRUSTED_PROXIES).
+        ipv4_address: 172.30.0.11
+    depends_on:
+      - sync-server
+    logging: *logging
+
+  backup-server:
+    build:
+      context: ..
+      dockerfile: deploy/backup-server/Dockerfile
+    restart: unless-stopped
+    environment:
+      PORT: "8750"
+      FINANCA_BACKUP_DIR: /data/finance
+      BACKUP_DIR: /data/investment
+      FINANCE_HOST: finance.${DOMAIN}
+    volumes:
+      - ${DATA_DIR:-/opt/orbit/data}/backups:/data
+    networks: [orbit]
+    logging: *logging

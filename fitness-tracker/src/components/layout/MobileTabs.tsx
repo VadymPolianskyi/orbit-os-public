@@ -1,0 +1,48 @@
+import { NavLink, useLocation } from 'react-router-dom';
+import { MoreHorizontal } from 'lucide-react';
+import { NAV, TABS, activeNav } from './nav';
+import { t } from '../../i18n';
+
+/**
+ * Phones (below 768px): a bottom tab bar, like Saúde's. The pages used most are one tap away;
+ * "More" opens the full menu (the drawer), and lights up when the page shown is one of those.
+ */
+export function MobileTabs({ onMore }: { onMore: () => void }) {
+  const { pathname } = useLocation();
+  const current = activeNav(pathname);
+  const onMorePage = !!current && !TABS.some((t) => t.to === current.to);
+  const tab = (active: boolean) =>
+    `flex-1 min-w-0 flex flex-col items-center gap-0.5 pt-2 pb-1.5 text-[10px] font-medium transition-colors ${
+      active ? 'text-orange-600 dark:text-orange-400' : 'text-slate-500 dark:text-slate-400'
+    }`;
+  const pill = (active: boolean) => `px-3 py-1 rounded-full transition-colors ${active ? 'bg-orange-50 dark:bg-orange-400/10' : ''}`;
+
+  return (
+    <nav
+      aria-label={t('layout.main')}
+      className="md:hidden fixed bottom-0 inset-x-0 z-30 flex bg-white/95 dark:bg-slate-900/95 backdrop-blur border-t border-slate-100 dark:border-slate-800 pb-[env(safe-area-inset-bottom)]"
+    >
+      {TABS.map(({ to, label }) => {
+        const Icon = NAV.find((n) => n.to === to)!.icon;
+        return (
+          <NavLink key={to} to={to} end={to === '/'} className={({ isActive }) => tab(isActive)}>
+            {({ isActive }) => (
+              <>
+                <span className={pill(isActive)}>
+                  <Icon size={19} />
+                </span>
+                <span className="truncate max-w-full px-0.5">{label}</span>
+              </>
+            )}
+          </NavLink>
+        );
+      })}
+      <button onClick={onMore} className={tab(onMorePage)} aria-label={t('layout.openMenu')}>
+        <span className={pill(onMorePage)}>
+          <MoreHorizontal size={19} />
+        </span>
+        <span className="truncate max-w-full px-0.5">{onMorePage ? current!.label : t('layout.more')}</span>
+      </button>
+    </nav>
+  );
+}

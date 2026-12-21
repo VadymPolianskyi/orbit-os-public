@@ -1,0 +1,8 @@
+# Secrets (GEMINI_API_KEY) — see .env.example.
+.env
+# Personal health data — created on first run, never committed.
+data.json
+data.json.*
+backups/
+photos/
+documents/

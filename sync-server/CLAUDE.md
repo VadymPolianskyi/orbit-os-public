@@ -1,0 +1,48 @@
+# sync-server — the household's data for Finança, Investments, Fitness and Goals
+
+Express, port **8749**. Overview and the client side: root `CLAUDE.md` § Accounts and sync.
+
+```bash
+npm run dev    # DEV_USER=vadym node server.js → http://127.0.0.1:8749 (run-all.sh does this)
+npm test       # vitest + supertest against a temp DATA_DIR
+```
+
+## Data
+`DATA_DIR` (default `./data`, gitignored; `/data` → `/opt/orbit/data/sync` in production):
+- `docs/<app>/<scope>.json`: `{ rev, updatedAt, updatedBy, data }`, written atomically
+  (temp file + rename).
+- `history/<app>/<scope>/<rev>.json`: the last `HISTORY_KEEP` (30) revisions, for the
+  clients' three-way merge and for recovery by hand.
+- `prefs/<person id>.json`: that person's own settings, today only `{ "lang": "en" | "pt" }`.
+
+| App | Scope | Who may read | Who may write |
+|---|---|---|---|
+| `finance` | `shared` | everyone | everyone |
+| `investment` | `shared` | everyone | everyone |
+| `fitness` | `<person id>` | everyone (the view-only switch) | that person only |
+| `goals` | `<person id>` | that person only | that person only |
+
+## API (all under `/__sync`)
+- `GET /me` → `{ id, name, lang, people: [{id, name}] }`. `lang` is the person's own choice
+  (`prefs/`), else their `ORBIT_PEOPLE` default, else `en`.
+- `PUT /prefs` `{ lang }` → saves the asker's language (`en` | `pt`; anything else 400). Every
+  app's switch calls it (`src/i18n/lang.ts`), so the choice follows the person to every device.
+- `GET /docs/:app/:scope[?since=rev]` → the document, `{rev, unchanged: true}` when `since`
+  is current, or 404 `{rev: 0}`.
+- `GET /docs/:app/:scope/rev/:rev` → one revision from history.
+- `PUT /docs/:app/:scope` `{ baseRev, data, force? }` → `{ rev }`. 409 `stale` (with the
+  current document) when `baseRev` is not current; 409 `shrunk` (`{shrink: {key, before,
+  after}}`) when a list of ≥ 20 items, at any depth up to 3, would lose more than half,
+  unless `force`.
+- `GET /health`.
+
+## Identity
+`ORBIT_PEOPLE` = `id|Full Name|login1,login2|lang;…` (`lang` optional: `en`/`pt`, the language
+the person starts in until they pick one; the local default is Vadym `en`, Joyce `pt`; logins: tinyauth usernames, Google emails;
+case-insensitive; duplicates rejected at start). The person comes from `Remote-User`, then
+`Remote-Email`, and those headers are believed only from `TRUSTED_PROXIES` (Caddy's
+address; loopback by default). Unknown person → 403. `DEV_USER` (loopback only) makes every
+request that person, and `X-Orbit-Dev-User` picks another one; never set it in production.
+
+Restoring a document by hand: copy a file from `history/` over `docs/<app>/<scope>.json`
+**with a higher `rev`** than the current one, so every client takes it as new.

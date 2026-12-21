@@ -1,0 +1,77 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "sync-server",
+      "runtimeExecutable": "bash",
+      "runtimeArgs": ["-c", "cd /Users/vpolianskyi/Projects/claude/sync-server && PORT=8749 npm run dev"],
+      "port": 8749
+    },
+    {
+      "name": "finance-tracker",
+      "runtimeExecutable": "bash",
+      "runtimeArgs": ["-c", "cd /Users/vpolianskyi/Projects/claude/finance-tracker && PORT=5174 npm run dev"],
+      "port": 5174
+    },
+    {
+      "name": "goals-tracker",
+      "runtimeExecutable": "bash",
+      "runtimeArgs": ["-c", "cd /Users/vpolianskyi/Projects/claude/goals-tracker && PORT=5179 npm run dev"],
+      "port": 5179
+    },
+    {
+      "name": "event-scout-api",
+      "runtimeExecutable": "bash",
+      "runtimeArgs": ["-c", "cd /Users/vpolianskyi/Projects/claude/event-scout/server && PORT=8745 npm start"],
+      "port": 8745
+    },
+    {
+      "name": "event-scout",
+      "runtimeExecutable": "bash",
+      "runtimeArgs": ["-c", "cd /Users/vpolianskyi/Projects/claude/event-scout && PORT=5175 BACKEND_PORT=8745 npm run dev"],
+      "port": 5175
+    },
+    {
+      "name": "hub",
+      "runtimeExecutable": "bash",
+      "runtimeArgs": ["-c", "cd /Users/vpolianskyi/Projects/claude/hub && PORT=5176 npm run dev"],
+      "port": 5176
+    },
+    {
+      "name": "investment-tracker",
+      "runtimeExecutable": "bash",
+      "runtimeArgs": ["-c", "cd /Users/vpolianskyi/Projects/claude/investment-tracker && PORT=5177 npm run dev"],
+      "port": 5177
+    },
+    {
+      "name": "fitness-tracker-sync",
+      "runtimeExecutable": "bash",
+      "runtimeArgs": ["-c", "cd /Users/vpolianskyi/Projects/claude/fitness-tracker/server && PORT=8747 npm start"],
+      "port": 8747
+    },
+    {
+      "name": "fitness-tracker",
+      "runtimeExecutable": "bash",
+      "runtimeArgs": ["-c", "cd /Users/vpolianskyi/Projects/claude/fitness-tracker && PORT=5178 npm run dev"],
+      "port": 5178
+    },
+    {
+      "name": "saude-api",
+      "runtimeExecutable": "bash",
+      "runtimeArgs": ["-c", "cd /Users/vpolianskyi/Projects/claude/saude/server && PORT=8748 npm start"],
+      "port": 8748
+    },
+    {
+      "name": "saude",
+      "runtimeExecutable": "bash",
+      "runtimeArgs": ["-c", "cd /Users/vpolianskyi/Projects/claude/saude && PORT=5180 npm run dev"],
+      "port": 5180
+    },
+    {
+      "name": "login-page",
+      "runtimeExecutable": "bash",
+      "runtimeArgs": ["-c", "cd /Users/vpolianskyi/Projects/claude/login-page && npm run dev"],
+      "port": 5181
+    }
+  ]
+}

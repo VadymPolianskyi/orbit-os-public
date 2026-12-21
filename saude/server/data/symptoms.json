@@ -1,0 +1,71 @@
+{
+  "version": 1,
+  "groups": [
+    { "id": "pain", "emoji": "🤕", "label": { "pt": "Dor", "uk": "Біль", "en": "Pain" } },
+    { "id": "fever", "emoji": "🌡️", "label": { "pt": "Febre e gripe", "uk": "Температура й застуда", "en": "Fever & flu" } },
+    { "id": "respiratory", "emoji": "🫁", "label": { "pt": "Respiratório", "uk": "Дихання", "en": "Respiratory" } },
+    { "id": "allergy", "emoji": "🌼", "label": { "pt": "Alergia", "uk": "Алергія", "en": "Allergy" } },
+    { "id": "digestive", "emoji": "🫃", "label": { "pt": "Digestão", "uk": "Травлення", "en": "Digestive" } },
+    { "id": "skin", "emoji": "🩹", "label": { "pt": "Pele e feridas", "uk": "Шкіра й рани", "en": "Skin & wounds" } },
+    { "id": "eyes-ears", "emoji": "👁️", "label": { "pt": "Olhos e ouvidos", "uk": "Очі й вуха", "en": "Eyes & ears" } },
+    { "id": "sleep-mind", "emoji": "🌙", "label": { "pt": "Sono e mente", "uk": "Сон і нерви", "en": "Sleep & mind" } },
+    { "id": "other", "emoji": "➕", "label": { "pt": "Outros", "uk": "Інше", "en": "Other" } }
+  ],
+  "symptoms": [
+    { "id": "headache", "group": "pain", "emoji": "🤯", "label": { "pt": "Dor de cabeça", "uk": "Головний біль", "en": "Headache" }, "synonyms": { "pt": ["cefaleia", "cabeça"], "uk": ["голова болить"], "en": ["head pain"] } },
+    { "id": "migraine", "group": "pain", "emoji": "⚡", "label": { "pt": "Enxaqueca", "uk": "Мігрень", "en": "Migraine" }, "synonyms": { "pt": ["crise de enxaqueca"], "uk": [], "en": [] } },
+    { "id": "toothache", "group": "pain", "emoji": "🦷", "label": { "pt": "Dor de dente", "uk": "Зубний біль", "en": "Toothache" }, "synonyms": { "pt": ["dente"], "uk": ["зуб"], "en": ["dental pain"] } },
+    { "id": "back-pain", "group": "pain", "emoji": "🦴", "label": { "pt": "Dor nas costas", "uk": "Біль у спині", "en": "Back pain" }, "synonyms": { "pt": ["lombar", "coluna"], "uk": ["поперек", "спина"], "en": ["lower back"] } },
+    { "id": "muscle-pain", "group": "pain", "emoji": "💪", "label": { "pt": "Dor muscular", "uk": "Біль у м'язах", "en": "Muscle pain" }, "synonyms": { "pt": ["mialgia", "músculo"], "uk": ["м'язи"], "en": ["myalgia"] } },
+    { "id": "joint-pain", "group": "pain", "emoji": "🦵", "label": { "pt": "Dor nas articulações", "uk": "Біль у суглобах", "en": "Joint pain" }, "synonyms": { "pt": ["articulação", "joelho"], "uk": ["суглоби", "коліно"], "en": ["arthralgia", "knee"] } },
+    { "id": "menstrual-cramps", "group": "pain", "emoji": "🌸", "label": { "pt": "Cólica menstrual", "uk": "Менструальний біль", "en": "Menstrual cramps" }, "synonyms": { "pt": ["cólica", "menstruação"], "uk": ["місячні"], "en": ["period pain"] } },
+    { "id": "sore-throat", "group": "pain", "emoji": "🗣️", "label": { "pt": "Dor de garganta", "uk": "Біль у горлі", "en": "Sore throat" }, "synonyms": { "pt": ["garganta", "faringite"], "uk": ["горло"], "en": ["throat"] } },
+    { "id": "ear-pain", "group": "pain", "emoji": "👂", "label": { "pt": "Dor de ouvido", "uk": "Біль у вусі", "en": "Ear pain" }, "synonyms": { "pt": ["otite", "ouvido"], "uk": ["вухо"], "en": ["earache"] } },
+    { "id": "abdominal-cramps", "group": "pain", "emoji": "🌀", "label": { "pt": "Cólica abdominal", "uk": "Спазми в животі", "en": "Abdominal cramps" }, "synonyms": { "pt": ["dor de barriga", "barriga"], "uk": ["живіт болить"], "en": ["stomach ache", "belly"] } },
+    { "id": "post-workout", "group": "pain", "emoji": "🏋️", "label": { "pt": "Dor pós-treino", "uk": "Біль після тренування", "en": "Post-workout soreness" }, "synonyms": { "pt": ["treino"], "uk": ["крепатура"], "en": ["doms"] } },
+
+    { "id": "fever", "group": "fever", "emoji": "🌡️", "label": { "pt": "Febre", "uk": "Температура", "en": "Fever" }, "synonyms": { "pt": ["temperatura"], "uk": ["жар", "гарячка"], "en": ["high temperature"] } },
+    { "id": "cold-flu", "group": "fever", "emoji": "🤧", "label": { "pt": "Gripe e resfriado", "uk": "Застуда й грип", "en": "Cold & flu" }, "synonyms": { "pt": ["gripe", "resfriado"], "uk": ["грип", "застуда"], "en": ["cold", "flu"] } },
+    { "id": "chills", "group": "fever", "emoji": "🥶", "label": { "pt": "Calafrios", "uk": "Озноб", "en": "Chills" }, "synonyms": { "pt": [], "uk": [], "en": [] } },
+    { "id": "body-aches", "group": "fever", "emoji": "😩", "label": { "pt": "Dor no corpo", "uk": "Ломота в тілі", "en": "Body aches" }, "synonyms": { "pt": ["corpo"], "uk": ["ломить"], "en": [] } },
+
+    { "id": "dry-cough", "group": "respiratory", "emoji": "😮‍💨", "label": { "pt": "Tosse seca", "uk": "Сухий кашель", "en": "Dry cough" }, "synonyms": { "pt": ["tosse"], "uk": ["кашель"], "en": ["cough"] } },
+    { "id": "wet-cough", "group": "respiratory", "emoji": "🫧", "label": { "pt": "Tosse com catarro", "uk": "Вологий кашель", "en": "Wet cough" }, "synonyms": { "pt": ["catarro", "tosse produtiva"], "uk": ["мокротиння"], "en": ["productive cough", "phlegm"] } },
+    { "id": "nasal-congestion", "group": "respiratory", "emoji": "👃", "label": { "pt": "Nariz entupido", "uk": "Закладений ніс", "en": "Nasal congestion" }, "synonyms": { "pt": ["congestão"], "uk": ["нежить"], "en": ["blocked nose", "stuffy nose"] } },
+    { "id": "runny-nose", "group": "respiratory", "emoji": "💧", "label": { "pt": "Coriza", "uk": "Нежить", "en": "Runny nose" }, "synonyms": { "pt": ["nariz escorrendo"], "uk": ["соплі"], "en": [] } },
+    { "id": "sinus", "group": "respiratory", "emoji": "😖", "label": { "pt": "Sinusite", "uk": "Гайморит", "en": "Sinus pressure" }, "synonyms": { "pt": ["seios da face"], "uk": ["синусит"], "en": ["sinusitis"] } },
+
+    { "id": "hay-fever", "group": "allergy", "emoji": "🌾", "label": { "pt": "Rinite alérgica", "uk": "Сінна лихоманка", "en": "Hay fever" }, "synonyms": { "pt": ["espirros", "rinite"], "uk": ["чхання", "алергічний нежить"], "en": ["sneezing", "allergic rhinitis"] } },
+    { "id": "itchy-eyes", "group": "allergy", "emoji": "😣", "label": { "pt": "Olhos coçando", "uk": "Сверблять очі", "en": "Itchy eyes" }, "synonyms": { "pt": [], "uk": [], "en": [] } },
+    { "id": "hives", "group": "allergy", "emoji": "🔴", "label": { "pt": "Urticária", "uk": "Кропив'янка", "en": "Hives" }, "synonyms": { "pt": ["alergia na pele"], "uk": ["висип"], "en": ["urticaria"] } },
+    { "id": "insect-bite", "group": "allergy", "emoji": "🦟", "label": { "pt": "Picada de inseto", "uk": "Укус комахи", "en": "Insect bite" }, "synonyms": { "pt": ["mosquito", "picada"], "uk": ["комар"], "en": ["mosquito bite"] } },
+
+    { "id": "heartburn", "group": "digestive", "emoji": "🔥", "label": { "pt": "Azia e refluxo", "uk": "Печія", "en": "Heartburn" }, "synonyms": { "pt": ["azia", "refluxo", "queimação"], "uk": ["рефлюкс"], "en": ["reflux", "acid"] } },
+    { "id": "nausea", "group": "digestive", "emoji": "🤢", "label": { "pt": "Náusea e vômito", "uk": "Нудота", "en": "Nausea" }, "synonyms": { "pt": ["enjoo", "vômito"], "uk": ["блювання"], "en": ["vomiting"] } },
+    { "id": "diarrhea", "group": "digestive", "emoji": "🚽", "label": { "pt": "Diarreia", "uk": "Діарея", "en": "Diarrhea" }, "synonyms": { "pt": ["intestino solto"], "uk": ["пронос"], "en": [] } },
+    { "id": "constipation", "group": "digestive", "emoji": "🧱", "label": { "pt": "Prisão de ventre", "uk": "Закреп", "en": "Constipation" }, "synonyms": { "pt": ["intestino preso", "constipação"], "uk": [], "en": [] } },
+    { "id": "bloating", "group": "digestive", "emoji": "🎈", "label": { "pt": "Gases e inchaço", "uk": "Здуття", "en": "Bloating & gas" }, "synonyms": { "pt": ["gases", "estufamento"], "uk": ["гази"], "en": ["gas", "flatulence"] } },
+    { "id": "indigestion", "group": "digestive", "emoji": "🍽️", "label": { "pt": "Má digestão", "uk": "Нетравлення", "en": "Indigestion" }, "synonyms": { "pt": ["dispepsia", "empachado"], "uk": ["важкість у шлунку"], "en": ["dyspepsia"] } },
+    { "id": "motion-sickness", "group": "digestive", "emoji": "🚗", "label": { "pt": "Enjoo de viagem", "uk": "Заколисування", "en": "Motion sickness" }, "synonyms": { "pt": ["enjoo no carro", "mar"], "uk": ["нудить в дорозі"], "en": ["travel sickness"] } },
+    { "id": "hangover", "group": "digestive", "emoji": "🍺", "label": { "pt": "Ressaca", "uk": "Похмілля", "en": "Hangover" }, "synonyms": { "pt": [], "uk": [], "en": [] } },
+
+    { "id": "cuts", "group": "skin", "emoji": "🩹", "label": { "pt": "Cortes e arranhões", "uk": "Порізи й подряпини", "en": "Cuts & scrapes" }, "synonyms": { "pt": ["ferida", "machucado", "antisséptico"], "uk": ["рана", "антисептик"], "en": ["wound", "antiseptic"] } },
+    { "id": "burns", "group": "skin", "emoji": "♨️", "label": { "pt": "Queimaduras", "uk": "Опіки", "en": "Burns" }, "synonyms": { "pt": ["queimadura de sol"], "uk": ["сонячний опік"], "en": ["sunburn"] } },
+    { "id": "rash-itch", "group": "skin", "emoji": "🖐️", "label": { "pt": "Coceira e irritação", "uk": "Свербіж і подразнення", "en": "Rash & itching" }, "synonyms": { "pt": ["coceira", "irritação", "dermatite"], "uk": ["свербіж"], "en": ["itch", "dermatitis"] } },
+    { "id": "bruises", "group": "skin", "emoji": "🟣", "label": { "pt": "Hematomas", "uk": "Синці", "en": "Bruises" }, "synonyms": { "pt": ["roxo", "pancada"], "uk": ["забій"], "en": ["bruise", "bump"] } },
+    { "id": "fungal", "group": "skin", "emoji": "🍄", "label": { "pt": "Micose", "uk": "Грибок", "en": "Fungal infection" }, "synonyms": { "pt": ["frieira", "fungo"], "uk": ["мікоз"], "en": ["athlete's foot"] } },
+    { "id": "cold-sore", "group": "skin", "emoji": "👄", "label": { "pt": "Herpes labial", "uk": "Герпес на губі", "en": "Cold sore" }, "synonyms": { "pt": ["herpes"], "uk": ["герпес"], "en": ["herpes"] } },
+
+    { "id": "dry-eyes", "group": "eyes-ears", "emoji": "👁️", "label": { "pt": "Olhos secos", "uk": "Сухість очей", "en": "Dry eyes" }, "synonyms": { "pt": ["olho irritado", "colírio"], "uk": ["подразнення очей"], "en": ["irritated eyes", "eye drops"] } },
+    { "id": "conjunctivitis", "group": "eyes-ears", "emoji": "😵", "label": { "pt": "Conjuntivite", "uk": "Кон'юнктивіт", "en": "Conjunctivitis" }, "synonyms": { "pt": ["olho vermelho"], "uk": ["червоні очі"], "en": ["pink eye"] } },
+    { "id": "ear-wax", "group": "eyes-ears", "emoji": "🦻", "label": { "pt": "Cera no ouvido", "uk": "Сірка у вусі", "en": "Ear wax" }, "synonyms": { "pt": ["ouvido entupido"], "uk": ["закладене вухо"], "en": ["blocked ear"] } },
+
+    { "id": "insomnia", "group": "sleep-mind", "emoji": "🛌", "label": { "pt": "Insônia", "uk": "Безсоння", "en": "Insomnia" }, "synonyms": { "pt": ["sono", "dormir"], "uk": ["сон"], "en": ["sleep"] } },
+    { "id": "stress-anxiety", "group": "sleep-mind", "emoji": "🫨", "label": { "pt": "Estresse e ansiedade", "uk": "Стрес і тривога", "en": "Stress & anxiety" }, "synonyms": { "pt": ["ansiedade", "nervoso", "calmante"], "uk": ["тривожність", "заспокійливе"], "en": ["anxiety", "calming"] } },
+    { "id": "jet-lag", "group": "sleep-mind", "emoji": "✈️", "label": { "pt": "Jet lag", "uk": "Джетлаг", "en": "Jet lag" }, "synonyms": { "pt": ["fuso"], "uk": [], "en": [] } },
+
+    { "id": "muscle-spasm", "group": "other", "emoji": "🧷", "label": { "pt": "Espasmo muscular", "uk": "М'язовий спазм", "en": "Muscle spasm" }, "synonyms": { "pt": ["torcicolo", "contratura", "cãibra"], "uk": ["судома", "кривошия"], "en": ["cramp", "stiff neck"] } },
+    { "id": "dehydration", "group": "other", "emoji": "🥤", "label": { "pt": "Desidratação", "uk": "Зневоднення", "en": "Dehydration" }, "synonyms": { "pt": ["soro", "reidratação"], "uk": ["регідратація"], "en": ["rehydration", "electrolytes"] } },
+    { "id": "sprain", "group": "other", "emoji": "🦶", "label": { "pt": "Torção e entorse", "uk": "Розтягнення", "en": "Sprain & strain" }, "synonyms": { "pt": ["torção", "entorse", "pancada"], "uk": ["вивих"], "en": ["twisted ankle"] } }
+  ]
+}

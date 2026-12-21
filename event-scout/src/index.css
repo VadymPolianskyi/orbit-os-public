@@ -1,0 +1,40 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+body {
+  background-color: #f8fafc;
+}
+
+.dark body {
+  background-color: #0f172a;
+}
+
+.line-clamp-2 {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* Touch screens: iOS zooms the whole page into any field whose text is under 16px, which on a
+   tablet throws the layout off screen behind the keyboard. 16px stops the zoom. */
+@media (pointer: coarse) {
+  input:not([type='checkbox']):not([type='radio']):not([type='range']),
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}
+
+/* Touch screens have no hover, so row actions revealed by `opacity-0 group-hover:opacity-100`
+   (edit, delete, …) would never appear on a phone or tablet. Show them there. Hover-only
+   tooltips (pointer-events-none) stay hidden: always shown, they'd cover the page. */
+@media (hover: none) {
+  .opacity-0[class*='group-hover:opacity-100']:not(.pointer-events-none),
+  .opacity-0[class*='group-hover/row:opacity-100']:not(.pointer-events-none),
+  .opacity-0[class*='group-hover/col:opacity-100']:not(.pointer-events-none),
+  .opacity-0[class*='group-hover/wt:opacity-100']:not(.pointer-events-none) {
+    opacity: 1;
+  }
+}

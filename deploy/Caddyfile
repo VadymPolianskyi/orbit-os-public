@@ -1,0 +1,235 @@
+# Orbit OS: one site per app, all behind the tinyauth login (auth.{$DOMAIN}).
+# HTTPS certificates are issued automatically by Let's Encrypt.
+
+{
+	email {$ACME_EMAIL}
+}
+
+# Every request must carry a valid tinyauth session (one cookie for *.{$DOMAIN}).
+# copy_headers hands the signed-in user to the upstream as Remote-User / Remote-Email
+# (sync-server and fitness-sync read them). Caddy SETS each one from tinyauth's answer
+# and REMOVES it when tinyauth sends none, so a copy forged by the browser never
+# reaches an upstream.
+(auth) {
+	forward_auth tinyauth:3000 {
+		uri /api/auth/caddy
+		copy_headers Remote-User Remote-Email Remote-Name
+	}
+}
+
+# Household data (finance + investments shared, fitness + goals per person); see
+# sync-server/. Same path on every app's own origin, like the Vite dev proxies.
+(sync) {
+	handle /__sync/* {
+		reverse_proxy sync-server:8749
+	}
+}
+
+(common) {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+}
+
+# A built Vite app: hashed assets cached forever, index.html never cached,
+# unknown paths fall back to index.html (client-side routes).
+(spa) {
+	root * /srv/{args[0]}
+	@assets path /assets/*
+	header @assets Cache-Control "public, max-age=31536000, immutable"
+	@html not path /assets/*
+	header @html Cache-Control "no-cache"
+	try_files {path} /index.html
+	file_server
+}
+
+# Apps may be framed only by the hub.
+(embeddable) {
+	header Content-Security-Policy "frame-ancestors 'self' https://{$DOMAIN}"
+}
+
+# A market-data API the browser can't call itself (no CORS headers, or rate-limited
+# per browser), forwarded from the server like the Vite dev proxies do:
+#   import market /nasdaq api.nasdaq.com "<User-Agent>"
+# Without these routes a request for /nasdaq/... fell through to index.html, so on
+# orbitos.live every US and B3 price history and US live quote silently failed.
+# Only behind the login (the site imports auth first), and nothing of the user's
+# goes upstream: no cookies, no login headers, no client IP.
+(market) {
+	handle_path {args[0]}/* {
+		reverse_proxy https://{args[1]} {
+			header_up Host {args[1]}
+			header_up User-Agent "{args[2]}"
+			header_up Accept "application/json,text/plain,*/*"
+			header_up -Cookie
+			header_up -Authorization
+			header_up -Referer
+			header_up -Origin
+			header_up -Remote-User
+			header_up -Remote-Email
+			header_up -Remote-Name
+			header_up -X-Forwarded-For
+			header_up -X-Forwarded-Host
+			header_up -X-Forwarded-Proto
+		}
+	}
+}
+
+# The login site. Its pages are Orbit's own (login-page/, built to /srv/auth); tinyauth only
+# does the work behind them (/api/*, its OAuth callbacks, and any screen of its own not listed
+# here, such as /totp). Orbit's page sends a signed-in person on to the hub instead of
+# tinyauth's "you are logged in as …" card, and signs out without a confirmation step.
+auth.{$DOMAIN} {
+	import common
+	@page path / /login /logout /continue /unauthorized /error
+	handle @page {
+		root * /srv/auth
+		header Cache-Control "no-cache"
+		rewrite * /index.html
+		file_server
+	}
+	handle_path /orbit-login/* {
+		root * /srv/auth
+		@assets path /assets/*
+		header @assets Cache-Control "public, max-age=31536000, immutable"
+		file_server
+	}
+	handle {
+		reverse_proxy tinyauth:3000
+	}
+}
+
+www.{$DOMAIN} {
+	redir https://{$DOMAIN}{uri} permanent
+}
+
+# Hub. /api is event-scout's API, which the hub reads same-origin for its events card.
+{$DOMAIN} {
+	import common
+	import auth
+	header Content-Security-Policy "frame-ancestors 'none'"
+	import sync
+	handle /api/* {
+		reverse_proxy events-api:8745
+	}
+	handle {
+		import spa hub
+	}
+}
+
+finance.{$DOMAIN} {
+	import common
+	import auth
+	import embeddable
+	import sync
+	handle /__backups* {
+		reverse_proxy backup-server:8750
+	}
+	handle {
+		import spa finance
+	}
+}
+
+investments.{$DOMAIN} {
+	import common
+	import auth
+	import embeddable
+	import sync
+	handle /__backup* {
+		reverse_proxy backup-server:8750
+	}
+	# Same routes and headers as investment-tracker/vite.config.ts. Yahoo answers 429 to a
+	# full Chrome User-Agent but 200 to the short one.
+	import market /nasdaq api.nasdaq.com "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36"
+	import market /yahoo query1.finance.yahoo.com "Mozilla/5.0"
+	import market /coingecko api.coingecko.com "Mozilla/5.0"
+	import market /bingnews www.bing.com "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36"
+	handle {
+		import spa investments
+	}
+}
+
+goals.{$DOMAIN} {
+	import common
+	import auth
+	import embeddable
+	import sync
+	handle {
+		import spa goals
+	}
+}
+
+saude.{$DOMAIN} {
+	import common
+	import auth
+	import embeddable
+	import sync
+	request_body {
+		max_size 50MB
+	}
+	handle /api/* {
+		reverse_proxy saude-api:8748
+	}
+	handle {
+		import spa saude
+	}
+}
+
+events.{$DOMAIN} {
+	import common
+	import auth
+	import embeddable
+	import sync
+	handle /api/* {
+		reverse_proxy events-api:8745
+	}
+	handle {
+		import spa events
+	}
+}
+
+fitness.{$DOMAIN} {
+	import common
+	import embeddable
+	# The iPhone Shortcut posts here without a browser session; the server checks
+	# its X-Webhook-Secret header instead.
+	handle /api/workouts/webhook {
+		reverse_proxy fitness-sync:8747
+	}
+	handle {
+		import auth
+		import sync
+		handle /api/* {
+			reverse_proxy fitness-sync:8747
+		}
+		handle {
+			import spa fitness
+		}
+	}
+}
+
+# The ChatGPT connector (mcp-server/). ChatGPT itself has no tinyauth session, so only the
+# two pages a person opens in the browser sit behind the login: /authorize (which shows the
+# consent page as the signed-in person) and its form's answer. Everything else (OAuth metadata,
+# client registration, /token, and /mcp) is public and checked by mcp-server itself: /mcp
+# needs a Bearer token it issued. Login headers are stripped there, so none can be forged.
+mcp.{$DOMAIN} {
+	import common
+	header Content-Security-Policy "frame-ancestors 'none'"
+	@consent path /authorize /oauth/consent
+	handle @consent {
+		import auth
+		reverse_proxy mcp-server:8751
+	}
+	handle {
+		reverse_proxy mcp-server:8751 {
+			header_up -Remote-User
+			header_up -Remote-Email
+			header_up -Remote-Name
+		}
+	}
+}
