@@ -831,7 +831,11 @@ vehicle-only, so it never double-counts budget months.
   reading confirms it, the card says "Provável" rather than "Atrasada".
 - `costSummary` covers done only. R$/mês runs from purchase to `soldDate` or today;
   R$/km uses km driven.
-- `fuelEconomy` measures full tank to full tank, partial fills included.
+- `fuelEconomy` measures full tank to full tank, partial fills included (also those without km; one
+  without litres makes the stretch unmeasurable). `byKind` compares fuels (`fuelKind`: comum, aditivada,
+  premium, etanol; `utils/fuelKinds.ts`) by R$/L, km/L and R$/km. A stretch is credited to the fuel
+  already in the tank (the full tank that **opened** it), and to none when mixed. Ported to
+  `mcp-server/fuel.js`: keep in step.
 
 **Budget feed (the main link since Dec 2026).** `Vehicle.budgetCategoryId` points at a
 budget category (the user's "Carro"). `selectors/vehicleBudgetFeed.ts` →
@@ -845,7 +849,10 @@ automatically. The rules:
   entries a Garagem-own expense already links.
 - The type is guessed from the entry name, then the subcategory. Litres are parsed from
   the name ("44L").
-- Km, litres and a type override live in `budgetExtras[entryId]`. The expense form edits
+- The fuel kind is read from the name too ("Gasolina aditivada"); a bare "Gasolina" has none.
+- A new fill-up of a vehicle with a `budgetCategoryId` ticks "Também lançar no orçamento" by default,
+  into that category.
+- Km, litres, fuel kind and a type override live in `budgetExtras[entryId]`. The expense form edits
   only those; amount and date are edited in the budget.
 - `nextRevision` ignores `source: 'budget'` rows without km (revision parcelas). A budget
   row whose `budgetExtras` gives it `type: 'revisao'` + `odometer` counts as the service.

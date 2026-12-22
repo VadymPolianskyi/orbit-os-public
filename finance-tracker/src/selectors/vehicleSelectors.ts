@@ -1,4 +1,5 @@
-import type { Vehicle, VehicleExpense, VehicleExpenseType } from '../types';
+import type { FuelKind, Vehicle, VehicleExpense, VehicleExpenseType } from '../types';
+import { FUEL_KIND_ORDER } from '../utils/fuelKinds';
 
 const DAY = 86_400_000;
 
@@ -258,10 +259,27 @@ export function kmByYear(points: OdometerPoint[]): { year: number; km: number }[
 }
 
 export interface FuelSegment {
+  /** The full tank that closed it. */
+  fillId: string;
   date: string;
   distance: number;
   liters: number;
   kmPerL: number;
+  /** What was in the tank over these km; null when mixed or not said. */
+  kind: FuelKind | null;
+}
+
+/** The benchmark: one row per fuel used. */
+export interface FuelKindStats {
+  kind: FuelKind;
+  fillUps: number;
+  /** centavos per litre. */
+  pricePerLiter: number | null;
+  /** Measured only over stretches driven on this fuel alone. */
+  kmPerL: number | null;
+  distance: number;
+  /** centavos per km: what decides which fuel is really cheaper. */
+  costPerKm: number | null;
 }
 
 export interface FuelEconomy {
@@ -270,43 +288,78 @@ export interface FuelEconomy {
   average: number | null;
   /** centavos per litre, over every fill-up with litres. */
   pricePerLiter: number | null;
+  /** centavos per km, at the average price and consumption. */
+  costPerKm: number | null;
+  byKind: FuelKindStats[];
   fillUps: VehicleExpense[];
 }
 
+function litrePrice(fills: VehicleExpense[]): number | null {
+  const priced = fills.filter((e) => (e.liters ?? 0) > 0 && e.amount > 0);
+  const liters = priced.reduce((s, e) => s + e.liters!, 0);
+  return liters > 0 ? priced.reduce((s, e) => s + e.amount, 0) / liters : null;
+}
+function consumption(segments: FuelSegment[]): number | null {
+  const liters = segments.reduce((s, x) => s + x.liters, 0);
+  return liters > 0 ? segments.reduce((s, x) => s + x.distance, 0) / liters : null;
+}
+const perKm = (price: number | null, kmPerL: number | null) => (price && kmPerL ? price / kmPerL : null);
+
 /**
  * Consumption measured full tank to full tank: the litres of every fill-up
- * after the previous full tank (partial ones included) moved the car the km
- * between the two full tanks. Fill-ups without odometer or litres can't be
- * measured and are skipped.
+ * after the previous full tank (partial ones included, with or without km)
+ * moved the car the km between the two full tanks. A fill-up without litres
+ * in between makes that stretch unmeasurable: some of its fuel is unknown.
+ *
+ * A stretch is credited to the fuel it was driven ON, i.e. the one put in by the
+ * full tank that opened it (and any partial after it), not the one that closed it.
+ *
+ * Ported to mcp-server/fuel.js — keep the two in step.
  */
 export function fuelEconomy(vehicleId: string, expenses: VehicleExpense[]): FuelEconomy {
   const fills = vehicleExpenses(vehicleId, expenses)
     .filter((e) => e.type === 'combustivel' && e.status === 'done')
     .sort((a, b) => a.date.localeCompare(b.date) || (a.odometer ?? 0) - (b.odometer ?? 0));
-  const measurable = fills.filter((e) => (e.odometer ?? 0) > 0 && (e.liters ?? 0) > 0);
 
   const segments: FuelSegment[] = [];
   let anchor: VehicleExpense | null = null;
   let liters = 0;
-  for (const f of measurable) {
-    if (anchor) liters += f.liters!;
-    if (f.fullTank) {
-      if (anchor && liters > 0 && f.odometer! > anchor.odometer!) {
+  let unknown = false;
+  let kinds = new Set<FuelKind | undefined>();
+  for (const f of fills) {
+    if (anchor) {
+      if ((f.liters ?? 0) > 0) liters += f.liters!;
+      else unknown = true;
+    }
+    if (f.fullTank && (f.odometer ?? 0) > 0) {
+      if (anchor && !unknown && f.odometer! > anchor.odometer!) {
         const distance = f.odometer! - anchor.odometer!;
-        segments.push({ date: f.date, distance, liters, kmPerL: distance / liters });
+        const kind = kinds.size === 1 ? ([...kinds][0] ?? null) : null;
+        segments.push({ fillId: f.id, date: f.date, distance, liters, kmPerL: distance / liters, kind });
       }
       anchor = f;
       liters = 0;
-    }
+      unknown = false;
+      kinds = new Set([f.fuelKind]);
+    } else if (anchor) kinds.add(f.fuelKind);
   }
-  const dist = segments.reduce((s, x) => s + x.distance, 0);
-  const lit = segments.reduce((s, x) => s + x.liters, 0);
-  const priced = fills.filter((e) => (e.liters ?? 0) > 0 && e.amount > 0);
-  const pricedLiters = priced.reduce((s, e) => s + e.liters!, 0);
-  return {
-    segments,
-    average: lit > 0 ? dist / lit : null,
-    pricePerLiter: pricedLiters > 0 ? priced.reduce((s, e) => s + e.amount, 0) / pricedLiters : null,
-    fillUps: fills,
-  };
+
+  const average = consumption(segments);
+  const pricePerLiter = litrePrice(fills);
+  const byKind = FUEL_KIND_ORDER.flatMap((kind): FuelKindStats[] => {
+    const own = fills.filter((f) => f.fuelKind === kind);
+    if (!own.length) return [];
+    const driven = segments.filter((s) => s.kind === kind);
+    const kmPerL = consumption(driven);
+    const price = litrePrice(own);
+    return [{
+      kind,
+      fillUps: own.length,
+      pricePerLiter: price,
+      kmPerL,
+      distance: driven.reduce((s, x) => s + x.distance, 0),
+      costPerKm: perKm(price, kmPerL),
+    }];
+  });
+  return { segments, average, pricePerLiter, costPerKm: perKm(pricePerLiter, average), byKind, fillUps: fills };
 }

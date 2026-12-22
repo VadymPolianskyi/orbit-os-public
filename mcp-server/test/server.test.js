@@ -212,6 +212,21 @@ describe('tools', () => {
     expect(backends.docs.get('finance/shared').data['finance-entries'].version).toBe(2);
   });
 
+  test('a fill-up is logged in Garagem and the budget, then read back with finance_fuel', async () => {
+    const doc = financeDoc();
+    doc['finance-vehicles'] = { version: 1, state: { vehicles: [{ id: 'v', name: 'HR-V', purchaseDate: '2024-06-01', purchaseOdometer: 30000, budgetCategoryId: 'car' }], expenses: [] } };
+    const { app, backends } = setup({ backends: fakeBackends({ 'finance/shared': doc }) });
+    const c = await connect(app);
+    const token = c.token.access_token;
+    const res = await callTool(app, token, 'finance_log_fuel', { odometerKm: 69600, fuel: 'aditivada', fullTank: true, liters: 40, totalBRL: 260, date: '2026-12-22', forPerson: 'joyce' });
+    expect(res.json.logged).toMatchObject({ odometerKm: 69600, pricePerLiterBRL: 6.5 });
+    expect(backends.docs.get('finance/shared').data['finance-entries'].state.entries.at(-1)).toMatchObject({ categoryId: 'car', actualAmount: 26000, addedBy: 'joyce' });
+    const read = await callTool(app, token, 'finance_fuel');
+    expect(read.json.vehicles[0]).toMatchObject({ name: 'HR-V', currentKm: 69600, totalFillUps: 1 });
+    const incomplete = await callTool(app, token, 'finance_log_fuel', { odometerKm: 69700, fuel: 'comum', liters: 40, totalBRL: 260 });
+    expect(incomplete.isError).toBe(true); // fullTank must be asked for, not assumed
+  });
+
   test('a wrong category is refused with a useful message, nothing saved', async () => {
     const { app, backends } = setup();
     const c = await connect(app);

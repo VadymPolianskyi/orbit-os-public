@@ -23,6 +23,7 @@ npm test       # vitest + supertest; fake backends, no ports
 | `financeWrites.js` | Budget entries (plan, pay incl. from caixinhas and USD, undo, edit, delete) and caixinhas (view, guardar, resgatar, transfer, delete movement); mirrors financialStore / caixinhaStore and refuses app-only cases |
 | `financeInsights.js` | `finance_debts`, `finance_budget`, `finance_plans`: ports of finance-tracker's `debtSelectors.ts`, `recurringDebtSelectors.ts`, `categorySpend.ts` (keep in step) |
 | `financeManage.js` | Debts (`finance-debts`), recurring bills (`finance-templates`, mirrors `updateTemplate` + `syncTemplateEntries` but never touches paid entries or past months), and `finance_taxes` (port of `taxSelectors.ts`: DAS by income month, paid the next month) |
+| `fuel.js` | Car fuel (Garagem): `finance_fuel` / `finance_log_fuel` / `_update_fuel` / `_delete_fuel`. Ports of finance-tracker's `fuelEconomy`, the budget feed's fuel rows and `saveVehicleExpense` (keep in step) |
 | `investmentWrites.js` | `investment_assets`, `investment_holdings` (from the transaction log), asset and transaction writes |
 | `market.js` | `market_rates` (Banco Central SGS + Focus, no key), `market_quote` (Yahoo chart API), `tax_reference` (a dated summary of Brazilian tax rules: **update `TAX_REFERENCE` when the law changes**). Cached 30 min; sends only series codes and tickers |
 | `tools.js` | The MCP tools, built per request for the signed-in person and their scopes |
@@ -104,6 +105,13 @@ unskip; card-linked templates refused), `investment_update_asset` (descriptionEn
 references or addReferences, instrument, sector, price), `investment_add_asset`,
 `investment_add_transaction` (one leg), `investment_delete_transaction` (not linked legs).
 The market tools are the only ones that reach the internet (`openWorldHint`).
+
+Car fuel (2026-12): `finance_log_fuel` takes km, fuel (comum / aditivada / premium / etanol), full tank
+yes/no (required: ChatGPT asks) and two of litres / total / price per litre. It writes the Garagem
+expense **and** its linked budget spending in the vehicle's budget category, as the app's "Também lançar
+no orçamento" does. A fuel spending already in the budget is completed with `budgetEntryId` (km etc. go to
+`Vehicle.budgetExtras`), never added twice. An odometer that goes backwards is refused. Ids starting with
+`budget:` are budget entries: their date and amount belong to `finance_update_entry`.
 
 Budget analysis tools (each answer carries a `note` explaining its numbers, for ChatGPT):
 - `finance_debts`: per `Debt`, total / paid / remaining in its own currency (Loan in USD; a payment

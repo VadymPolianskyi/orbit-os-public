@@ -1,4 +1,5 @@
 import type { MonthlyEntry, Subcategory, Vehicle, VehicleExpense, VehicleExpenseType } from '../types';
+import { fuelKindFromText } from '../utils/fuelKinds';
 import { normalizeName } from '../utils/normalizeName';
 
 /**
@@ -80,6 +81,7 @@ export function budgetVehicleExpenses(
       odometer: extras.odometer,
       liters: extras.liters ?? (isFuel ? litersFromText(`${e.name} ${e.comment ?? ''}`) : undefined),
       fullTank: extras.fullTank,
+      fuelKind: extras.fuelKind ?? (isFuel ? fuelKindFromText(`${e.name} ${e.comment ?? ''}`) : undefined),
       note: e.comment,
       status: paid ? 'done' : 'planned',
       linkedEntryId: e.id,

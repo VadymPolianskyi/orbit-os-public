@@ -34,6 +34,13 @@ describe('default budget category', () => {
     expect(defaultBudgetTarget('seguro', categories, subcategories)).toEqual({ categoryId: 'cat-seguros', subcategoryId: 'sub-seguro-carro' });
   });
 
+  it('fuel of a vehicle fed by a budget category goes to that category', () => {
+    const cats = [{ id: 'carro', name: 'Carro', color: '#000' }];
+    const subs = [{ id: 'gas', categoryId: 'carro', name: 'Gasolina' }];
+    const vehicle = { ...useVehicleStore.getState().vehicles[0], budgetCategoryId: 'carro' };
+    expect(defaultBudgetTarget('combustivel', cats, subs, vehicle)).toEqual({ categoryId: 'carro', subcategoryId: 'gas' });
+  });
+
   it('falls back to the category name when the seed id is gone', () => {
     const cats = [{ id: 'x1', name: 'transporte', color: '#000' }];
     expect(defaultBudgetTarget('multa', cats, [])).toEqual({ categoryId: 'x1' });
