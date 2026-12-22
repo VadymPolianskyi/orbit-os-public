@@ -1,0 +1,5 @@
+node_modules/
+# Usage ledger and saved answers: they quote the household's finances. Never committed.
+data/
+# The OpenAI key.
+.env

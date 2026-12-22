@@ -5,6 +5,8 @@ import { makeT } from './lang';
 import b_signals from './dict/b-signals';
 import b_misc2 from './dict/b-misc2';
 import common from './dict/common';
+import ai from './dict/ai';
+import advisor from './dict/c-advisor';
 import sync from './dict/sync';
 import aCats from './dict/a-cats';
 import aLayout from './dict/a-layout';
@@ -20,7 +22,7 @@ import bSettings from './dict/b-settings';
 import bDividends from './dict/b-dividends';
 import bMisc from './dict/b-misc';
 
-export const DICT_PARTS = { common, sync, aCats, aLayout, aPlan, aWallets, aDashboard, aAssets, aClassPage, bLabels, bTx, bIncome, bSettings, bDividends, bMisc, b_misc2, b_signals };
+export const DICT_PARTS = { common, ai, advisor, sync, aCats, aLayout, aPlan, aWallets, aDashboard, aAssets, aClassPage, bLabels, bTx, bIncome, bSettings, bDividends, bMisc, b_misc2, b_signals };
 
 const parts = Object.values(DICT_PARTS);
 type Parts = (typeof DICT_PARTS)[keyof typeof DICT_PARTS];

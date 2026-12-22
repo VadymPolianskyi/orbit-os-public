@@ -14,9 +14,9 @@ export default defineConfig({
     strictPort: true,
     // The household's data lives in sync-server (port 8749); in production Caddy routes
     // /__sync the same way. See src/sync/syncClient.ts.
-    proxy: { '/__sync': `http://127.0.0.1:${process.env.SYNC_PORT || 8749}` },
+    proxy: { '/__sync': `http://127.0.0.1:${process.env.SYNC_PORT || 8749}`, '/__ai': `http://127.0.0.1:${process.env.AI_PORT || 8752}` },
   },
   preview: {
-    proxy: { '/__sync': `http://127.0.0.1:${process.env.SYNC_PORT || 8749}` },
+    proxy: { '/__sync': `http://127.0.0.1:${process.env.SYNC_PORT || 8749}`, '/__ai': `http://127.0.0.1:${process.env.AI_PORT || 8752}` },
   },
 })

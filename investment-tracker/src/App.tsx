@@ -15,6 +15,7 @@ import { WalletsAssets } from './pages/WalletsAssets';
 import { IncomePage } from './pages/IncomePage';
 import { DividendsPage } from './pages/DividendsPage';
 import { PlanPage } from './pages/PlanPage';
+import { AdvisorPage } from './pages/AdvisorPage';
 
 export default function App() {
   return (
@@ -40,6 +41,7 @@ export default function App() {
           <Route path="asset/:assetId" element={<AssetDetailPage />} />
           <Route path="dividends" element={<DividendsPage />} />
           <Route path="income" element={<IncomePage />} />
+          <Route path="advisor" element={<AdvisorPage />} />
           <Route path="plan" element={<PlanPage />} />
           <Route path="settings" element={<WalletsAssets />} />
         </Route>

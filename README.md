@@ -23,6 +23,8 @@ after checking the origin. The hub reads event-scout's HTTP API directly.
 | **Event Scout**: local event discovery | `event-scout/` | 5175 | Vite, React, TS | its server |
 | ↳ Event Scout API | `event-scout/server/` | 8745 | Express, Gemini | `data.json` (gitignored) |
 
+`ai-server/` (port 8752) backs the apps' AI helpers with OpenAI, under a monthly spending cap.
+
 `tracker.retired/` is the old habit tracker, replaced by `goals-tracker`. It is kept
 only as a rollback reference and is not part of the running suite.
 
@@ -33,7 +35,7 @@ Requirements: Node.js 24 (see `.nvmrc`) and npm.
 ```bash
 # 1. Install dependencies (each package has its own package.json and lockfile)
 for d in hub finance-tracker investment-tracker fitness-tracker fitness-tracker/server \
-         goals-tracker event-scout event-scout/server saude saude/server; do
+         goals-tracker event-scout event-scout/server saude saude/server sync-server mcp-server ai-server; do
   (cd "$d" && npm ci)
 done
 
@@ -41,8 +43,9 @@ done
 cp event-scout/server/.env.example     event-scout/server/.env      # GEMINI_API_KEY, ANTHROPIC_API_KEY
 cp fitness-tracker/server/.env.example fitness-tracker/server/.env  # WEBHOOK_SECRET
 cp saude/server/.env.example           saude/server/.env            # falls back to event-scout's key
+cp ai-server/.env.example              ai-server/.env               # OPENAI_API_KEY
 
-# 3. Start all ten services
+# 3. Start every service
 ./run-all.sh
 ```
 
@@ -73,6 +76,7 @@ Actions on every push to `main` and on every pull request
 | `DATA_FILE` | all servers | path of the JSON data file |
 | `ALLOWED_ORIGINS` | all servers | CORS allowlist |
 | `GEMINI_API_KEY`, `GEMINI_MODEL`, `GEMINI_IMAGE_MODEL` | event-scout, saude | AI search, classification, images |
+| `OPENAI_API_KEY`, `OPENAI_MODEL`, `AI_MONTHLY_BUDGET_USD`, `AI_DAILY_LIMIT` | ai-server | AI helpers in the apps, and their spending caps |
 | `GEMINI_ENV_FALLBACK` | saude | another `.env` to read the Gemini key from |
 | `ANTHROPIC_API_KEY` | event-scout | AI event notes |
 | `WEBHOOK_SECRET` | fitness | shared secret for the iOS Shortcut webhook |
@@ -130,6 +134,7 @@ The stack itself is in `deploy/`.
 ├── goals-tracker/
 ├── saude/                  + server/ (Saúde API)
 ├── event-scout/            + server/ (Event Scout API)
+├── ai-server/              OpenAI for the apps, with a monthly cap
 ├── tracker.retired/        archived, not run
 ├── deploy/                 production stack: Compose, Caddy, backup server, server setup
 ├── docs/DEPLOYMENT.md      how to deploy and operate orbitos.live

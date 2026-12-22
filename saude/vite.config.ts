@@ -13,7 +13,7 @@ export default defineConfig({
     proxy: {
       '/api': { target: API, changeOrigin: false },
       // The person's language (src/i18n/lang.ts); Caddy routes /__sync the same in production.
-      '/__sync': `http://127.0.0.1:${process.env.SYNC_PORT || 8749}`,
+      '/__sync': `http://127.0.0.1:${process.env.SYNC_PORT || 8749}`, '/__ai': `http://127.0.0.1:${process.env.AI_PORT || 8752}`,
     },
   },
 })

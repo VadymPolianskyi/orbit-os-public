@@ -220,6 +220,21 @@ then maps each raw item with `mapItem(raw, area, now, facet)`:
   `isFree`. `facet` records which search found the event; facet learning uses it.
 - `MAX_EVENTS = 150` per area is a hard cap even if the model over-delivers.
 
+### `server/sources/openaiSearch.js` — the second engine
+
+OpenAI web search through `ai-server` (`ai/aiServer.js`, `AI_URL`). Gemini goes for breadth, one call
+per facet; this one is asked for **few, remarkable, dated** events against the taste brief, over the
+best planned facets. At most 2 calls per research with 4 web searches each (`callsFor()`), so up to
+about US$0.09 a run.
+
+- Settings → "Who searches" (`settings.searchEngine`): `both` (default), `gemini`, `openai`. With
+  `openai`, or with no Gemini key, it also does the curation.
+- Optional: no `ai-server` or no key means it is left out and Gemini searches alone. A failed call is
+  reported as its own source.
+- Items go through the same `mapItem()` (ids `openai-…`, source `openai-search`) and link check. It
+  ranks equal to `gemini-search` in dedupe, so of two copies the one with a real link wins.
+- Tests: `loadApp({ openai: fake })`; without the fake it is off, so no test can reach a real one.
+
 ### `server/sources/curatedEvents.js` and the `manual` source — unchanged
 
 Two sources still exist alongside `gemini-search`:

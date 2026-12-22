@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Stops any previously running instance of these apps (by port, so it cleans up
 # no matter how they were started before — this script, a raw npm command, or
-# Claude's own preview tool) and starts all twelve services (seven frontends + five
+# Claude's own preview tool) and starts all thirteen services (seven frontends + six
 # Express servers) fresh in the background.
 #
 # Usage: ./run-all.sh
@@ -18,6 +18,8 @@ SERVICES=(
   "sync-server:8749:$ROOT/sync-server:PORT=8749 npm run dev"
   # The ChatGPT connector (dev: http://localhost:8751/mcp, signs in as Vadym).
   "mcp-server:8751:$ROOT/mcp-server:PORT=8751 npm run dev"
+  # OpenAI for the apps' AI buttons (needs OPENAI_API_KEY in ai-server/.env; fine without).
+  "ai-server:8752:$ROOT/ai-server:PORT=8752 npm run dev"
   "goals-tracker:5179:$ROOT/goals-tracker:PORT=5179 npm run dev"
   "finance-tracker:5174:$ROOT/finance-tracker:PORT=5174 npm run dev"
   "investment-tracker:5177:$ROOT/investment-tracker:PORT=5177 npm run dev"

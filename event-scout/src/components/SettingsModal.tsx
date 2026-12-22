@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
-import { CheckCircle2, ExternalLink, Heart, KeyRound, Loader2, XCircle, X } from 'lucide-react';
+import { CheckCircle2, ExternalLink, Heart, KeyRound, Loader2, Search, XCircle, X } from 'lucide-react';
 import { api } from '../api/client';
 import { LearningPanel } from './LearningPanel';
-import type { GeminiSettings, GeminiTestResult } from '../types';
+import type { GeminiSettings, GeminiTestResult, SearchEngine } from '../types';
 import { t } from '../i18n';
 
 interface Props {
@@ -23,6 +23,7 @@ export function SettingsModal({ onClose }: Props) {
   const [savingPreferences, setSavingPreferences] = useState(false);
   const [preferencesSaved, setPreferencesSaved] = useState(false);
 
+  const [openaiReady, setOpenaiReady] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
 
   useEffect(() => {
@@ -30,6 +31,7 @@ export function SettingsModal({ onClose }: Props) {
       .getSettings()
       .then((s) => {
         setSettings(s);
+        setOpenaiReady(s.openaiConfigured !== false);
         setProjectIdInput(s.geminiProjectId ?? '');
         setLikesInput(s.preferences.likes);
         setDislikesInput(s.preferences.dislikes);
@@ -56,6 +58,15 @@ export function SettingsModal({ onClose }: Props) {
       setError(t('settings.err.save'));
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function handleEngine(searchEngine: SearchEngine) {
+    setError(null);
+    try {
+      setSettings(await api.saveGeminiSettings({ searchEngine }));
+    } catch {
+      setError(t('settings.err.save'));
     }
   }
 
@@ -250,6 +261,32 @@ export function SettingsModal({ onClose }: Props) {
                 </button>
               </div>
             </div>
+
+            <fieldset className="pt-4 mt-1 border-t border-slate-100 dark:border-slate-800 space-y-2">
+              <legend className="sr-only">{t('settings.engine.title')}</legend>
+              <h3 className="text-sm font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
+                <Search size={14} className="text-indigo-500" /> {t('settings.engine.title')}
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400">{t('settings.engine.hint')}</p>
+              <div className="flex flex-wrap gap-2">
+                {(['both', 'gemini', 'openai'] as const).map((engine) => (
+                  <label
+                    key={engine}
+                    className={`cursor-pointer rounded-lg border px-3 py-1.5 text-sm ${
+                      settings.searchEngine === engine
+                        ? 'border-indigo-500 bg-indigo-50 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300'
+                        : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                    }`}
+                  >
+                    <input type="radio" name="search-engine" className="sr-only" checked={settings.searchEngine === engine} onChange={() => handleEngine(engine)} />
+                    {t(`settings.engine.${engine}`)}
+                  </label>
+                ))}
+              </div>
+              {!openaiReady && settings.searchEngine !== 'gemini' && (
+                <p className="text-xs text-amber-600 dark:text-amber-400">{t('settings.engine.noKey')}</p>
+              )}
+            </fieldset>
 
             <div className="pt-4 mt-1 border-t border-slate-100 dark:border-slate-800 space-y-3">
               <h3 className="text-sm font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1.5">

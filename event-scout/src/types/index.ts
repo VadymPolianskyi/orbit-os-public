@@ -121,6 +121,8 @@ export interface EventPreferences {
   dislikes: string;
 }
 
+export type SearchEngine = 'both' | 'gemini' | 'openai';
+
 export interface GeminiSettings {
   geminiApiKeySet: boolean;
   // 'env' = GEMINI_API_KEY in server/.env (takes priority), 'settings' = the
@@ -128,6 +130,8 @@ export interface GeminiSettings {
   geminiApiKeySource: 'env' | 'settings' | null;
   geminiApiKeyPreview: string | null;
   geminiProjectId: string | null;
+  searchEngine: SearchEngine;
+  openaiConfigured?: boolean; // only from GET: ai-server is running and has a key
   preferences: EventPreferences;
 }
 

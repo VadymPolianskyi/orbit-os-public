@@ -9,6 +9,7 @@ import { MacroRecommendation } from '../components/food/MacroRecommendation';
 import { PlateBreakdown } from '../components/food/PlateBreakdown';
 import { HealthMetrics } from '../components/body/HealthMetrics';
 import { GoalMiniList } from '../components/goals/GoalMiniList';
+import { CoachStrip } from '../components/coach/CoachStrip';
 import { CATEGORY_COLORS, CATEGORY_LABELS, describeBreakdown } from '../data/foodCategories';
 import { FoodEntryForm } from '../components/food/FoodEntryForm';
 import { WorkoutCard } from '../components/workouts/WorkoutCard';
@@ -44,6 +45,8 @@ export function Today() {
       </div>
 
       <GoalMiniList />
+
+      <CoachStrip />
 
       {/* Calorie summary */}
       <section className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 p-5">

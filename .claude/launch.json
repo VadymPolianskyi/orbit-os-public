@@ -8,6 +8,12 @@
       "port": 8749
     },
     {
+      "name": "ai-server",
+      "runtimeExecutable": "bash",
+      "runtimeArgs": ["-c", "cd /Users/vpolianskyi/Projects/claude/ai-server && PORT=8752 npm run dev"],
+      "port": 8752
+    },
+    {
       "name": "finance-tracker",
       "runtimeExecutable": "bash",
       "runtimeArgs": ["-c", "cd /Users/vpolianskyi/Projects/claude/finance-tracker && PORT=5174 npm run dev"],
