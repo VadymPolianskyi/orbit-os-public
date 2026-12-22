@@ -582,7 +582,7 @@ cost little.
   - Donuts with labels beside the ring switch to a list under it on a narrow card
     (`DistributionPieChart`/`NestedDonut` below 400px, `AllocationPieChart` below 640px).
   - What a phone is opened for comes first. Finança's Dashboard puts A pagar and Poupança before its
-    charts, which fold behind "Mostrar gráficos do mês"; Orçamento hides its monthly chart; Fitness
+    charts, which fold behind "Mostrar gráficos do mês"; Fitness
     Today puts Health Metrics last and Food Log hides its 30-day chart (Progress has it).
 - **Hover-only actions.** Row actions revealed by `opacity-0 group-hover:opacity-100` (edit, delete)
   are shown on touch screens by a `@media (hover: none)` rule in each `index.css`. Hover tooltips are

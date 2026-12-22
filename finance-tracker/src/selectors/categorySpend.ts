@@ -15,7 +15,8 @@ import type { MonthlyEntry } from '../types';
  *                 Nubank). Nobody ticks those paid — the fatura is what gets
  *                 paid — so it counts once its month has started.
  * - `planejado` — a planned-board entry paid from the account; counts what was
- *                 actually paid (including a partial payment).
+ *                 actually paid (including a partial payment). The account payment of a
+ *                 card's fatura is one of these: only its un-itemised part counts.
  */
 export type EntryKind = 'avulso' | 'planejado' | 'cartao' | 'parcela' | 'fatura';
 
@@ -47,9 +48,11 @@ function monthStarted(e: MonthlyEntry, today: YearMonth): boolean {
  * Centavos this entry contributes to its category's spending (see EntryKind).
  * `walletLeft` (walletSelectors.walletRemainders) is what each transfer to someone's
  * wallet still counts once their logged spends are taken out; without it a transfer
- * counts in full.
+ * counts in full. `itemised` (caixinhaSelectors.itemisedFaturas) is the part of each fatura
+ * payment its logged charges explain: they count in their own categories, so only the rest
+ * counts here; without it the same purchases count twice.
  */
-export function categorySpend(e: MonthlyEntry, purchasePlans: Set<string>, today: YearMonth, walletLeft?: Map<string, number>): number {
+export function categorySpend(e: MonthlyEntry, purchasePlans: Set<string>, today: YearMonth, walletLeft?: Map<string, number>, itemised?: Map<string, number>): number {
   if (e.walletTransferTo) return walletLeft?.get(e.id) ?? e.actualAmount ?? e.plannedAmount;
   switch (entryKind(e, purchasePlans)) {
     case 'fatura':
@@ -61,7 +64,7 @@ export function categorySpend(e: MonthlyEntry, purchasePlans: Set<string>, today
       if (e.isPaid) return e.actualAmount ?? e.plannedAmount;
       return monthStarted(e, today) ? e.plannedAmount : 0;
     case 'planejado':
-      if (e.isPaid) return e.actualAmount ?? e.plannedAmount;
-      return e.actualAmount ?? 0; // partial payment already made
+      // Unpaid: a partial payment already made.
+      return Math.max(0, (e.isPaid ? e.actualAmount ?? e.plannedAmount : e.actualAmount ?? 0) - (itemised?.get(e.id) ?? 0));
   }
 }

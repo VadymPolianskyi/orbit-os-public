@@ -177,6 +177,35 @@ export function faturaCharges(cardId: string, year: number, month: number, entri
 
 export const faturaKnownTotal = (charges: FaturaCharge[]) => charges.reduce((s, c) => s + c.amount, 0);
 
+/**
+ * Fatura payment id → how much of it the card's logged charges explain. By purpose
+ * (`categorySpend`) those charges already count in their own categories, so the payment
+ * counts only the rest. Two payments of one fatura share its charges, in list order.
+ */
+export function itemisedFaturas(entries: MonthlyEntry[], cards: CreditCard[]): Map<string, number> {
+  const out = new Map<string, number>();
+  if (cards.length === 0) return out;
+  const byCard = new Map(cards.map((c) => [c.id, c]));
+  const known = new Map<string, number>();
+  for (const e of entries) {
+    if (!e.creditCardId || !isFaturaCharge(e, e.creditCardId)) continue;
+    const fm = chargeFaturaMonth(e, byCard.get(e.creditCardId));
+    const key = `${e.creditCardId}|${ymKey(fm.year, fm.month)}`;
+    known.set(key, (known.get(key) ?? 0) + e.plannedAmount);
+  }
+  for (const e of entries) {
+    const cardId = faturaCardOf(e, cards);
+    if (!cardId) continue;
+    const key = `${cardId}|${ymKey(e.year, e.month)}`;
+    const left = known.get(key) ?? 0;
+    const used = Math.min(left, Math.max(e.plannedAmount, e.actualAmount ?? 0));
+    if (used <= 0) continue;
+    out.set(e.id, used);
+    known.set(key, left - used);
+  }
+  return out;
+}
+
 /** Every fatura payment of a card, oldest first. */
 export function cardFaturas(cardId: string, entries: MonthlyEntry[], cards: CreditCard[]): MonthlyEntry[] {
   return entries

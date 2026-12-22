@@ -105,7 +105,7 @@ export interface MonthResto {
 /**
  * Single source of truth for "Resto" (money left over after spending +
  * savings) — previously duplicated with slightly different shapes in
- * YearSummaryTable, MonthDetail, and DashboardSummary.
+ * the Orçamento list, MonthDetail, and DashboardSummary.
  */
 export function monthResto(
   config: MonthConfig | undefined,

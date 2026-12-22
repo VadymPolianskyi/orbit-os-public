@@ -1,7 +1,8 @@
-import type { MonthlyEntry } from '../types';
+import type { CreditCard, MonthlyEntry } from '../types';
 import { formatBRL, monthName, monthNameFull } from '../utils/formatters';
 import { normalizeName } from '../utils/normalizeName';
 import { categorySpend, entryKind, purchasePlanIds, type EntryKind, type YearMonth } from './categorySpend';
+import { itemisedFaturas } from './caixinhaSelectors';
 import { walletRemainders } from './walletSelectors';
 import { trailingMonths, type MonthKey } from './insightSelectors';
 import { t, getLang } from '../i18n';
@@ -20,6 +21,8 @@ export interface CategoryTxn {
   kind: EntryKind;
   /** Centavos counted toward the category (0 for a fatura/parcela/unpaid plan). */
   spend: number;
+  /** Fatura payment: the part its logged card purchases explain, counted in their categories. */
+  itemised: number;
   /** False for a fatura or a purchase parcela — listed, never summed. */
   counted: boolean;
   /** Index into the window's months, oldest = 0. */
@@ -53,12 +56,14 @@ export function categoryTxns(
   entries: MonthlyEntry[],
   categoryId: string,
   months: MonthKey[],
-  today: YearMonth
+  today: YearMonth,
+  cards: CreditCard[] = []
 ): CategoryTxn[] {
   const slotOf = new Map<string, number>();
   months.forEach((k, i) => slotOf.set(`${k.year}-${k.month}`, i));
   const purchasePlans = purchasePlanIds(entries);
   const walletLeft = walletRemainders(entries);
+  const itemised = itemisedFaturas(entries, cards);
   const out: CategoryTxn[] = [];
   for (const e of entries) {
     if (e.categoryId !== categoryId) continue;
@@ -68,7 +73,8 @@ export function categoryTxns(
     out.push({
       entry: e,
       kind,
-      spend: categorySpend(e, purchasePlans, today, walletLeft),
+      spend: categorySpend(e, purchasePlans, today, walletLeft, itemised),
+      itemised: itemised.get(e.id) ?? 0,
       counted: kind !== 'fatura' && kind !== 'parcela',
       slot,
       date: txnDate(e),
@@ -92,7 +98,7 @@ export function monthSeries(txns: CategoryTxn[], months: WindowMonth[]): SeriesP
   const points: SeriesPoint[] = months.map((m) => ({ ...m, total: 0, planned: 0, count: 0, bySub: {} }));
   for (const t of txns) {
     const p = points[t.slot];
-    if (t.kind === 'planejado' || t.kind === 'cartao') p.planned += t.entry.plannedAmount;
+    if (t.kind === 'planejado' || t.kind === 'cartao') p.planned += Math.max(0, t.entry.plannedAmount - t.itemised);
     if (t.spend <= 0) continue;
     p.total += t.spend;
     p.count += 1;
