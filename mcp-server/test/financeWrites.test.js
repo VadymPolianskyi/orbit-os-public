@@ -1,6 +1,8 @@
 const fw = require('../financeWrites');
 const { InputError } = require('../data');
 
+const today = { year: 2026, month: 12, day: 18 };
+
 function doc() {
   const k = (state, version = 1) => ({ state, version });
   return {
@@ -12,7 +14,7 @@ function doc() {
         { id: 'fax', year: 2026, month: 12, categoryId: 'casa', subcategoryId: 'faxina', name: 'Faxina', plannedAmount: 60000, isPaid: false },
         { id: 'cond', year: 2026, month: 12, templateId: 't1', categoryId: 'casa', name: 'Condomínio', plannedAmount: 150000, isPaid: false },
         { id: 'yura', year: 2026, month: 12, categoryId: 'div', name: 'Loan', plannedAmount: 560000, isPaid: false, currency: 'USD', nativePlannedAmount: 100000 },
-        { id: 'parc', year: 2026, month: 12, categoryId: 'casa', name: 'Parcela', plannedAmount: 10000, isPaid: false, purchaseInstallmentPlanId: 'p1' },
+        { id: 'parc', year: 2026, month: 12, categoryId: 'casa', name: 'Parcela', plannedAmount: 10000, isPaid: false, installmentPlanId: 'p1' },
       ],
     }, 2),
     'finance-caixinhas': k({ caixinhas: [
@@ -51,10 +53,10 @@ describe('budget entries', () => {
     expect(entry(d, 'yura')).toMatchObject({ isPaid: true, actualAmount: 565000, nativePaidAmount: 100000 });
   });
 
-  test('app-only entries are refused; deleting a recurring month skips it and cleans reservations', () => {
+  test('parcelas belong to their plan; deleting a recurring month skips it and cleans reservations', () => {
     const d = doc();
-    expect(() => fw.deleteEntry(d, { entryId: 'parc' })).toThrow(/in the app/);
-    expect(() => fw.updateEntry(d, { entryId: 'cond', month: '2027-01' })).toThrow(/recurring/);
+    expect(() => fw.deleteEntry(d, { entryId: 'parc' })).toThrow(/plan/);
+    expect(() => fw.updateEntry(d, { entryId: 'parc', amountBRL: 5 })).toThrow(/plan/);
     expect(fw.deleteEntry(d, { entryId: 'cond' }).recurringMonthSkipped).toBe(true);
     expect(d['finance-templates'].state.templates[0].skippedMonths).toEqual({ 2026: [12] });
     fw.deleteEntry(d, { entryId: 'fax' });
@@ -80,7 +82,7 @@ describe('caixinhas', () => {
     const dep = box(d, 'cy').movements[0];
     fw.resgatar(d, { caixinhaId: 'cy', amountBRL: 100, date: '2026-12-06', fromDepositId: dep.id });
     fw.transfer(d, { fromCaixinhaId: 'cx', toCaixinhaId: 'cy', amountBRL: 50, date: '2026-12-07' });
-    const v = fw.caixinhasView(d).caixinhas;
+    const v = fw.caixinhasView(d, today).caixinhas;
     expect(v.find((c) => c.id === 'cy')).toMatchObject({ balanceBRL: 250, reservedBRL: 200, freeBRL: 50 });
     expect(v.find((c) => c.id === 'cx').balanceBRL).toBe(550);
     expect(() => fw.resgatar(d, { caixinhaId: 'cy', amountBRL: 1000, date: '2026-12-08' })).toThrow(/has only/);
@@ -93,7 +95,7 @@ describe('caixinhas', () => {
     fw.deleteMovement(d, { caixinhaId: 'cy', movementId: half.id });
     expect(box(d, 'cx').movements).toHaveLength(1);
     fw.payEntry(d, { entryId: 'fax', date: '2026-12-11', fromCaixinhas: [{ caixinhaId: 'cx', amountBRL: 600 }] });
-    expect(fw.caixinhasView(d).caixinhas.find((c) => c.id === 'cx')).toMatchObject({ balanceBRL: 0, reservedBRL: 0 });
+    expect(fw.caixinhasView(d, today).caixinhas.find((c) => c.id === 'cx')).toMatchObject({ balanceBRL: 0, reservedBRL: 0 });
     expect(() => fw.deleteMovement(d, { caixinhaId: 'cx', movementId: 'd1' })).toThrow(/below zero/);
   });
 });

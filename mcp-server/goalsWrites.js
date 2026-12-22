@@ -389,7 +389,80 @@ function logTime(data, { targetId, minutes, date, note }) {
   return { added: e };
 }
 
+/** Corrects a time entry: minutes, day or note. */
+function updateTime(data, { id, ...changes }) {
+  const e = find(road(data).timeEntries, id, 'time entry', 'goals_roadmap lists them');
+  if (changes.minutes) changes.minutes = Math.round(changes.minutes);
+  patch(e, changes, ['note']);
+  return { updated: e };
+}
+
+function deleteTime(data, { id }) {
+  const s = road(data);
+  const e = find(s.timeEntries, id, 'time entry', 'goals_roadmap lists them');
+  s.timeEntries = s.timeEntries.filter((x) => x !== e);
+  return { deleted: e };
+}
+
+/** Turns a goal into a sub-goal of another, with everything under it (goalStore.convertGoalToSubGoal). */
+function convertGoal(data, { id, goalId, parentId }) {
+  const s = road(data);
+  const g = find(s.goals, id, 'goal');
+  if (goalId === id) throw new InputError('a goal cannot go under itself');
+  const target = find(s.goals, goalId, 'goal');
+  if (parentId && find(s.subGoals, parentId, 'sub-goal').goalId !== goalId) throw new InputError(`sub-goal "${parentId}" is not in "${target.title}"`);
+  const order = s.subGoals.filter((x) => x.goalId === goalId && (x.parentId || undefined) === parentId).reduce((m, x) => Math.max(m, x.order), -1) + 1;
+  for (const x of s.subGoals) if (x.goalId === id) Object.assign(x, { goalId, parentId: x.parentId || id });
+  const { title, description, tags, importance, statusOverride, targetDate, icon, color, createdAt } = g;
+  s.subGoals.push(compact({ id, goalId, parentId, order, title, description, tags, importance, statusOverride, targetDate, icon, color, createdAt }));
+  s.goals = s.goals.filter((x) => x !== g);
+  for (const other of s.goals) {
+    if (!other.dependsOn?.includes(id)) continue;
+    other.dependsOn = other.dependsOn.filter((d) => d !== id);
+    if (!other.dependsOn.length) delete other.dependsOn;
+  }
+  for (const h of data['goals-habits']?.state?.habits || []) if (h.linkedGoalId === id) h.linkedGoalId = goalId;
+  return { moved: title, under: target.title, attachmentsLost: g.attachments?.length || undefined };
+}
+
 // ── Habits ────────────────────────────────────────────────────────────────
+
+const HABIT_COLORS = ['#8b5cf6', '#ec4899', '#f97316', '#10b981', '#0ea5e9', '#f59e0b'];
+
+function habitsState(data) {
+  data['goals-habits'] ||= { state: {}, version: 1 };
+  const s = data['goals-habits'].state;
+  s.habits ||= [];
+  s.logs ||= {};
+  return s;
+}
+
+function saveHabit(data, { id, name, type, emoji, color }, today) {
+  const s = habitsState(data);
+  let h;
+  if (id) h = find(s.habits, id, 'habit', 'goals_habits lists them');
+  else {
+    if (!name) throw new InputError('a new habit needs a name');
+    s.habits.push((h = { id: newId(), created: today, type: 'do', emoji: '✅', color: HABIT_COLORS[s.habits.length % HABIT_COLORS.length] }));
+  }
+  patch(h, { name: name?.trim(), type, emoji, color }, []);
+  return { [id ? 'updated' : 'added']: h };
+}
+
+/** deleteHabit: its marks go with it. */
+function deleteHabit(data, { id }) {
+  const s = habitsState(data);
+  const h = find(s.habits, id, 'habit', 'goals_habits lists them');
+  s.habits = s.habits.filter((x) => x !== h);
+  let days = 0;
+  for (const [date, log] of Object.entries(s.logs)) {
+    if (!(id in log)) continue;
+    days++;
+    delete log[id];
+    if (!Object.keys(log).length) delete s.logs[date];
+  }
+  return { deleted: h, daysOfMarksRemoved: days };
+}
 
 function linkHabit(data, { habitId, goalId }) {
   const habits = data['goals-habits']?.state?.habits || [];
@@ -568,6 +641,11 @@ module.exports = {
   updateTask,
   deleteTask,
   logTime,
+  updateTime,
+  deleteTime,
+  convertGoal,
+  saveHabit,
+  deleteHabit,
   linkHabit,
   createPlan,
 };

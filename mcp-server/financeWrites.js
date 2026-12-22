@@ -1,56 +1,18 @@
-// Finança changes ChatGPT may make in the shared document, mirroring finance-tracker's
-// store actions (financialStore.recordPayment / resetPayment / deleteEntry,
-// caixinhaStore.addMovement / transfer / deleteMovement). Amounts come in reais and are
-// stored as integer centavos. Anything with app-only side effects (card purchases with
-// parcelas, paying on a card, adiantado, tax forecasts) is refused with a pointer to the app.
+// Finança changes ChatGPT may make to budget entries and caixinha movements in the shared
+// document, mirroring finance-tracker's store actions (financialStore.recordPayment /
+// resetPayment / moveEntry / deleteEntry, caixinhaStore.addMovement / transfer /
+// deleteMovement). Cards, parcelas and adiantado live in financeCards.js. Amounts come in
+// reais and are stored as integer centavos.
 
-const { InputError } = require('./data');
+const { InputError, st, reais, compact, newId, ymKey, parseYm, byId, positive, checkCategory, norm } = require('./lib');
+const R = require('./financeRules');
+const C = require('./financeCards');
+const { entryRow, financeNames } = require('./data');
 
-const st = (doc, key) => doc?.[key]?.state || {};
-const cents = (brl) => Math.round(Number(brl) * 100);
-const reais = (c) => (Number.isFinite(c) ? Math.round(c) / 100 : undefined);
-const compact = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && v !== null && v !== ''));
-let counter = 0;
-const newId = () => `${Date.now()}-${Math.random().toString(36).slice(2)}-mcp${counter++}`;
-
-function entriesState(data) {
-  data['finance-entries'] ||= { state: { entries: [], monthConfigs: [] }, version: 2 };
-  const s = data['finance-entries'].state;
-  s.entries ||= [];
-  return s;
-}
-function caixinhasState(data) {
-  data['finance-caixinhas'] ||= { state: { caixinhas: [] }, version: 2 };
-  const s = data['finance-caixinhas'].state;
-  s.caixinhas ||= [];
-  return s;
-}
-const findEntry = (data, id) => {
-  const e = entriesState(data).entries.find((x) => x.id === id);
-  if (!e) throw new InputError(`no budget entry with id "${id}" (finance_entries lists them)`);
-  return e;
-};
-const findCaixinha = (data, id) => {
-  const c = caixinhasState(data).caixinhas.find((x) => x.id === id);
-  if (!c) throw new InputError(`no caixinha with id "${id}" (finance_caixinhas lists them)`);
-  return c;
-};
-
-function checkCategory(data, categoryId, subcategoryId) {
-  const cats = st(data, 'finance-categories');
-  const category = (cats.categories || []).find((c) => c.id === categoryId);
-  if (!category) throw new InputError(`unknown categoryId "${categoryId}" (finance_reference lists them)`);
-  if (subcategoryId) {
-    const sub = (cats.subcategories || []).find((s) => s.id === subcategoryId);
-    if (!sub || sub.categoryId !== category.id) throw new InputError(`subcategory "${subcategoryId}" is not in ${category.name}`);
-  }
-}
-
-const positive = (brl, what = 'amountBRL') => {
-  const c = cents(brl);
-  if (!(c > 0)) throw new InputError(`${what} must be more than zero`);
-  return c;
-};
+const entriesState = C.entriesState;
+const caixinhasState = C.boxesState;
+const findEntry = (data, id) => byId(entriesState(data).entries, id, 'budget entry', 'finance_entries');
+const findCaixinha = (data, id) => byId(caixinhasState(data).caixinhas, id, 'caixinha', 'finance_caixinhas');
 
 function view(e) {
   return compact({
@@ -67,6 +29,10 @@ function view(e) {
     currency: e.currency,
     nativePlanned: e.currency ? reais(e.nativePlannedAmount) : undefined,
     nativePaid: e.currency ? reais(e.nativePaidAmount) : undefined,
+    creditCardId: e.creditCardId,
+    installmentPlanId: e.purchaseInstallmentPlanId || e.installmentPlanId,
+    paidFromWallet: e.paidFromWallet,
+    sentToWallet: e.walletTransferTo,
     comment: e.comment,
     addedBy: e.addedBy,
   });
@@ -95,33 +61,65 @@ function addPlanned(data, input, personId) {
   return { added: view(e) };
 }
 
-const APP_ONLY = (e) =>
-  e.paidOnCard
-    ? 'it was paid on a card (with parcelas)'
-    : e.advancedTo?.length || e.advanceCredits?.length
-      ? 'it is part of a fatura paid adiantado'
-      : e.purchaseInstallmentPlanId
-        ? 'it is a card purchase in parcelas'
-        : e.isTaxPrediction
-          ? 'it is a generated tax forecast'
-          : null;
+const caixinhaBalance = R.caixinhaBalance;
 
-function caixinhaBalance(c) {
-  return (c.movements || []).reduce((s, m) => s + (m.type === 'deposit' ? m.amount : -m.amount), 0);
+/** "Registrar gasto": a paid one-off spending from the account, on a card (à vista or parcelado) or from a wallet. */
+function addSpending(data, input, personId, { today, people }) {
+  checkCategory(data, input.categoryId, input.subcategoryId);
+  const amount = positive(input.amountBRL);
+  const e = compact({
+    id: newId(),
+    addedBy: personId,
+    ...parseYm(input.date),
+    categoryId: input.categoryId,
+    subcategoryId: input.subcategoryId,
+    name: input.name.trim(),
+    plannedAmount: amount,
+    actualAmount: amount,
+    isPaid: true,
+    paidDate: input.date,
+    isQuickExpense: true,
+    comment: input.comment,
+  });
+  entriesState(data).entries.push(e);
+  C.setSource(data, e, input, people);
+  if (e.creditCardId) C.followFaturas(data, today);
+  return { added: entryRow(e, financeNames(data)), firstFatura: e.creditCardId ? firstFatura(data, e) : undefined };
+}
+
+function firstFatura(data, e) {
+  const { year, month } = R.faturaMonthFor(C.findCard(data, e.creditCardId), R.dateOf(e));
+  return ymKey(year, month);
 }
 
 /**
  * Records a payment toward a planned entry (recordPayment): adds `amountBRL` on top of
  * what was already paid; it closes once the total reaches the plan, or with `complete`.
  * `fromCaixinhas` says how much of it came out of which caixinha (payment movements).
+ * paidWith card / wallet pays it whole, on a card (in parcelas) or from someone's wallet.
  */
-function payEntry(data, { entryId, amountBRL, date, complete = false, nativeAmount, fromCaixinhas = [] }) {
+function payEntry(data, input, { today, people } = {}) {
+  const { entryId, amountBRL, date, complete = false, nativeAmount, fromCaixinhas = [], creditCardId, installments, extraToNextFaturas } = input;
   const e = findEntry(data, entryId);
+  const paidWith = input.paidWith || (creditCardId || installments ? 'card' : input.walletPerson ? 'wallet' : 'account');
   if (e.isPaid) throw new InputError(`"${e.name}" is already paid (use finance_unpay_entry first to redo it)`);
   if (e.creditCardId) throw new InputError(`"${e.name}" is a card charge: it is paid through the card's fatura`);
   if (e.isQuickExpense) throw new InputError(`"${e.name}" is a one-off spending, already paid`);
-  const now = amountBRL === undefined ? Math.max(0, (e.plannedAmount || 0) - (e.actualAmount || 0)) : positive(amountBRL);
+  const planned = e.plannedAmount || 0;
+  const now = amountBRL === undefined ? Math.max(0, planned - (e.actualAmount || 0)) : positive(amountBRL);
   if (!(now > 0)) throw new InputError('nothing left to pay: give amountBRL');
+  if (paidWith !== 'account') {
+    if (fromCaixinhas.length || extraToNextFaturas) throw new InputError('fromCaixinhas and extraToNextFaturas are for a payment from the account');
+    if (paidWith === 'card') {
+      C.payOnCard(data, e, { creditCardId, installments, amount: now, date });
+      C.followFaturas(data, today);
+      return { paid: view(e), firstFatura: firstFatura(data, e) };
+    }
+    if (e.currency) throw new InputError(`"${e.name}" is paid in ${e.currency}, from the account`);
+    if (e.actualAmount) throw new InputError(`"${e.name}" already has a partial payment from the account: undo it first`);
+    Object.assign(e, { isPaid: true, actualAmount: now, paidDate: date, paidFromWallet: C.walletPerson(people, input.walletPerson) });
+    return { paid: view(e) };
+  }
   const total = (e.actualAmount || 0) + now;
   let done;
   if (e.currency) {
@@ -130,7 +128,7 @@ function payEntry(data, { entryId, amountBRL, date, complete = false, nativeAmou
     }
     e.nativePaidAmount = (e.nativePaidAmount || 0) + Math.round(nativeAmount * 100);
     done = complete || e.nativePaidAmount >= (e.nativePlannedAmount || 0);
-  } else done = complete || total >= (e.plannedAmount || 0);
+  } else done = complete || total >= planned;
   let fromBoxes = 0;
   for (const { caixinhaId, amountBRL: a } of fromCaixinhas) {
     const c = findCaixinha(data, caixinhaId);
@@ -143,37 +141,48 @@ function payEntry(data, { entryId, amountBRL, date, complete = false, nativeAmou
   e.actualAmount = total;
   e.paidDate = date;
   e.isPaid = done;
-  return { paid: view(e), fromCaixinhasBRL: fromBoxes ? reais(fromBoxes) : undefined };
+  let advanced;
+  if (extraToNextFaturas) {
+    if (total <= planned) throw new InputError('nothing was paid above the plan, so there is no extra for the next faturas');
+    const { targets, left } = C.recordAdvance(data, e, total - planned);
+    const all = entriesState(data).entries;
+    advanced = {
+      tookOff: targets.map((x) => ({ entryId: x.entryId, month: monthOf(all.find((y) => y.id === x.entryId)), amountBRL: reais(x.amount) })),
+      notUsedBRL: left ? reais(left) : undefined,
+    };
+  }
+  return { paid: view(e), fromCaixinhasBRL: fromBoxes ? reais(fromBoxes) : undefined, advanced };
 }
 
-/** Back to unpaid (resetPayment); money a caixinha paid toward it returns to the caixinha. */
-function unpayEntry(data, { entryId }) {
+const monthOf = (e) => ymKey(e.year, e.month);
+
+/** Back to unpaid (resetPayment): caixinha money returns, a card or wallet payment and an adiantado are undone. */
+function unpayEntry(data, { entryId }, { today } = {}) {
   const e = findEntry(data, entryId);
-  const why = APP_ONLY(e);
-  if (why) throw new InputError(`"${e.name}" can only be un-paid in the app: ${why}`);
   if (e.isQuickExpense) throw new InputError(`"${e.name}" is a one-off spending: delete it instead`);
+  const wasOnCard = e.paidOnCard;
+  C.undoCardPayment(data, e);
+  const returned = C.returnCaixinhaPayments(data, e.id);
+  C.undoAdvance(data, e);
   e.isPaid = false;
-  delete e.actualAmount;
-  delete e.paidDate;
-  delete e.nativePaidAmount;
-  let returned = 0;
-  for (const c of caixinhasState(data).caixinhas) {
-    const keep = [];
-    for (const m of c.movements || []) {
-      if (m.type === 'payment' && m.entryId === e.id) returned += m.amount;
-      else keep.push(m);
-    }
-    c.movements = keep;
-  }
+  for (const k of ['actualAmount', 'paidDate', 'nativePaidAmount', 'paidFromWallet']) delete e[k];
+  if (wasOnCard && today) C.followFaturas(data, today);
   return { unpaid: view(e), returnedToCaixinhasBRL: returned ? reais(returned) : undefined };
 }
 
-/** Edits an entry's name, amount, category, month, due day or comment. */
-function updateEntry(data, { entryId, name, amountBRL, categoryId, subcategoryId, month, dueDay, comment, paidDate }) {
+/** Edits an entry; a one-off spending's card, parcelas or wallet follow the change. */
+function updateEntry(data, input, { today, people } = {}) {
+  const { entryId, name, amountBRL, categoryId, subcategoryId, month, dueDay, comment, paidDate, addedBy } = input;
   const e = findEntry(data, entryId);
-  const why = APP_ONLY(e);
-  if (why && (amountBRL !== undefined || month !== undefined)) throw new InputError(`change "${e.name}" in the app: ${why}`);
+  const source = input.paidWith || input.creditCardId || input.installments || input.walletPerson;
+  if (e.installmentPlanId && (name || amountBRL !== undefined || categoryId)) {
+    throw new InputError(`"${e.name}" is a parcela: change the whole plan with finance_save_installment_plan`);
+  }
+  if (e.paidOnCard && (amountBRL !== undefined || paidDate)) throw new InputError(`"${e.name}" was paid on a card: undo the payment and pay it again`);
+  if (source && !e.isQuickExpense) throw new InputError('how a planned bill is paid is set by finance_pay_entry (undo the payment first to change it)');
+  if (source && e.walletTransferTo) throw new InputError(`"${e.name}" is money sent to a wallet, always from the account`);
   const before = view(e);
+  const wasOnCard = !!e.creditCardId;
   const prevPlanned = e.plannedAmount;
   if (categoryId || subcategoryId !== undefined) {
     const cat = categoryId || e.categoryId;
@@ -189,13 +198,23 @@ function updateEntry(data, { entryId, name, amountBRL, categoryId, subcategoryId
     // A one-off spending, or a fully paid bill whose amount is being corrected, moves both.
     if (e.isQuickExpense || (e.isPaid && e.actualAmount === prevPlanned)) e.actualAmount = c;
   }
+  if (paidDate) {
+    if (!e.isPaid && !e.actualAmount) throw new InputError('paidDate is only for a paid entry');
+    e.paidDate = paidDate;
+    // A one-off spending belongs to the month it was made in.
+    if (e.isQuickExpense && !month) Object.assign(e, parseYm(paidDate));
+  }
+  let detached;
   if (month) {
-    const [y, m] = month.split('-').map(Number);
-    if (e.templateId && (y !== e.year || m !== e.month)) {
-      throw new InputError(`"${e.name}" comes from a recurring bill: move it in the app (the template would recreate it)`);
+    const to = parseYm(month);
+    if (to.year !== e.year || to.month !== e.month) {
+      if (e.advancedTo?.length || e.advanceCredits?.length) throw new InputError(`"${e.name}" is part of a fatura paid adiantado: undo that payment first`);
+      if (e.templateId) detached = 'the recurring bill it came from: that bill still creates its own entry in the original month (skip it with finance_update_recurring)';
+      if (e.installmentPlanId) detached = 'its installment plan';
+      Object.assign(e, to);
+      delete e.templateId;
+      delete e.installmentPlanId;
     }
-    e.year = y;
-    e.month = m;
   }
   if (dueDay !== undefined) {
     if (dueDay === null) delete e.dueDayOfMonth;
@@ -205,73 +224,80 @@ function updateEntry(data, { entryId, name, amountBRL, categoryId, subcategoryId
     if (comment === null) delete e.comment;
     else e.comment = comment;
   }
-  if (paidDate) {
-    if (!e.isPaid && !e.actualAmount) throw new InputError('paidDate is only for a paid entry');
-    e.paidDate = paidDate;
-  }
-  return { before, after: view(e) };
+  if (addedBy) e.addedBy = addedBy;
+  if (e.isQuickExpense && !e.walletTransferTo && (source || e.creditCardId)) C.setSource(data, e, input, people);
+  if (today && (wasOnCard || e.creditCardId)) C.followFaturas(data, today);
+  return { before, after: view(e), detachedFrom: detached };
 }
 
-/** deleteEntry: a recurring month is skipped so it is not recreated; caixinha payments return. */
-function deleteEntry(data, { entryId }) {
+const isTaxEntry = (data, e) => {
+  const cat = (st(data, 'finance-categories').categories || []).find((c) => c.id === e.categoryId);
+  return e.isTaxPrediction || (norm(cat?.name) === 'impostos' && norm(e.name) === 'receita federal');
+};
+
+/**
+ * deleteEntry with every cascade: a recurring month (or tax forecast) is skipped so it is not
+ * recreated, a parcelado purchase takes its parcelas, caixinha money and adiantados return,
+ * and the shopping list, Garagem and reservations stop pointing at it.
+ */
+function deleteEntry(data, { entryId }, { today } = {}) {
   const e = findEntry(data, entryId);
-  const why = APP_ONLY(e);
-  if (why) throw new InputError(`delete "${e.name}" in the app: ${why}`);
-  if (e.installmentPlanId) throw new InputError(`"${e.name}" is a parcela of an installment plan: change the plan in the app`);
-  if (e.walletTransferTo || e.paidFromWallet) throw new InputError(`"${e.name}" is tied to a wallet: delete it in the app`);
+  if (e.installmentPlanId) throw new InputError(`"${e.name}" is a parcela of an installment plan: change or delete the plan (finance_save_installment_plan, finance_delete)`);
   const s = entriesState(data);
+  if (e.purchaseInstallmentPlanId) C.removePlan(data, e.purchaseInstallmentPlanId);
+  C.undoAdvance(data, e);
+  const returned = C.returnCaixinhaPayments(data, e.id);
   s.entries = s.entries.filter((x) => x.id !== e.id);
-  if (e.templateId) {
-    const t = (st(data, 'finance-templates').templates || []).find((x) => x.id === e.templateId);
-    if (t) {
-      t.skippedMonths ||= {};
-      const list = new Set(t.skippedMonths[e.year] || []);
-      list.add(e.month);
-      t.skippedMonths[e.year] = [...list].sort((a, b) => a - b);
-    }
+  for (const x of s.entries) {
+    if (!x.advancedTo?.some((a) => a.entryId === e.id)) continue;
+    x.advancedTo = x.advancedTo.filter((a) => a.entryId !== e.id);
   }
-  let returned = 0;
-  for (const c of caixinhasState(data).caixinhas) {
-    c.movements = (c.movements || []).filter((m) => {
-      if (m.type === 'payment' && m.entryId === e.id) {
-        returned += m.amount;
-        return false;
-      }
-      return true;
-    });
-    for (const m of c.movements) if (m.forEntryIds?.includes(e.id)) {
+  const skip = (holder, key) => {
+    const list = new Set((holder[key] ||= {})[e.year] || []);
+    list.add(e.month);
+    holder[key][e.year] = [...list].sort((a, b) => a - b);
+  };
+  const t = e.templateId && (st(data, 'finance-templates').templates || []).find((x) => x.id === e.templateId);
+  if (t) skip(t, 'skippedMonths');
+  const tax = isTaxEntry(data, e);
+  if (tax) skip(s, 'skippedTaxMonths');
+  for (const c of st(data, 'finance-caixinhas').caixinhas || []) {
+    for (const m of c.movements || []) {
+      if (!m.forEntryIds?.includes(e.id)) continue;
       m.forEntryIds = m.forEntryIds.filter((id) => id !== e.id);
       if (!m.forEntryIds.length) delete m.forEntryIds;
     }
   }
-  return { deleted: view(e), recurringMonthSkipped: !!e.templateId, returnedToCaixinhasBRL: returned ? reais(returned) : undefined };
+  for (const list of [st(data, 'finance-shopping').items, st(data, 'finance-vehicles').expenses]) {
+    for (const x of list || []) if (x.linkedEntryId === e.id) delete x.linkedEntryId;
+  }
+  if (today && e.creditCardId) C.followFaturas(data, today);
+  return { deleted: view(e), recurringMonthSkipped: !!e.templateId, taxMonthSkipped: tax || undefined, returnedToCaixinhasBRL: returned ? reais(returned) : undefined };
 }
 
 // ── Caixinhas ─────────────────────────────────────────────────────────────
 
-function caixinhasView(doc) {
-  const names = new Map((st(doc, 'finance-entries').entries || []).map((e) => [e.id, e.name]));
-  const cards = new Map((st(doc, 'finance-credit-cards').cards || []).map((c) => [c.id, c.name]));
-  const caixinhas = (st(doc, 'finance-caixinhas').caixinhas || []).map((c) => {
+function caixinhasView(doc, today) {
+  const r = R.read(doc);
+  const names = new Map(r.entries.map((e) => [e.id, e.name]));
+  const cards = new Map(r.cards.map((c) => [c.id, c.name]));
+  const plan = R.caixinhaPlan(r, today);
+  const caixinhas = r.caixinhas.map((c) => {
     const movs = c.movements || [];
-    const withdrawnFrom = (id) => movs.filter((m) => m.type === 'withdrawal' && m.fromDepositId === id).reduce((s, m) => s + m.amount, 0);
-    // What is still set aside: each reserved guardado less what was resgatado from it and
-    // what this caixinha already paid toward the bills it was for. Never above the balance.
-    const paidFor = (ids) => movs.filter((m) => m.type === 'payment' && ids.includes(m.entryId)).reduce((s, m) => s + m.amount, 0);
-    const reservedRaw = movs
-      .filter((m) => m.type === 'deposit' && (m.forEntryIds || m.faturaYm || m.purchaseEntryId || m.installmentPlanId))
-      .reduce((s, m) => s + Math.max(0, m.amount - withdrawnFrom(m.id) - paidFor([...(m.forEntryIds || []), m.purchaseEntryId].filter(Boolean))), 0);
     const balance = caixinhaBalance(c);
-    const reserved = Math.max(0, Math.min(reservedRaw, balance));
+    const reserved = plan.reserved.get(c.id) || 0;
     return compact({
       id: c.id,
       name: c.name,
       card: c.cardId ? cards.get(c.cardId) || c.cardId : undefined,
+      cardId: c.cardId,
       balanceBRL: reais(balance),
       reservedBRL: reais(reserved),
       freeBRL: reais(balance - reserved),
       targetBRL: reais(c.targetAmount),
-      closed: c.closedAt ? true : undefined,
+      color: c.color,
+      closed: c.closedAt,
+      willPay: plan.takes.get(c.id)?.map((x) => compact({ month: ymKey(x.year, x.month), bill: x.entry?.name || `Fatura ${cards.get(x.cardId) || ''}`.trim(), entryId: x.entry?.id, amountBRL: reais(x.amount) })),
       movements: movs.map((m) =>
         compact({
           id: m.id,
@@ -294,16 +320,15 @@ function caixinhasView(doc) {
   });
   return {
     note:
-      'A caixinha is a Nubank pot set aside for a card\'s faturas or for planned bills; it is not savings. balance = guardado − resgatado − paid; reservedBRL is set aside for something (an estimate: the app\'s fatura plan is finer), freeBRL is livre. ' +
+      'A caixinha is a Nubank pot set aside for a card\'s faturas or for planned bills; it is not savings. balance = guardado − resgatado − paid; reservedBRL is set aside for something, freeBRL is livre, willPay is the bills it will pay and how much of each. ' +
       'A guardado can be reserved for a fatura month, planned entries, a card purchase or an installment plan; the rest is livre. ' +
       'Paying a bill with caixinha money: finance_pay_entry with fromCaixinhas.',
     caixinhas,
   };
 }
 
-function guardar(data, { caixinhaId, amountBRL, date, note, forEntryIds, faturaYm, purchaseEntryId, installmentPlanId }) {
-  const c = findCaixinha(data, caixinhaId);
-  if (c.closedAt) throw new InputError(`caixinha "${c.name}" is closed (reopen it in the app)`);
+/** The one thing a guardado is set aside for, checked. */
+function reservation(data, { forEntryIds, faturaYm, purchaseEntryId, installmentPlanId }) {
   const purposes = [forEntryIds?.length, faturaYm, purchaseEntryId, installmentPlanId].filter(Boolean).length;
   if (purposes > 1) throw new InputError('one purpose per guardado: forEntryIds, faturaYm, purchaseEntryId or installmentPlanId');
   for (const id of forEntryIds || []) {
@@ -317,9 +342,38 @@ function guardar(data, { caixinhaId, amountBRL, date, note, forEntryIds, faturaY
   if (installmentPlanId && !(st(data, 'finance-installments').plans || []).some((p) => p.id === installmentPlanId)) {
     throw new InputError(`no installment plan "${installmentPlanId}" (finance_plans lists them)`);
   }
-  const m = compact({ id: newId(), type: 'deposit', date, amount: positive(amountBRL), note, forEntryIds, faturaYm, purchaseEntryId, installmentPlanId });
+  return compact({ forEntryIds: forEntryIds?.length ? forEntryIds : undefined, faturaYm, purchaseEntryId, installmentPlanId });
+}
+
+function guardar(data, { caixinhaId, amountBRL, date, note, forEntryIds, faturaYm, purchaseEntryId, installmentPlanId }) {
+  const c = findCaixinha(data, caixinhaId);
+  if (c.closedAt) throw new InputError(`caixinha "${c.name}" is closed (reopen it with finance_save_caixinha)`);
+  const purpose = reservation(data, { forEntryIds, faturaYm, purchaseEntryId, installmentPlanId });
+  const m = compact({ id: newId(), type: 'deposit', date, amount: positive(amountBRL), note, ...purpose });
   c.movements = [...(c.movements || []), m];
   return { caixinha: c.name, guardado: { id: m.id, amountBRL: reais(m.amount), date }, balanceBRL: reais(caixinhaBalance(c)) };
+}
+
+/** Edits a guardado or resgate: amount, date, note, or what it is reserved for (reserveFor null = livre). */
+function updateMovement(data, { caixinhaId, movementId, amountBRL, date, note, reserveFor }) {
+  const c = findCaixinha(data, caixinhaId);
+  const m = byId(c.movements, movementId, 'movement', 'finance_caixinhas');
+  if (reserveFor !== undefined) {
+    if (m.type !== 'deposit' || m.transferId) throw new InputError('only a guardado can be reserved');
+    for (const k of ['forEntryIds', 'faturaYm', 'purchaseEntryId', 'installmentPlanId']) delete m[k];
+    if (reserveFor) Object.assign(m, reservation(data, reserveFor));
+  }
+  if (amountBRL !== undefined) {
+    const amt = positive(amountBRL);
+    for (const box of caixinhasState(data).caixinhas) for (const x of box.movements || []) if (x === m || (m.transferId && x.transferId === m.transferId)) x.amount = amt;
+  }
+  if (date) for (const box of caixinhasState(data).caixinhas) for (const x of box.movements || []) if (x === m || (m.transferId && x.transferId === m.transferId)) x.date = date;
+  if (note !== undefined) {
+    if (note) m.note = note;
+    else delete m.note;
+  }
+  for (const box of caixinhasState(data).caixinhas) if (caixinhaBalance(box) < 0) throw new InputError(`that would leave "${box.name}" below zero`);
+  return { updated: compact({ ...m, amount: undefined, amountBRL: reais(m.amount) }), balanceBRL: reais(caixinhaBalance(c)) };
 }
 
 function resgatar(data, { caixinhaId, amountBRL, date, note, fromDepositId }) {
@@ -366,4 +420,4 @@ function deleteMovement(data, { caixinhaId, movementId }) {
   return { deleted: { type: m.type, amountBRL: reais(m.amount), date: m.date }, balanceBRL: reais(caixinhaBalance(c)) };
 }
 
-module.exports = { addPlanned, payEntry, unpayEntry, updateEntry, deleteEntry, caixinhasView, guardar, resgatar, transfer, deleteMovement };
+module.exports = { view, findEntry, addPlanned, addSpending, updateMovement, payEntry, unpayEntry, updateEntry, deleteEntry, caixinhasView, guardar, resgatar, transfer, deleteMovement };

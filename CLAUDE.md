@@ -23,6 +23,8 @@ through a pull request the owner approved.
    (`feature/<short-name>`, `fix/<short-name>`). Never commit or push to `main` directly.
 2. **Build it with tests.** Every bug fix has a regression test that failed before the fix
    (§ Testing). Run `./test-all.sh <app>` for what you touched; all green before the PR.
+   A feature that changes what an app stores or computes also updates `mcp-server/` (its own
+   CLAUDE.md § Coverage), so ChatGPT keeps seeing and changing everything.
 3. **Commit only your own files**, by explicit path. Other sessions may have uncommitted work in
    this checkout: never sweep it in (`git add -A`, `git commit -a`), never stash or reset it.
 4. **Open a pull request** to `main` (`gh pr create`) with what changed, why, and how it was
@@ -50,7 +52,7 @@ one needs the owner's OK first and a check against the backups afterwards.
 | `goals-tracker` ("Goals") | Visual roadmap (Goal → nestable Sub-goals → Task, as a bubble map or a list) + daily habit tracking — violet accent | 5179 | Vite + React + TS + Tailwind + Zustand | Zustand `persist` in `localStorage`, synced to `sync-server` per person | `goals-tracker/CLAUDE.md` |
 | `saude` ("Saúde") | Household medicine cabinet (expiry, symptom finder, dose log) + medical records (exams, documents, follow-ups) — teal accent | 5180 (frontend) + 8748 (`saude/server`, its Express API — polled only by this app itself, not by `hub`) | Vite + React + TS + Tailwind + Zustand + Express server | Server-owned: `saude/server/data.json` + photo/document files on disk (all gitignored) | `saude/CLAUDE.md` |
 | `sync-server` | Stores the household's data for the four apps above: one JSON document per app and scope | 8749 | Express | `sync-server/data/` (gitignored); `/opt/orbit/data/sync` in production | `sync-server/CLAUDE.md` |
-| `mcp-server` | The ChatGPT connector: MCP endpoint + its own OAuth 2.1 server. Reads all apps' data and makes a few limited changes as the person who connected it | 8751 | Express + `@modelcontextprotocol/sdk` | OAuth clients and token hashes only (`mcp-server/data/`, gitignored; `/opt/orbit/data/mcp`). The data stays with sync-server, saude-api, events-api | `mcp-server/CLAUDE.md` |
+| `mcp-server` | The ChatGPT connector: MCP endpoint + its own OAuth 2.1 server. Reads and changes all apps' data as the person who connected it | 8751 | Express + `@modelcontextprotocol/sdk` | OAuth clients and token hashes only (`mcp-server/data/`, gitignored; `/opt/orbit/data/mcp`). The data stays with sync-server, saude-api, events-api | `mcp-server/CLAUDE.md` |
 | `ai-server` | The apps' AI helpers: the only code that calls OpenAI, with a monthly spending cap | 8752 | Express | Spending totals and saved reviews (`ai-server/data/`, gitignored; `/opt/orbit/data/ai`). Never health questions | `ai-server/CLAUDE.md` |
 | `event-scout` | Finds/saves local events | 5175 (frontend) + 8745 (`event-scout/server`, its Express API) | Vite + React + TS frontend; separate Express backend | Backend-owned (ask in `event-scout/CLAUDE.md`) | `event-scout/CLAUDE.md` |
 

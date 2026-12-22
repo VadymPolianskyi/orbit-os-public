@@ -5,6 +5,7 @@
 
 const { InputError } = require('./data');
 const { deleteEntry } = require('./financeWrites');
+const cards = require('./financeCards');
 
 const FUEL_KINDS = ['comum', 'aditivada', 'premium', 'etanol'];
 const TITLES = { comum: 'Gasolina comum', aditivada: 'Gasolina aditivada', premium: 'Gasolina premium', etanol: 'Etanol' };
@@ -326,7 +327,7 @@ function findFill(data, id) {
   throw new InputError(`no fill-up with id "${id}" (finance_fuel lists them)`);
 }
 
-function updateFuel(data, { id, date, odometerKm, fuel, fullTank, liters, totalBRL, note }, key = 'updated') {
+function updateFuel(data, { id, date, odometerKm, fuel, fullTank, liters, totalBRL, note }, key = 'updated', { today, people } = {}) {
   const { vehicle, fill } = findFill(data, id);
   if (odometerKm !== undefined || date) {
     const km = odometerKm ?? fill.odometer;
@@ -364,17 +365,22 @@ function updateFuel(data, { id, date, odometerKm, fuel, fullTank, liters, totalB
     entry.plannedAmount = e.amount;
     entry.actualAmount = e.amount;
     entry.name = `${vehicle.name} · ${e.title}`;
+    // Moved to a card since: its parcelas and faturas follow, like saveExpense.
+    if (today && entry.creditCardId) {
+      cards.setSource(data, entry, {}, people);
+      cards.followFaturas(data, today);
+    }
   }
   return result(data, vehicle, id, key);
 }
 
 /** Removes a fill-up and, unless told not to, the budget spending created with it. */
-function deleteFuel(data, { id, deleteBudgetEntry = true }) {
+function deleteFuel(data, { id, deleteBudgetEntry = true }, ctx) {
   const { vehicle, fill } = findFill(data, id);
   if (fill.source === 'budget') throw new InputError(`this fill-up is a budget entry: delete it with finance_delete_entry (entryId "${fill.linkedEntryId}")`);
   const s = vehiclesState(data);
   const hasEntry = (st(data, 'finance-entries').entries || []).some((x) => x.id === fill.linkedEntryId);
-  if (deleteBudgetEntry && hasEntry) deleteEntry(data, { entryId: fill.linkedEntryId });
+  if (deleteBudgetEntry && hasEntry) deleteEntry(data, { entryId: fill.linkedEntryId }, ctx);
   s.expenses = s.expenses.filter((e) => e.id !== id);
   return { deleted: fillView(fill, { segments: [] }), budgetEntryDeleted: deleteBudgetEntry && hasEntry, vehicle: summary(vehicle, data, fuelEconomy(fillUps(data, vehicle))) };
 }

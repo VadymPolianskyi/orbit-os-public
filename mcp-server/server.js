@@ -1,5 +1,5 @@
-// Orbit MCP server: lets ChatGPT (or any MCP client) read the household's data and make a
-// few limited changes, as the person who connected it.
+// Orbit MCP server: lets ChatGPT (or any MCP client) read and change the household's data,
+// as the person who connected it.
 //
 //   /.well-known/oauth-authorization-server   OAuth metadata (SDK)
 //   /.well-known/oauth-protected-resource/mcp  which server issues tokens for /mcp (SDK)

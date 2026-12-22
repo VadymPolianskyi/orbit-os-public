@@ -7,7 +7,7 @@ const request = require('supertest');
 function fakeBackends(docs = {}, { staleTimes = 0 } = {}) {
   const store = new Map(Object.entries(docs).map(([k, data]) => [k, { rev: 1, data }]));
   let stale = staleTimes;
-  const calls = { puts: 0, saude: [] };
+  const calls = { puts: 0, saude: [], events: [] };
   return {
     calls,
     docs: store,
@@ -35,12 +35,19 @@ function fakeBackends(docs = {}, { staleTimes = 0 } = {}) {
       calls.saude.push({ method, path, body });
       return method === 'POST' && path === '/api/medicines' ? { medicine: { id: 'm9', name: body.name } } : { ok: true };
     },
+    eventsApi: async (method, path, body) => {
+      calls.events.push({ method, path, body });
+      if (path === '/api/profile' || path.startsWith('/api/profile/')) return { learned: { likes: 'jazz', dislikes: 'rodeo', ...(method === 'PUT' ? body : {}) }, tagWeights: [{ tag: 'jazz', weight: 1 }] };
+      if (path.startsWith('/api/cities')) return [{ id: 1, nome: 'Cidade', uf: 'SC' }];
+      if (path === '/api/manual-events') return { id: 'manual-1', ...body };
+      return [{ id: 'e1', title: 'Jazz', status: body?.status }, { id: 's1', title: 'Show', status: body?.status || 'going' }];
+    },
     market: {
       rates: async (a) => ({ rates: { selicTarget: { latest: { date: '2026-12-18', value: 14.25 } } }, args: a }),
       quote: async ({ symbols }) => ({ quotes: symbols.map((s) => ({ symbol: s, price: 1 })) }),
     },
     saudeState: async () => ({ rev: 3, data: { medicines: [{ id: 'm1', name: 'Dipirona' }], settings: { secret: 1 } } }),
-    events: async () => ({ events: [{ id: 'e1', title: 'Jazz', date: '2026-12-20', image: 'x' }], lastResearch: '2026-12-01' }),
+    events: async () => ({ events: [{ id: 'e1', title: 'Jazz', url: 'https://example.com/jazz', startDate: '2026-12-20', image: 'x' }], lastResearch: '2026-12-01' }),
     myEvents: async () => [
       { id: 's1', title: 'Show', status: 'going' },
       { id: 's2', title: 'Nope', status: 'dismissed' },

@@ -12,6 +12,12 @@ const fwr = require('./financeWrites');
 const fm = require('./financeManage');
 const fuel = require('./fuel');
 const iw = require('./investmentWrites');
+const im = require('./investmentManage');
+const { restoRows, RESTO_NOTE } = require('./financeMonth');
+const { savingsView } = require('./financeSetup');
+const { recipeView } = require('./fitnessExtras');
+const { registerFinance, paySource } = require('./toolsFinance');
+const { registerApps } = require('./toolsApps');
 const { taxReference } = require('./market');
 
 const MONTH_OR_DAY = /^\d{4}-\d{2}(-\d{2})?$/;
@@ -48,9 +54,11 @@ function buildServer({ backends, person, scopes, people }) {
         'Saúde (medicine cabinet, medical records) and Events are common. Start with the *_reference / overview tools to learn ids, ' +
         "then query with date ranges. " +
         'The household shares this connection: when the person says something is for another household member (e.g. "log this lunch for my wife", "Joyce\'s habit"), pass forPerson with that member\'s id (whoami lists them) to Fitness and Goals tools, and to finance_add_spending / finance_add_planned / finance_log_fuel so the entry says who added it. Never guess: without a clear "for her/him", it is the signed-in person\'s. ' +
-        'For budget analysis use finance_budget (plan vs actual by category), finance_debts (debts, payments, schedule, payoff) and finance_plans (recurring bills, installments); explain figures with the notes each answer carries. Filling up the car goes through finance_log_fuel (it also adds the spending to the budget), never finance_add_spending. Amounts are already in currency units (not cents). ' +
+        'Finança: "how much is left / can I spend" is finance_month (Resto); plan vs actual finance_budget; debts finance_debts; recurring bills and installments finance_plans; card bills finance_cards; a person\'s wallet finance_wallet; savings finance_savings; shopping list finance_shopping; vehicles finance_garage; car fuel and km/L finance_fuel. Filling up the car goes through finance_log_fuel (it also adds the spending to the budget), never finance_add_spending. ' +
+        'Money is never counted twice: a card purchase is paid by its fatura, and a wallet spend by the transfer to the wallet. When logging a spending, ask how it was paid if the person did not say and it may be a card or a wallet. ' +
+        'Explain figures with the notes each answer carries. Amounts are in currency units (not cents). ' +
         (scopes.includes('write')
-          ? 'Changes are limited to the add/log/set tools; confirm with the person before calling one.'
+          ? 'Changes are real and seen at once by the whole household: read first to get exact ids, confirm with the person before changing, and always before deleting. Not possible here: uploading files or photos, paid AI look-ups, app settings and backups.'
           : 'This connection is read-only.'),
     }
   );
@@ -64,8 +72,8 @@ function buildServer({ backends, person, scopes, people }) {
   const forPerson = z
     .enum(personIds)
     .optional()
-    .describe(`Whose data this is for, when the person says it is for someone else in the household (${people.map((p) => `${p.id} = ${p.name}`).join(', ')}). Default: the signed-in person.`);
-  const PER_PERSON = /^(fitness_|goals_)|^finance_(add_(spending|planned)|log_fuel)$/;
+    .describe('Only when it is for someone else in the household: their id. Default: the signed-in person.');
+  const PER_PERSON = /^(fitness_|goals_)|^finance_(add_(spending|planned|wallet_earning)|send_to_wallet|buy_shopping_item|save_vehicle_expense|log_fuel)$/;
   const actor = (a) => a.forPerson || a.person || person.id;
   const tool = (name, config, handler) =>
     server.registerTool(name, PER_PERSON.test(name) ? { ...config, inputSchema: { ...(config.inputSchema || {}), forPerson } } : config, async (args) => {
@@ -77,6 +85,17 @@ function buildServer({ backends, person, scopes, people }) {
       }
     });
   const doc = async (app, scope, as = person.id) => (await backends.readDoc(as, app, scope)).data;
+  const fitnessWrite = (a, fn) => backends.updateDoc(actor(a), 'fitness', actor(a), fn);
+  const goalsWrite = (a, fn) => backends.updateDoc(actor(a), 'goals', actor(a), fn);
+  const financeWrite = (fn) => backends.updateDoc(person.id, 'finance', 'shared', fn);
+  const investmentWrite = (fn) => backends.updateDoc(person.id, 'investment', 'shared', fn);
+  /** Today, as the ported rules take it. */
+  const now = () => {
+    const date = today();
+    const [year, month, day] = date.split('-').map(Number);
+    return { date, ym: date.slice(0, 7), year, month, day };
+  };
+  const ctx = () => ({ today: now(), people });
 
   tool(
     'whoami',
@@ -104,11 +123,22 @@ function buildServer({ backends, person, scopes, people }) {
     'finance_months',
     {
       title: 'Finança: month totals',
-      description: 'Per month: planned and received salary, planned, spent (paid), quick spending, still to pay, and spending by category. BRL.',
+      description: 'Per month: planned and received salary, planned, spent (paid), quick spending, still to pay, spending by category, savings and Resto. BRL. One month in detail: finance_month.',
       inputSchema: range,
       annotations: READ,
     },
-    async (a) => d.financeMonths(await doc('finance', 'shared'), a)
+    async (a) => {
+      const data = await doc('finance', 'shared');
+      const { note, months } = d.financeMonths(data, a);
+      const resto = restoRows(data, months.map((m) => m.month), now());
+      return {
+        note: `${note} ${RESTO_NOTE}`,
+        months: months.map((m) => {
+          const { restoBRL, plannedSavingsBRL, reallySavedBRL, netIntoCaixinhasBRL, untrackedBRL, status } = resto.get(m.month);
+          return { ...m, status, plannedSavingsBRL, reallySavedBRL, netIntoCaixinhasBRL, restoBRL, untrackedBRL };
+        }),
+      };
+    }
   );
   tool(
     'finance_entries',
@@ -119,6 +149,10 @@ function buildServer({ backends, person, scopes, people }) {
         ...range,
         categoryId: z.string().optional(),
         subcategoryId: z.string().optional(),
+        creditCardId: z.string().optional().describe('Only charges on this card'),
+        wallet: z.enum(personIds).optional().describe('Only money sent to, or spent from, this person\'s wallet'),
+        paid: z.boolean().optional(),
+        addedBy: z.enum(personIds).optional(),
         kind: z.enum(['planned', 'recurring', 'installment', 'quick-spending', 'card-charge', 'card-bill']).optional(),
         search: z.string().optional().describe('Text to find in name, comment or category'),
         ...paging,
@@ -127,10 +161,6 @@ function buildServer({ backends, person, scopes, people }) {
     },
     async (a) => d.financeEntries(await doc('finance', 'shared'), a)
   );
-  const ymToday = () => {
-    const [y, m] = today().split('-').map(Number);
-    return { year: y, month: m };
-  };
   tool(
     'finance_debts',
     {
@@ -140,7 +170,7 @@ function buildServer({ backends, person, scopes, people }) {
         'what is not planned yet and the expected payoff month. Also the recurring payments of the Dívidas category (card bills, Terreno…) month by month.',
       annotations: READ,
     },
-    async () => fin.financeDebts(await doc('finance', 'shared'), ymToday())
+    async () => fin.financeDebts(await doc('finance', 'shared'), now())
   );
   tool(
     'finance_budget',
@@ -151,7 +181,7 @@ function buildServer({ backends, person, scopes, people }) {
       inputSchema: { ...range, categoryId: z.string().optional() },
       annotations: READ,
     },
-    async (a) => fin.financeBudget(await doc('finance', 'shared'), a, ymToday())
+    async (a) => fin.financeBudget(await doc('finance', 'shared'), a, now())
   );
   tool(
     'finance_plans',
@@ -162,7 +192,7 @@ function buildServer({ backends, person, scopes, people }) {
       inputSchema: { year: z.number().int().min(2000).max(2100).optional().describe('Default: this year') },
       annotations: READ,
     },
-    async (a) => fin.financePlans(await doc('finance', 'shared'), a, ymToday())
+    async (a) => fin.financePlans(await doc('finance', 'shared'), a, now())
   );
   tool(
     'finance_caixinhas',
@@ -171,7 +201,7 @@ function buildServer({ backends, person, scopes, people }) {
       description: 'Every caixinha (Nubank pot for a card\'s faturas or planned bills): balance, reserved vs free money, and every guardado / resgate / payment with what it was for.',
       annotations: READ,
     },
-    async () => fwr.caixinhasView(await doc('finance', 'shared'))
+    async () => fwr.caixinhasView(await doc('finance', 'shared'), now())
   );
   tool(
     'finance_fuel',
@@ -188,11 +218,11 @@ function buildServer({ backends, person, scopes, people }) {
     'finance_savings',
     {
       title: 'Finança: savings',
-      description: 'Planned monthly savings per goal (BRL) and what was actually invested each month according to Investments.',
+      description: 'Savings (Poupança): savings wallets and goals with progress, and per month and wallet the plan, what was really saved and every movement. BRL.',
       inputSchema: range,
       annotations: READ,
     },
-    async (a) => d.financeSavings(await doc('finance', 'shared'), a)
+    async (a) => savingsView(await doc('finance', 'shared'), a)
   );
 
   // Investments
@@ -257,7 +287,10 @@ function buildServer({ backends, person, scopes, people }) {
       inputSchema: { person: fitnessPerson },
       annotations: READ,
     },
-    async (a) => d.fitnessProfile(await doc('fitness', actor(a), actor(a)))
+    async (a) => {
+      const p = d.fitnessProfile(await doc('fitness', actor(a), actor(a)));
+      return { ...p, recipes: p.recipes.map(recipeView) };
+    }
   );
 
   // Goals (per person: forPerson reads and writes as that person)
@@ -303,7 +336,7 @@ function buildServer({ backends, person, scopes, people }) {
     {
       title: 'Events: found and saved',
       description: 'Local events Event Scout found, and the ones saved as interested / going / visited.',
-      inputSchema: { ...range, savedOnly: z.boolean().optional() },
+      inputSchema: { ...range, savedOnly: z.boolean().optional(), includeDismissed: z.boolean().optional().describe('Also the ones dismissed') },
       annotations: READ,
     },
     async (a) => {
@@ -360,9 +393,12 @@ function buildServer({ backends, person, scopes, people }) {
     async (a) => taxReference(a)
   );
 
+  const shared = { tool, READ, WRITE, canWrite, backends, people, actor, financeWrite, investmentWrite, fitnessWrite, goalsWrite, now, readFinance: () => doc('finance', 'shared'), readInvestments: () => doc('investment', 'shared') };
+  registerFinance(shared);
+  registerApps(shared);
+
   if (!canWrite) return server;
   const DESTRUCTIVE = { ...WRITE, destructiveHint: true };
-  const fitnessWrite = (a, fn) => backends.updateDoc(actor(a), 'fitness', actor(a), fn);
   const meal = z.enum(['breakfast', 'lunch', 'dinner', 'snack', 'dessert', 'alcohol', 'other']);
   const foodCategory = z.enum(['vegetable', 'fruit', 'protein', 'carb', 'massa', 'sweet', 'fat', 'other']);
   const exercises = z
@@ -447,7 +483,8 @@ function buildServer({ backends, person, scopes, people }) {
       title: 'Finança: log a spending',
       description:
         'Adds a paid spending ("Registrar gasto") to the shared budget, marked as added by the person (forPerson). ' +
-        'Use category ids from finance_reference. Not for credit-card purchases or bills, nor for filling up the car (finance_log_fuel).',
+        'Use category ids from finance_reference. A credit card purchase: paidWith card, creditCardId and installments (its faturas follow). Money spent from a person\'s wallet: paidWith wallet. ' +
+        'Not for planned bills (finance_pay_entry), money sent to a wallet (finance_send_to_wallet), nor filling up the car (finance_log_fuel).',
       inputSchema: {
         name: z.string().min(1).max(200),
         amountBRL: z.number().positive().max(10_000_000),
@@ -455,10 +492,11 @@ function buildServer({ backends, person, scopes, people }) {
         subcategoryId: z.string().optional(),
         date: z.string().regex(DAY).optional().describe('YYYY-MM-DD, default today'),
         comment: z.string().max(1000).optional(),
+        ...paySource(people),
       },
       annotations: WRITE,
     },
-    async (a) => backends.updateDoc(person.id, 'finance', 'shared', (data) => d.addSpending(data, { ...a, date: a.date || today() }, actor(a)))
+    async (a) => financeWrite((data) => fwr.addSpending(data, { ...a, date: a.date || today() }, actor(a), ctx()))
   );
   tool(
     'fitness_log_food',
@@ -623,7 +661,6 @@ function buildServer({ backends, person, scopes, people }) {
   );
 
   // Goals roadmap management
-  const goalsWrite = (a, fn) => backends.updateDoc(actor(a), 'goals', actor(a), fn);
   const status = z.enum(gw.STATUSES);
   const importance = z.enum(gw.IMPORTANCE);
   const day = z.string().regex(DAY);
@@ -787,7 +824,6 @@ function buildServer({ backends, person, scopes, people }) {
   );
 
   // Finança management (shared document)
-  const financeWrite = (fn) => backends.updateDoc(person.id, 'finance', 'shared', fn);
   const brl = z.number().positive().max(10_000_000);
   const ymd = z.string().regex(DAY);
   const ym = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
@@ -807,7 +843,8 @@ function buildServer({ backends, person, scopes, people }) {
       title: 'Finança: pay a planned bill',
       description:
         'Records a payment toward a planned entry (default: what is left of it). Partial payments add up; it closes when the total reaches the plan, or with complete. ' +
-        'fromCaixinhas: how much of it came out of which caixinha. A USD bill (e.g. Loan) also needs nativeAmount, the dollars sent.',
+        'fromCaixinhas: how much of it came out of which caixinha. paidWith card / wallet: the whole bill was paid on a credit card (in installments) or from a person\'s wallet. ' +
+        'extraToNextFaturas: a card fatura paid above its amount, the extra comes off the card\'s next faturas (adiantado). A USD bill (e.g. Loan) also needs nativeAmount, the dollars sent.',
       inputSchema: {
         entryId: z.string(),
         amountBRL: brl.optional(),
@@ -815,21 +852,23 @@ function buildServer({ backends, person, scopes, people }) {
         complete: z.boolean().optional().describe('Close it even if the total is below the plan'),
         nativeAmount: z.number().positive().optional(),
         fromCaixinhas: z.array(z.object({ caixinhaId: z.string(), amountBRL: brl })).max(10).optional(),
+        extraToNextFaturas: z.boolean().optional(),
+        ...paySource(people),
       },
       annotations: WRITE,
     },
-    async (a) => financeWrite((data) => fwr.payEntry(data, { ...a, date: a.date || today() }))
+    async (a) => financeWrite((data) => fwr.payEntry(data, { ...a, date: a.date || today() }, ctx()))
   );
   tool(
     'finance_unpay_entry',
-    { title: 'Finança: undo a payment', description: 'Puts a paid entry back to unpaid; money a caixinha paid toward it goes back into the caixinha. Confirm first.', inputSchema: { entryId: z.string() }, annotations: { ...WRITE, destructiveHint: true } },
-    async (a) => financeWrite((data) => fwr.unpayEntry(data, a))
+    { title: 'Finança: undo a payment', description: 'Puts a paid entry back to unpaid: money a caixinha paid returns to it, a card purchase and its parcelas are undone, an adiantado goes back on the next faturas. Confirm first.', inputSchema: { entryId: z.string() }, annotations: { ...WRITE, destructiveHint: true } },
+    async (a) => financeWrite((data) => fwr.unpayEntry(data, a, ctx()))
   );
   tool(
     'finance_update_entry',
     {
       title: 'Finança: edit an entry',
-      description: 'Changes an entry\'s name, amount, category/subcategory, month, due day, comment or paid date. null clears subcategoryId, dueDay or comment.',
+      description: 'Changes an entry\'s name, amount, category/subcategory, month, due day, comment, paid date or who added it. For a one-off spending also how it was paid (paidWith, creditCardId, installments, walletPerson); its parcelas and faturas follow. null clears subcategoryId, dueDay or comment.',
       inputSchema: {
         entryId: z.string(),
         name: z.string().min(1).max(200).optional(),
@@ -840,15 +879,17 @@ function buildServer({ backends, person, scopes, people }) {
         dueDay: z.number().int().min(1).max(31).nullable().optional(),
         comment: z.string().max(1000).nullable().optional(),
         paidDate: ymd.optional(),
+        addedBy: z.enum(personIds).optional(),
+        ...paySource(people),
       },
       annotations: { ...WRITE, idempotentHint: true },
     },
-    async (a) => financeWrite((data) => fwr.updateEntry(data, a))
+    async (a) => financeWrite((data) => fwr.updateEntry(data, a, ctx()))
   );
   tool(
     'finance_delete_entry',
-    { title: 'Finança: delete an entry', description: 'Deletes a budget entry (a recurring bill\'s month is skipped so it is not recreated). Confirm with the person first.', inputSchema: { entryId: z.string() }, annotations: { ...WRITE, destructiveHint: true } },
-    async (a) => financeWrite((data) => fwr.deleteEntry(data, a))
+    { title: 'Finança: delete an entry', description: 'Deletes a budget entry (a recurring bill\'s month is skipped so it is not recreated; a card purchase goes with its parcelas). Confirm with the person first.', inputSchema: { entryId: z.string() }, annotations: { ...WRITE, destructiveHint: true } },
+    async (a) => financeWrite((data) => fwr.deleteEntry(data, a, ctx()))
   );
   const fuelKind = z.enum(fuel.FUEL_KINDS).describe('comum = gasolina comum, aditivada = gasolina aditivada, premium = Podium etc., etanol = álcool');
   const km = z.number().int().min(1).max(2_000_000);
@@ -895,7 +936,7 @@ function buildServer({ backends, person, scopes, people }) {
       },
       annotations: { ...WRITE, idempotentHint: true },
     },
-    async (a) => financeWrite((data) => fuel.updateFuel(data, a))
+    async (a) => financeWrite((data) => fuel.updateFuel(data, a, 'updated', ctx()))
   );
   tool(
     'finance_delete_fuel',
@@ -905,7 +946,7 @@ function buildServer({ backends, person, scopes, people }) {
       inputSchema: { id: z.string(), deleteBudgetEntry: z.boolean().optional() },
       annotations: { ...WRITE, destructiveHint: true },
     },
-    async (a) => financeWrite((data) => fuel.deleteFuel(data, a))
+    async (a) => financeWrite((data) => fuel.deleteFuel(data, a, ctx()))
   );
   tool(
     'finance_caixinha_guardar',
@@ -936,6 +977,23 @@ function buildServer({ backends, person, scopes, people }) {
     'finance_caixinha_transfer',
     { title: 'Finança: move money between caixinhas', description: 'Moves money from one caixinha to another.', inputSchema: { fromCaixinhaId: z.string(), toCaixinhaId: z.string(), amountBRL: brl, date: ymd.optional() }, annotations: WRITE },
     async (a) => financeWrite((data) => fwr.transfer(data, { ...a, date: a.date || today() }))
+  );
+  tool(
+    'finance_caixinha_update_movement',
+    {
+      title: 'Finança: edit a caixinha movement',
+      description: 'Changes the amount, date or note of a caixinha movement, or what a guardado is set aside for (reserveFor takes one purpose, null makes it livre). Both halves of a transfer change together.',
+      inputSchema: {
+        caixinhaId: z.string(),
+        movementId: z.string(),
+        amountBRL: brl.optional(),
+        date: ymd.optional(),
+        note: z.string().max(500).nullable().optional(),
+        reserveFor: z.object({ forEntryIds: z.array(z.string()).max(20).optional(), faturaYm: ym.optional(), purchaseEntryId: z.string().optional(), installmentPlanId: z.string().optional() }).nullable().optional(),
+      },
+      annotations: { ...WRITE, idempotentHint: true },
+    },
+    async (a) => financeWrite((data) => fwr.updateMovement(data, a))
   );
   tool(
     'finance_caixinha_delete_movement',
@@ -1023,6 +1081,7 @@ function buildServer({ backends, person, scopes, people }) {
         tags: z.array(z.string().max(50)).max(30).nullable().optional(),
         followUpOn: ymd.nullable().optional(),
         note: z.string().max(5000).nullable().optional(),
+        personId: z.string().optional().describe('Whose document it is'),
       },
       annotations: { ...WRITE, idempotentHint: true },
     },
@@ -1062,7 +1121,7 @@ function buildServer({ backends, person, scopes, people }) {
     {
       title: 'Finança: add a recurring bill',
       description: 'A planned payment that repeats (rent, school, a debt installment): Finança creates its entry in each month. months 1-12 (empty: every month), years (empty: every year). A USD/EUR/GBP bill also takes nativeAmount per month.',
-      inputSchema: { name: z.string().min(1).max(200), amountBRL: brl, categoryId: z.string(), subcategoryId: z.string().optional(), months: z.array(z.number().int().min(1).max(12)).max(12).optional(), years: z.array(z.number().int().min(2000).max(2100)).max(20).optional(), dueDay: z.number().int().min(1).max(31).optional(), comment: z.string().max(1000).optional(), currency: z.enum(['USD', 'EUR', 'GBP']).optional(), nativeAmount: money.optional() },
+      inputSchema: { name: z.string().min(1).max(200), amountBRL: brl, categoryId: z.string(), subcategoryId: z.string().optional(), months: z.array(z.number().int().min(1).max(12)).max(12).optional(), years: z.array(z.number().int().min(2000).max(2100)).max(20).optional(), dueDay: z.number().int().min(1).max(31).optional(), comment: z.string().max(1000).optional(), currency: z.enum(['USD', 'EUR', 'GBP']).optional(), nativeAmount: money.optional(), chargedToCardId: z.string().optional().describe('A subscription charged to this credit card'), paysCardId: z.string().optional().describe('This bill is the fatura of this card') },
       annotations: WRITE,
     },
     async (a) => financeWrite((data) => fm.addRecurring(data, a))
@@ -1073,7 +1132,7 @@ function buildServer({ backends, person, scopes, people }) {
       title: 'Finança: change a recurring bill',
       description:
         'Changes a recurring bill (templateId from finance_plans): name, category, due day, comment; amountBRL from amountFrom (YYYY-MM, default this month) on, or only for amountMonths; skipMonths / unskipMonths. ' +
-        'Its unpaid entries from now on follow; paid ones and past months keep their amounts. Card-linked bills: in the app.',
+        'Its unpaid entries from now on follow; paid ones and past months keep their amounts. months / years replace when it repeats (empty: always). A bill paid per lesson: finance_set_lessons.',
       inputSchema: {
         templateId: z.string(),
         name: z.string().min(1).max(200).optional(),
@@ -1087,6 +1146,10 @@ function buildServer({ backends, person, scopes, people }) {
         nativeAmount: money.optional(),
         skipMonths: z.array(ym).max(24).optional(),
         unskipMonths: z.array(ym).max(24).optional(),
+        months: z.array(z.number().int().min(1).max(12)).max(12).optional(),
+        years: z.array(z.number().int().min(2000).max(2100)).max(20).optional(),
+        chargedToCardId: z.string().nullable().optional().describe('The credit card it is charged to'),
+        paysCardId: z.string().nullable().optional().describe('The card whose fatura it is'),
       },
       annotations: WRITE,
     },
@@ -1094,7 +1157,6 @@ function buildServer({ backends, person, scopes, people }) {
   );
 
   // ── Investments ──
-  const investmentWrite = (fn) => backends.updateDoc(person.id, 'investment', 'shared', fn);
   const reference = z.object({ label: z.string().min(1).max(100), url: z.string().url().max(500) });
   const assetFields = {
     description: z.string().max(20000).nullable().optional().describe('Shown for Cash, Metals, Land, UA, Debt'),
@@ -1119,18 +1181,13 @@ function buildServer({ backends, person, scopes, people }) {
     'investment_add_transaction',
     {
       title: 'Investments: add a transaction',
-      description: 'Books one transaction: amount = quantity, rateUSD = USD price per unit (convert first; currency notes what it was quoted in). Dividend: assetId is the cash received, sourceAssetId the payer. A Buy/Sell is one leg: book the cash leg too if needed.',
-      inputSchema: { date: ymd, transactionType: z.enum(iw.TYPES), assetId: z.string(), walletId: z.string(), caixinhaId: z.string().optional(), amount: z.number().positive(), rateUSD: z.number().min(0), currency: z.enum(['USD', 'BRL', 'EUR', 'CHF', 'UAH']).optional(), note: z.string().max(1000).optional(), sourceAssetId: z.string().optional() },
+      description: 'Books one transaction: amount = quantity, rateUSD = USD price per unit (convert first; currency notes what it was quoted in). Dividend: assetId is the cash received, sourceAssetId the payer. ' +
+        'For a Buy/Sell, settleCash also moves the cash of the same wallet and class (with an optional commission, in the trade\'s currency), or stablecoinAssetId takes it from / puts it into a stablecoin; without either only the trade itself is booked.',
+      inputSchema: { date: ymd, transactionType: z.enum(iw.TYPES), assetId: z.string(), walletId: z.string(), caixinhaId: z.string().optional(), amount: z.number().positive(), rateUSD: z.number().min(0), currency: z.enum(['USD', 'BRL', 'EUR', 'CHF', 'UAH']).optional(), note: z.string().max(1000).optional(), sourceAssetId: z.string().optional(), settleCash: z.boolean().optional(), usdPerCurrency: z.number().positive().optional().describe('With settleCash and a currency other than USD: dollars per unit of it'), commission: z.number().positive().optional(), stablecoinAssetId: z.string().optional(), stablecoinWalletId: z.string().optional().describe('Default: the trade\'s wallet') },
       annotations: WRITE,
     },
-    async (a) => investmentWrite((data) => iw.addTransaction(data, a))
+    async (a) => investmentWrite((data) => im.addTrade(data, a))
   );
-  tool(
-    'investment_delete_transaction',
-    { title: 'Investments: delete a transaction', description: 'Deletes one transaction (not one linked to its cash/commission legs: that is done in the app). Confirm first.', inputSchema: { transactionId: z.string() }, annotations: { ...WRITE, destructiveHint: true } },
-    async (a) => investmentWrite((data) => iw.deleteTransaction(data, a))
-  );
-
   return server;
 }
 

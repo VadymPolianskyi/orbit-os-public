@@ -1,0 +1,245 @@
+// Tools for Investments, Fitness, Goals, Events and Saúde beyond the basics in tools.js.
+// Registered by buildServer with the same `tool` wrapper; changes only when canWrite.
+const { z } = require('zod');
+const { InputError, st } = require('./lib');
+const iw = require('./investmentWrites');
+const im = require('./investmentManage');
+const fx = require('./fitnessExtras');
+const gw = require('./goalsWrites');
+
+const ymd = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/);
+const ym = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).describe('YYYY-MM');
+const id = z.string().min(1).max(200);
+const name = z.string().min(1).max(200);
+const note = z.string().max(1000);
+const enc = encodeURIComponent;
+const NEW_OR_EDIT = ' Without an id it creates one; with an id it changes only the fields given. null clears an optional field.';
+
+const EVENT_STATUSES = ['interested', 'going', 'visited', 'dismissed'];
+const DISMISS_REASONS = ['not_my_type', 'too_far', 'bad_date', 'already_know', 'bad_info'];
+const EVENT_CATEGORIES = ['sports', 'music', 'theater', 'comedy', 'professional', 'government', 'culture', 'tour', 'workshop', 'gastronomy', 'other'];
+
+function registerApps({ tool, READ, WRITE, canWrite, backends, readInvestments, investmentWrite, fitnessWrite, goalsWrite, now }) {
+  const IDEMPOTENT = { ...WRITE, idempotentHint: true };
+  const DESTRUCTIVE = { ...WRITE, destructiveHint: true };
+
+  tool(
+    'investment_wallet_returns',
+    { title: 'Investments: wallet returns', description: 'The figures Investments last published per wallet for its planner: current value, contributions and return, by currency. As fresh as the last time the wallet was opened in the app.', annotations: READ },
+    async () => ({ byWallet: st(await readInvestments(), 'investment-wallet-plan-inputs').byScope || {} })
+  );
+  tool(
+    'events_profile',
+    { title: 'Events: taste profile and cities', description: 'What Event Scout has learned (likes, dislikes, weight of each tag, distance tolerated) and the cities it searches.', annotations: READ },
+    async () => {
+      const [profile, cities] = await Promise.all([backends.eventsApi('GET', '/api/profile'), backends.eventsApi('GET', '/api/cities')]);
+      return { ...profile, cities };
+    }
+  );
+
+  if (!canWrite) return;
+
+  // ── Investments ──
+  tool(
+    'investment_update_transaction',
+    {
+      title: 'Investments: edit a transaction',
+      description: 'Changes a transaction. A trade booked with its cash / commission / stablecoin legs, or a transfer, keeps them in step (date, wallet, amount, price). null clears an optional field.',
+      inputSchema: { transactionId: id, date: ymd.optional(), transactionType: z.enum(iw.TYPES).optional(), assetId: id.optional(), walletId: id.optional(), caixinhaId: id.nullable().optional(), amount: z.number().positive().optional(), rateUSD: z.number().min(0).optional(), currency: z.enum(im.CURRENCIES).optional(), note: note.nullable().optional(), sourceAssetId: id.nullable().optional() },
+      annotations: IDEMPOTENT,
+    },
+    async (a) => investmentWrite((data) => im.updateTransaction(data, a))
+  );
+  tool(
+    'investment_transfer',
+    { title: 'Investments: move between wallets or caixinhas', description: 'Moves an asset from one wallet to another, or cash between the caixinhas of a wallet (leave a caixinha id out for the main balance). Nothing is bought or sold.', inputSchema: { assetId: id, amount: z.number().positive().describe('Quantity'), fromWalletId: id, toWalletId: id.optional().describe('Default: the same wallet'), fromCaixinhaId: id.optional(), toCaixinhaId: id.optional(), date: ymd.optional() }, annotations: WRITE },
+    async (a) => investmentWrite((data) => im.transfer(data, { ...a, date: a.date || now().date }))
+  );
+  tool(
+    'investment_reassign_wallet',
+    { title: 'Investments: correct an asset\'s wallet', description: 'Fixes a wrong wallet: every transaction of an asset in one wallet is rewritten to another, as if it had always been there. For a real move use investment_transfer. Confirm first.', inputSchema: { assetId: id, fromWalletId: id, toWalletId: id }, annotations: DESTRUCTIVE },
+    async (a) => investmentWrite((data) => im.reassign(data, a))
+  );
+  tool(
+    'investment_save_wallet',
+    { title: 'Investments: add or edit a wallet', description: 'A wallet: name, the currency it deals in, hidden (kept out of the summaries).' + NEW_OR_EDIT, inputSchema: { walletId: id.optional(), name: name.optional(), defaultCurrency: z.enum(im.CURRENCIES).nullable().optional(), hidden: z.boolean().optional() }, annotations: WRITE },
+    async (a) => investmentWrite((data) => im.saveWallet(data, a))
+  );
+  tool(
+    'investment_save_caixinha',
+    { title: 'Investments: add or rename a caixinha', description: 'A named pot of cash inside a wallet. Move money into it with investment_transfer.', inputSchema: { walletId: id, caixinhaId: id.optional(), name }, annotations: WRITE },
+    async (a) => investmentWrite((data) => im.saveCaixinha(data, a))
+  );
+  tool(
+    'investment_set_staking',
+    { title: 'Investments: set a staking position', description: 'How much of an asset is staked, where, and its unlock period (one position per asset). null clears an optional field.', inputSchema: { assetId: id, stakedAmount: z.number().min(0).optional(), unlockDays: z.number().int().min(0).max(3650).optional(), platform: name.nullable().optional(), walletId: id.nullable().optional(), note: note.nullable().optional() }, annotations: IDEMPOTENT },
+    async (a) => investmentWrite((data) => im.setStaking(data, a, now().date))
+  );
+  tool(
+    'investment_save_income',
+    { title: 'Investments: add or edit income', description: 'A month\'s income in USD, the base of the investment-rate chart.' + NEW_OR_EDIT, inputSchema: { recordId: id.optional(), month: ym.optional(), amountUSD: z.number().positive().max(10_000_000).optional(), note: note.nullable().optional() }, annotations: WRITE },
+    async (a) => investmentWrite((data) => im.saveIncome(data, a))
+  );
+  tool(
+    'investment_delete',
+    { title: 'Investments: delete something', description: 'Deletes by kind and id: a transaction goes with every leg booked with it; a caixinha\'s money returns to the main balance; a wallet or asset must have no transactions; staking takes the asset or position id. Always confirm first.', inputSchema: { kind: z.enum(im.DELETE_KINDS), id }, annotations: DESTRUCTIVE },
+    async (a) => investmentWrite((data) => im.remove(data, a))
+  );
+
+  // ── Fitness ──
+  tool(
+    'fitness_save_supplement',
+    { title: 'Fitness: log or edit a supplement', description: 'A supplement taken (creatine, whey, vitamin…) by the person (forPerson).' + NEW_OR_EDIT, inputSchema: { id: id.optional(), name: name.optional(), amount: z.number().positive().max(100_000).optional(), unit: z.enum(['g', 'mg', 'ml', 'scoop']).optional(), date: ymd.optional().describe('Default today'), note: note.nullable().optional() }, annotations: WRITE },
+    async ({ forPerson, ...a }) => fitnessWrite({ forPerson }, (data) => fx.saveSupplement(data, a, now().date))
+  );
+  tool(
+    'fitness_delete_supplement',
+    { title: 'Fitness: delete a supplement', description: 'Removes one logged supplement. Confirm first.', inputSchema: { id }, annotations: DESTRUCTIVE },
+    async (a) => fitnessWrite(a, (data) => fx.deleteSupplement(data, a.id))
+  );
+  const per100 = (max) => z.number().min(0).max(max);
+  tool(
+    'fitness_save_recipe',
+    {
+      title: 'Fitness: add or edit a recipe',
+      description: 'A recipe the person (forPerson) can log as food: ingredients in grams with their values per 100 g (ingredients replaces the whole list; all of them together are one portion).' + NEW_OR_EDIT,
+      inputSchema: { id: id.optional(), name: name.optional(), servingName: z.string().max(50).nullable().optional().describe('e.g. dose, slice'), note: note.nullable().optional(), ingredients: z.array(z.object({ id: id.optional(), foodId: id.optional().describe('Keep it when editing'), name, grams: z.number().positive().max(10_000), calories: per100(900), protein: per100(100), carbs: per100(100), fat: per100(100) })).min(1).max(50).optional() },
+      annotations: WRITE,
+    },
+    async ({ forPerson, ...a }) => fitnessWrite({ forPerson }, (data) => fx.saveRecipe(data, a))
+  );
+  tool(
+    'fitness_delete_recipe',
+    { title: 'Fitness: delete a recipe', description: 'Removes a recipe; food already logged from it stays. Confirm first.', inputSchema: { id }, annotations: DESTRUCTIVE },
+    async (a) => fitnessWrite(a, (data) => fx.deleteRecipe(data, a.id))
+  );
+  tool(
+    'fitness_log_recipe',
+    { title: 'Fitness: log a recipe eaten', description: 'Logs a saved recipe (id from fitness_profile) as food, by portions (default 1 = all its ingredients) or grams.', inputSchema: { recipeId: id, meal: z.enum(['breakfast', 'lunch', 'dinner', 'snack', 'dessert', 'alcohol', 'other']), portions: z.number().positive().max(50).optional(), grams: z.number().positive().max(10_000).optional(), date: ymd.optional(), note: note.optional() }, annotations: WRITE },
+    async (a) => fitnessWrite(a, (data) => fx.logRecipe(data, { ...a, date: a.date || now().date }))
+  );
+
+  // ── Goals ──
+  tool(
+    'goals_save_habit',
+    { title: 'Goals: add or edit a habit', description: 'A daily habit of the person (forPerson): type do (something to do) or avoid (something not to do), emoji, colour. Link it to a goal with goals_link_habit.' + NEW_OR_EDIT, inputSchema: { id: id.optional(), name: name.optional(), type: z.enum(['do', 'avoid']).optional(), emoji: z.string().min(1).max(16).optional(), color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional() }, annotations: WRITE },
+    async (a) => goalsWrite(a, (data) => gw.saveHabit(data, a, now().date))
+  );
+  tool(
+    'goals_delete_habit',
+    { title: 'Goals: delete a habit', description: 'Deletes a habit with all its marks. Confirm with the person first.', inputSchema: { id }, annotations: DESTRUCTIVE },
+    async (a) => goalsWrite(a, (data) => gw.deleteHabit(data, a))
+  );
+  tool(
+    'goals_update_time',
+    { title: 'Goals: correct logged time', description: 'Changes the minutes, day or note of a time entry (ids in goals_roadmap timeEntries).', inputSchema: { id, minutes: z.number().min(1).max(1440).optional(), date: ymd.optional(), note: note.nullable().optional() }, annotations: IDEMPOTENT },
+    async ({ forPerson, ...a }) => goalsWrite({ forPerson }, (data) => gw.updateTime(data, a))
+  );
+  tool(
+    'goals_delete_time',
+    { title: 'Goals: delete logged time', description: 'Removes a time entry. Confirm first.', inputSchema: { id }, annotations: DESTRUCTIVE },
+    async (a) => goalsWrite(a, (data) => gw.deleteTime(data, a))
+  );
+  tool(
+    'goals_convert_goal',
+    { title: 'Goals: turn a goal into a sub-goal', description: 'Puts a goal under another one (goalId, optionally inside its sub-goal parentId) with all its sub-goals, tasks and time. Its links and files are lost, and it can\'t be undone: confirm first.', inputSchema: { id, goalId: id, parentId: id.optional() }, annotations: DESTRUCTIVE },
+    async (a) => goalsWrite(a, (data) => gw.convertGoal(data, a))
+  );
+
+  // ── Events, through Event Scout's own API ──
+  const ev = (method, path, body) => backends.eventsApi(method, path, body);
+  const savedEvent = (list, eventId) => (Array.isArray(list) ? list : []).find((e) => e.id === eventId);
+  const slim = (e) => e && { id: e.id, title: e.title, status: e.status, rating: e.rating, startDate: e.startDate, dismissReason: e.dismissReason };
+  tool(
+    'events_set_status',
+    { title: 'Events: save, plan or dismiss an event', description: 'Marks an event (id from events_list) as interested, going, visited or dismissed (with a reason, which teaches the search).', inputSchema: { id, status: z.enum(EVENT_STATUSES), reason: z.enum(DISMISS_REASONS).optional() }, annotations: IDEMPOTENT },
+    async (a) => {
+      if (a.reason && a.status !== 'dismissed') throw new InputError('reason goes with status dismissed');
+      const change = { status: a.status, ...(a.reason ? { reason: a.reason } : {}) };
+      if (savedEvent(await backends.myEvents(), a.id)) return { event: slim(savedEvent(await ev('PATCH', `/api/my-events/${enc(a.id)}/status`, change), a.id)) };
+      const found = ((await backends.events())?.events || []).find((e) => e.id === a.id);
+      if (!found) throw new InputError(`no event with id "${a.id}" (events_list lists them)`);
+      return { event: slim(savedEvent(await ev('POST', '/api/my-events', { ...found, ...change }), a.id)) };
+    }
+  );
+  tool(
+    'events_rate',
+    { title: 'Events: rate a saved event', description: 'Did they like it? liked true / false, or null to clear. The strongest signal for future suggestions.', inputSchema: { id, liked: z.boolean().nullable() }, annotations: IDEMPOTENT },
+    async (a) => ({ event: slim(savedEvent(await ev('POST', `/api/my-events/${enc(a.id)}/rating`, { liked: a.liked }), a.id)) })
+  );
+  tool(
+    'events_add',
+    { title: 'Events: add an event by hand', description: 'Adds an event or activity the search did not find. It needs a title and its page (url).', inputSchema: { title: name, url: z.string().url().max(2000), kind: z.enum(['event', 'activity']).optional(), description: z.string().max(5000).optional(), venue: name.optional(), city: name.optional().describe('Default: the first followed city'), uf: z.string().length(2).optional(), startDate: z.string().max(40).optional().describe('ISO date or date-time'), dateLabel: name.optional().describe('When it is not one date, e.g. "every Sunday"'), category: z.enum(EVENT_CATEGORIES).optional(), status: z.enum(EVENT_STATUSES).optional().describe('Also save it with this status') }, annotations: WRITE },
+    async ({ status, ...a }) => {
+      const event = await ev('POST', '/api/manual-events', a);
+      if (status) await ev('POST', '/api/my-events', { ...event, status });
+      return { added: event, status };
+    }
+  );
+  tool(
+    'events_remove',
+    { title: 'Events: remove an event', description: 'Takes an event off the saved list; one added by hand is deleted. Confirm first.', inputSchema: { id }, annotations: DESTRUCTIVE },
+    async (a) => {
+      const saved = savedEvent(await backends.myEvents(), a.id);
+      const manual = a.id.startsWith('manual-') && ((await backends.events())?.events || []).some((e) => e.id === a.id);
+      if (!saved && !manual) throw new InputError(`event "${a.id}" is not saved and was not added by hand`);
+      if (saved) await ev('DELETE', `/api/my-events/${enc(a.id)}`);
+      if (manual) await ev('DELETE', `/api/manual-events/${enc(a.id)}`);
+      return { removed: a.id, fromSaved: !!saved, addedByHand: manual };
+    }
+  );
+  tool(
+    'events_teach',
+    { title: 'Events: teach the taste profile', description: 'Rewrites the learned likes / dislikes text, or nudges one tag up or down (tags and weights in events_profile).', inputSchema: { likes: z.string().max(600).optional(), dislikes: z.string().max(600).optional(), tag: z.string().max(50).optional(), delta: z.number().int().min(-3).max(3).optional() }, annotations: WRITE },
+    async (a) => {
+      if ((a.tag === undefined) !== (a.delta === undefined)) throw new InputError('tag and delta go together');
+      if (a.tag === undefined && a.likes === undefined && a.dislikes === undefined) throw new InputError('nothing to change');
+      let profile;
+      if (a.tag !== undefined) profile = await ev('POST', '/api/profile/tag', { tag: a.tag, delta: a.delta });
+      if (a.likes !== undefined || a.dislikes !== undefined) {
+        const { learned = {} } = profile || (await ev('GET', '/api/profile'));
+        profile = await ev('PUT', '/api/profile/learned', { likes: a.likes ?? learned.likes ?? '', dislikes: a.dislikes ?? learned.dislikes ?? '' });
+      }
+      return { learned: profile.learned, tag: profile.tagWeights?.find((t) => t.tag === a.tag) };
+    }
+  );
+  tool(
+    'events_set_city',
+    { title: 'Events: follow or unfollow a city', description: 'Adds a city to search (id = its IBGE municipality code) or removes one (its found events go too, saved ones stay).', inputSchema: { action: z.enum(['add', 'remove']), id: z.number().int().positive(), name: name.optional(), uf: z.string().regex(/^[A-Z]{2}$/).optional() }, annotations: DESTRUCTIVE },
+    async (a) => {
+      if (a.action === 'remove') return { cities: await ev('DELETE', `/api/cities/${a.id}`) };
+      if (!a.name || !a.uf) throw new InputError('adding a city needs name and uf');
+      return { cities: await ev('POST', '/api/cities', { id: a.id, nome: a.name, uf: a.uf }) };
+    }
+  );
+
+  // ── Saúde, through its own API ──
+  const sd = (method, path, body) => backends.saude(method, path, body);
+  tool(
+    'saude_update_person',
+    {
+      title: 'Saúde: edit a person\'s health profile',
+      description: 'A household person\'s body data and health: conditions (the ids Saúde knows, see existing ones in saude_overview), allergies, regular medicines. Doses and warnings depend on it. health replaces the whole object. null clears a field.',
+      inputSchema: { id, name: name.optional(), weightKg: z.number().positive().max(400).nullable().optional(), weightDate: ymd.nullable().optional(), heightCm: z.number().positive().max(250).nullable().optional(), birthYear: z.number().int().min(1900).max(2100).nullable().optional(), gender: z.enum(['male', 'female']).nullable().optional(), bodyFatPct: z.number().positive().max(75).nullable().optional(), health: z.object({ conditions: z.array(z.string().max(60)).max(30).optional(), allergies: z.array(z.string().max(60)).max(30).optional(), regular: z.array(z.object({ medicineId: id.optional(), name: name.optional(), inn: z.string().max(60).optional() })).max(30).optional() }).nullable().optional() },
+      annotations: IDEMPOTENT,
+    },
+    async ({ id: personId, ...rest }) => sd('PATCH', `/api/people/${enc(personId)}`, rest)
+  );
+  tool(
+    'saude_medicine_info',
+    { title: 'Saúde: accept, reject or restore medicine info', description: 'For a medicine whose new info waits for review (proposal in saude_overview): accept or reject it. restore brings back an earlier version (version = its index in infoHistory, 0 = the latest).', inputSchema: { id, action: z.enum(['accept', 'reject', 'restore']), version: z.number().int().min(0).max(2).optional() }, annotations: WRITE },
+    async (a) => sd('POST', a.action === 'restore' ? `/api/medicines/${enc(a.id)}/history/${a.version ?? 0}/restore` : `/api/medicines/${enc(a.id)}/proposal/${a.action}`)
+  );
+  tool(
+    'saude_delete_document',
+    { title: 'Saúde: delete or restore a medical document', description: 'Moves a document to the trash, or brings it back (restore true). Confirm first.', inputSchema: { id, restore: z.boolean().optional() }, annotations: DESTRUCTIVE },
+    async (a) => (a.restore ? sd('POST', `/api/documents/${enc(a.id)}/restore`) : sd('DELETE', `/api/documents/${enc(a.id)}`))
+  );
+  tool(
+    'saude_set_expiry_warning',
+    { title: 'Saúde: expiry warning', description: 'How many days before its expiry a medicine counts as expiring.', inputSchema: { days: z.number().int().min(1).max(365) }, annotations: IDEMPOTENT },
+    async (a) => ({ expiringWithinDays: (await sd('PATCH', '/api/settings', { expiringWithinDays: a.days })).expiringWithinDays })
+  );
+}
+
+module.exports = { registerApps };

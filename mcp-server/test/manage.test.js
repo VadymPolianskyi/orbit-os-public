@@ -66,10 +66,15 @@ describe('recurring bills', () => {
     expect(d['finance-templates'].state.templates[1]).toMatchObject({ id: added.id, plannedAmount: 90000, isRecurring: true, recurringMonths: [2, 3], recurringYears: [] });
     expect(() => fm.addRecurring(d, { name: 'Loan', amountBRL: 5000, categoryId: 'div', currency: 'USD' })).toThrow(/nativeAmount/);
   });
-  test('card-linked bills are left to the app', () => {
+  test('a subscription moves to a card, and its unpaid months with it', () => {
     const d = finDoc();
-    d['finance-templates'].state.templates[0].linkedCreditCardId = 'nu';
-    expect(() => fm.updateRecurring(d, { templateId: 't1', name: 'x' }, '2026-12-20')).toThrow(/credit card/);
+    d['finance-credit-cards'] = k({ cards: [{ id: 'nu', name: 'Nubank' }] });
+    expect(() => fm.updateRecurring(d, { templateId: 't1', chargedToCardId: 'nope' }, '2026-12-20')).toThrow(/no credit card/);
+    fm.updateRecurring(d, { templateId: 't1', chargedToCardId: 'nu' }, '2026-12-20');
+    const e = (id) => d['finance-entries'].state.entries.find((x) => x.id === id);
+    expect(e('a12').creditCardId).toBe('nu');
+    fm.updateRecurring(d, { templateId: 't1', chargedToCardId: null }, '2026-12-20');
+    expect(e('a12').creditCardId).toBeUndefined();
   });
 });
 
@@ -104,7 +109,7 @@ describe('investments', () => {
     expect(() => iw.addAsset(d, { symbol: 'aapl', assetClass: 'Stock' })).toThrow(/already exists/);
     expect(iw.investmentAssets(d, { assetId: 'aapl' }).assets[0].references).toHaveLength(2);
   });
-  test('holdings from the log, transactions added and linked ones protected', () => {
+  test('holdings from the log, transactions added', () => {
     const d = invDoc();
     const h = iw.investmentHoldings(d).holdings[0];
     expect(h).toMatchObject({ symbol: 'AAPL', quantity: 6, costUSD: 900, avgCostUSD: 150, valueUSD: 1200, gainUSD: 300 });
@@ -112,9 +117,6 @@ describe('investments', () => {
     iw.addTransaction(d, { date: '2026-12-01', transactionType: 'Dividend', assetId: 'usd', walletId: 'w1', amount: 5, rateUSD: 1, sourceAssetId: 'aapl' });
     expect(d['investment-transactions'].state.transactions.at(-1)).toMatchObject({ assetClass: 'Cash', sourceAssetId: 'aapl', rate: 1 });
     expect(() => iw.addTransaction(d, { date: '2026-12-01', transactionType: 'Deposit', assetId: 'usd', walletId: 'w2', caixinhaId: 'no', amount: 1, rateUSD: 1 })).toThrow(/caixinha/);
-    expect(() => iw.deleteTransaction(d, { transactionId: 's1' })).toThrow(/linked/);
-    iw.deleteTransaction(d, { transactionId: 'b1' });
-    expect(d['investment-transactions'].state.transactions.map((t) => t.id)).not.toContain('b1');
   });
 });
 

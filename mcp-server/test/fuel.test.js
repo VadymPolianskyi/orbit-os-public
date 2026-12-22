@@ -86,3 +86,19 @@ test('editing keeps the spending in step; deleting removes both', () => {
   expect(entries(d)).toHaveLength(0);
   expect(expenses(d)).toHaveLength(0);
 });
+
+test('a fill-up whose spending moved to a card keeps the card bill in step', () => {
+  const fw = require('../financeWrites');
+  const ctx = { today: { year: 2026, month: 12, day: 22, date: '2026-12-22', ym: '2026-12' }, people: [{ id: 'vadym', name: 'Vadym P' }] };
+  const bills = [[2026, 12], [2027, 1]].map(([year, month]) => ({ id: `fat${month}`, year, month, categoryId: 'casa', name: 'Fatura Nubank', plannedAmount: 0, isPaid: false, dueDayOfMonth: 27 }));
+  const d = doc(undefined, bills);
+  d['finance-credit-cards'] = { version: 1, state: { cards: [{ id: 'nu', name: 'Nubank', color: '#000000', closingDay: 20, dueDay: 27 }] } };
+  const { id } = fuel.logFuel(d, fill(), 'vadym').logged;
+  fw.updateEntry(d, { entryId: entries(d).at(-1).id, creditCardId: 'nu' }, ctx);
+  const bill = () => entries(d).filter((e) => e.name === 'Fatura Nubank').reduce((n, e) => n + e.plannedAmount, 0);
+  expect(bill()).toBe(26000);
+  fuel.updateFuel(d, { id, totalBRL: 200 }, 'updated', ctx);
+  expect(bill()).toBe(20000);
+  fuel.deleteFuel(d, { id }, ctx);
+  expect(bill()).toBe(0);
+});
