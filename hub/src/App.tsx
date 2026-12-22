@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { BrowserRouter, Routes, Route, useLocation, useNavigate } from 'react-router-dom';
-import { LayoutGrid, Milestone, PiggyBank, TrendingUp, CalendarDays, Dumbbell, HeartPulse, RefreshCw, Moon, Sun, Orbit as OrbitIcon } from 'lucide-react';
+import { LayoutGrid, Milestone, PiggyBank, TrendingUp, CalendarDays, Dumbbell, HeartPulse, Orbit as OrbitIcon } from 'lucide-react';
 import type { AppId } from './types';
 import { GOALS_URL, FINANCE_URL, INVESTMENT_URL, EVENTS_APP_URL, FITNESS_URL, SAUDE_URL, APP_URLS } from './config';
 import { useGoalsBridge } from './hooks/useGoalsBridge';
@@ -187,17 +187,17 @@ function Shell() {
   return (
     <div className="min-h-screen bg-gradient-to-b from-indigo-50/60 via-slate-50 to-slate-50 dark:from-slate-950 dark:via-slate-950 dark:to-slate-950 transition-colors">
       <header className="sticky top-0 z-10 bg-white/80 dark:bg-slate-900/80 backdrop-blur border-b border-slate-100 dark:border-slate-800 transition-colors">
-        <div className="max-w-6xl mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5 flex-shrink-0">
+        {/* Every app is always on screen. Phone: seven equal icons and the account button, which holds
+            everything else. Tablet: the same with a name under each icon. From xl: one line, all inline. */}
+        <div className="max-w-6xl mx-auto px-1.5 sm:px-4 xl:px-6 h-16 flex items-center justify-between gap-1.5 sm:gap-3">
+          <div className="hidden sm:flex items-center gap-2.5 flex-shrink-0">
             <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-indigo-500 to-fuchsia-500 flex items-center justify-center text-white shadow-sm shadow-indigo-500/30">
               <OrbitIcon size={17} strokeWidth={2.25} />
             </div>
-            <span className="hidden sm:inline font-bold text-slate-800 dark:text-slate-100 tracking-tight">Orbit</span>
+            <span className="hidden xl:inline font-bold text-slate-800 dark:text-slate-100 tracking-tight">Orbit</span>
           </div>
 
-          {/* Icons only until there is room for every label (xl); the open app keeps its label from
-              sm. On a narrow phone the bar scrolls sideways instead of pushing the buttons off. */}
-          <nav className="flex items-center gap-1 bg-slate-100/70 dark:bg-slate-800/60 rounded-xl p-1 min-w-0 overflow-x-auto [scrollbar-width:none]">
+          <nav className="flex-1 xl:flex-none min-w-0 max-w-2xl xl:max-w-none grid grid-cols-7 xl:flex xl:items-center xl:gap-1 bg-slate-100/70 dark:bg-slate-800/60 rounded-xl p-1">
             {NAV.map(({ id, to, icon: Icon }) => {
               const label = navLabel(id);
               const pending = id === 'dashboard' ? 0 : attention[id] ?? 0;
@@ -207,19 +207,20 @@ function Shell() {
                   onClick={() => navigate(to)}
                   title={label}
                   aria-label={label}
-                  className={`flex-shrink-0 flex items-center gap-1.5 px-2.5 sm:px-3 py-2 xl:py-1.5 rounded-lg text-sm font-medium transition-colors ${
+                  aria-current={view === id ? 'page' : undefined}
+                  className={`relative min-w-0 h-11 xl:h-auto flex flex-col xl:flex-row items-center justify-center gap-0.5 xl:gap-1.5 xl:px-3 xl:py-1.5 rounded-lg text-[11px] leading-tight xl:text-sm font-medium transition-colors ${
                     view === id
                       ? 'bg-white dark:bg-slate-700 text-indigo-600 dark:text-indigo-300 shadow-sm'
                       : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
                   }`}
                 >
-                  <Icon size={16} className="xl:w-3.5 xl:h-3.5" />
-                  <span className={view === id ? 'hidden sm:inline' : 'hidden xl:inline'}>{label}</span>
+                  <Icon className="w-5 h-5 sm:w-[18px] sm:h-[18px] xl:w-3.5 xl:h-3.5 flex-shrink-0" />
+                  <span className="hidden sm:block max-w-full truncate px-0.5 xl:px-0">{label}</span>
                   {pending > 0 && id !== 'dashboard' && (
                     <span
                       title={t('nav.pending', { count: pending })}
                       aria-label={t('nav.pending', { count: pending })}
-                      className={`ml-0.5 min-w-[1.125rem] h-[1.125rem] px-1 inline-flex items-center justify-center rounded-full text-[10px] font-semibold leading-none ${ATTENTION_BADGE[id]}`}
+                      className={`absolute top-0.5 left-1/2 ml-1 xl:static xl:ml-0.5 min-w-[1.125rem] h-[1.125rem] px-1 inline-flex items-center justify-center rounded-full text-[10px] font-semibold leading-none ${ATTENTION_BADGE[id]}`}
                     >
                       {pending > 99 ? '99+' : pending}
                     </span>
@@ -229,23 +230,7 @@ function Shell() {
             })}
           </nav>
 
-          <div className="flex items-center gap-1 flex-shrink-0">
-            <button
-              onClick={toggle}
-              title={theme === 'dark' ? t('shell.themeLight') : t('shell.themeDark')}
-              className="p-2 text-slate-400 dark:text-slate-500 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors"
-            >
-              {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
-            </button>
-            <button
-              onClick={() => setRefreshKey((k) => k + 1)}
-              title={t('shell.refresh')}
-              className="hidden sm:inline-flex p-2 text-slate-400 dark:text-slate-500 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors"
-            >
-              <RefreshCw size={16} />
-            </button>
-            <AccountMenu />
-          </div>
+          <AccountMenu theme={theme} onToggleTheme={toggle} onRefresh={() => setRefreshKey((k) => k + 1)} />
         </div>
       </header>
 

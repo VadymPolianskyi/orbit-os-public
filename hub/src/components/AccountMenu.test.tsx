@@ -23,12 +23,14 @@ afterEach(async () => {
 
 const answer = (body: unknown, ok = true) => vi.fn(async () => ({ ok, json: async () => body }) as Response);
 
+const bar = { theme: 'light' as const, onToggleTheme: () => {}, onRefresh: () => {} };
+
 describe('AccountMenu', () => {
   it('shows who is signed in and a Sair link to the login gate', async () => {
     vi.stubEnv('VITE_AUTH_URL', 'https://auth.orbitos.live');
     const { AccountMenu } = await import('./AccountMenu');
     const fetchImpl = answer({ id: 'joyce', name: 'Joyce Example', people: [] });
-    await render(<AccountMenu fetchImpl={fetchImpl} />);
+    await render(<AccountMenu {...bar} fetchImpl={fetchImpl} />);
     expect(fetchImpl).toHaveBeenCalledWith('/__sync/me', expect.anything());
     expect(container.textContent).toContain('JE');
     expect(container.textContent).toContain('Joyce');
@@ -41,23 +43,47 @@ describe('AccountMenu', () => {
 
   it('local dev without a login gate: the person, no Sair link', async () => {
     const { AccountMenu } = await import('./AccountMenu');
-    await render(<AccountMenu fetchImpl={answer({ id: 'vadym', name: 'Vadym Polianskyi' })} />);
+    await render(<AccountMenu {...bar} fetchImpl={answer({ id: 'vadym', name: 'Vadym Polianskyi' })} />);
     expect(container.textContent).toContain('VP');
     expect(container.querySelector('a')).toBeNull();
   });
 
   it('no sync server, an error answer or a malformed one: shows only the language switch', async () => {
     const { AccountMenu } = await import('./AccountMenu');
-    await render(<AccountMenu fetchImpl={vi.fn(async () => { throw new TypeError('Failed to fetch'); })} />);
+    await render(<AccountMenu {...bar} fetchImpl={vi.fn(async () => { throw new TypeError('Failed to fetch'); })} />);
     expect(container.querySelector('[data-testid="account-menu"]')).toBeNull();
     expect(container.querySelectorAll('button[aria-pressed]').length).toBe(2);
     await act(async () => root.unmount());
-    await render(<AccountMenu fetchImpl={answer({ error: 'unknown person' }, false)} />);
+    await render(<AccountMenu {...bar} fetchImpl={answer({ error: 'unknown person' }, false)} />);
     expect(container.querySelector('[data-testid="account-menu"]')).toBeNull();
     expect(container.querySelectorAll('button[aria-pressed]').length).toBe(2);
     await act(async () => root.unmount());
-    await render(<AccountMenu fetchImpl={answer({ id: 7 })} />);
+    await render(<AccountMenu {...bar} fetchImpl={answer({ id: 7 })} />);
     expect(container.querySelector('[data-testid="account-menu"]')).toBeNull();
     expect(container.querySelectorAll('button[aria-pressed]').length).toBe(2);
+  });
+
+  it('phones and tablets: theme, language, refresh and Sair are behind the avatar; a tap outside closes it', async () => {
+    vi.stubEnv('VITE_AUTH_URL', 'https://auth.orbitos.live');
+    const { AccountMenu } = await import('./AccountMenu');
+    const onRefresh = vi.fn();
+    const onToggleTheme = vi.fn();
+    await render(<AccountMenu {...bar} onRefresh={onRefresh} onToggleTheme={onToggleTheme} fetchImpl={answer({ id: 'joyce', name: 'Joyce Example' })} />);
+    const avatar = container.querySelector<HTMLButtonElement>('button[aria-haspopup]')!;
+    const menu = () => document.querySelector<HTMLElement>('body > div [role=dialog]');
+    expect(menu()).toBeNull();
+    await act(async () => avatar.click());
+    expect(menu()!.querySelectorAll('button[aria-pressed]').length).toBe(2);
+    expect(menu()!.querySelector('a')!.getAttribute('href')).toContain('/logout');
+    const [theme, refresh] = [...menu()!.querySelectorAll<HTMLButtonElement>('button:not([aria-pressed])')];
+    await act(async () => theme.click());
+    expect(onToggleTheme).toHaveBeenCalledOnce();
+    expect(menu()).not.toBeNull();
+    await act(async () => refresh.click());
+    expect(onRefresh).toHaveBeenCalledOnce();
+    expect(menu()).toBeNull();
+    await act(async () => avatar.click());
+    await act(async () => menu()!.parentElement!.click());
+    expect(menu()).toBeNull();
   });
 });

@@ -26,7 +26,7 @@ export function lazyChart<K extends string, C extends ComponentType<any>>(load: 
       const el = spot.current;
       if (near || !el) return;
       if (isNear(el)) {
-        // eslint-disable-next-line react-hooks/set-state-in-effect -- already on screen: known only once laid out
+        // Known only once laid out, so it can't be the initial state.
         setNear(true);
         return;
       }
