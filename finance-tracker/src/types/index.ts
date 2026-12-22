@@ -447,12 +447,16 @@ export type VehicleExpenseType =
   | 'acessorios'
   | 'outro';
 
+/** What went in the tank. Stored values, never translated (labels in utils/fuelKinds.ts). */
+export type FuelKind = 'comum' | 'aditivada' | 'premium' | 'etanol';
+
 /** Garagem-only details for a budget lançamento shown in a vehicle (fuel km/L needs them). */
 export interface BudgetEntryExtras {
   type?: VehicleExpenseType;
   odometer?: number;
   liters?: number;
   fullTank?: boolean;
+  fuelKind?: FuelKind;
 }
 
 /**
@@ -508,6 +512,7 @@ export interface VehicleExpense {
   odometer?: number; // km at the time
   liters?: number; // fuel only
   fullTank?: boolean; // fuel only — km/L is measured full tank to full tank
+  fuelKind?: FuelKind; // fuel only — unset = not said
   note?: string;
   /** 'planned' = intended purchase (e.g. a new wheel); never counted until done. */
   status: 'done' | 'planned';

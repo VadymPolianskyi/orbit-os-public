@@ -242,7 +242,7 @@ function registerFinance({ tool, READ, WRITE, canWrite, people, actor, readFinan
     {
       title: 'Finança: add or edit a vehicle expense',
       description:
-        'A revision, repair, fuel, tax… of a vehicle, done or planned. inBudget true also logs it as a spending in the budget (only when it is not there yet; an entry of the vehicle\'s budget category already shows here by itself). ' +
+        'A revision, repair, tax… of a vehicle, done or planned (filling up: finance_log_fuel). inBudget true also logs it as a spending in the budget (only when it is not there yet; an entry of the vehicle\'s budget category already shows here by itself). ' +
         'For an expense read from the budget (id "budget:…", give vehicleId too) only type, km, litres, fullTank and hide can be set here.' + NEW_OR_EDIT,
       inputSchema: {
         expenseId: id.optional(), vehicleId: id.optional(), type: z.enum(lists.EXPENSE_TYPES).nullable().optional(), title: name.optional(), amountBRL: z.number().min(0).max(10_000_000).optional(), date: ymd.optional(), odometer: km.nullable().optional(),

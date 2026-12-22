@@ -183,4 +183,38 @@ describe('fuelEconomy', () => {
     expect(f.average).toBeNull();
     expect(f.fillUps).toHaveLength(2);
   });
+
+  it('litres of a fill-up without km still count: they moved the car too', () => {
+    const f = fuelEconomy('car', [
+      fuel('2026-11-01', 60000, 40, true),
+      exp({ type: 'combustivel', date: '2026-11-08', liters: 10, amount: 6000 }),
+      fuel('2026-11-15', 60500, 40, true),
+    ]);
+    expect(f.average).toBeCloseTo(10, 5); // was 12.5: the 10 L were dropped
+  });
+
+  it('a fill-up without litres in between makes the stretch unmeasurable', () => {
+    const f = fuelEconomy('car', [
+      fuel('2026-11-01', 60000, 40, true),
+      exp({ type: 'combustivel', date: '2026-11-08', amount: 6000 }),
+      fuel('2026-11-15', 60500, 40, true),
+      fuel('2026-11-25', 60900, 40, true),
+    ]);
+    expect(f.segments.map((s) => s.distance)).toEqual([400]);
+  });
+
+  it('compares fuels: a stretch belongs to the fuel it was driven on; mixed ones to none', () => {
+    const k = (e: VehicleExpense, fuelKind: VehicleExpense['fuelKind']) => ({ ...e, fuelKind });
+    const f = fuelEconomy('car', [
+      k(fuel('2026-10-01', 60000, 40, true, 24000), 'comum'),
+      k(fuel('2026-10-10', 60400, 40, true, 26000), 'aditivada'), // 400 km on comum → 10 km/L
+      k(fuel('2026-10-20', 60900, 40, true, 26000), 'aditivada'), // 500 km on aditivada → 12.5 km/L
+      k(fuel('2026-10-25', 61000, 10, false, 6000), 'comum'),
+      k(fuel('2026-11-01', 61300, 30, true, 18000), 'comum'), // mixed
+    ]);
+    expect(f.segments.map((s) => s.kind)).toEqual(['comum', 'aditivada', null]);
+    const [comum, aditivada] = f.byKind;
+    expect(comum).toMatchObject({ kind: 'comum', fillUps: 3, kmPerL: 10, pricePerLiter: 600, costPerKm: 60, distance: 400 });
+    expect(aditivada).toMatchObject({ kind: 'aditivada', fillUps: 2, kmPerL: 12.5, pricePerLiter: 650, costPerKm: 52 });
+  });
 });

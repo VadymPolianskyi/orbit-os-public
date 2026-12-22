@@ -33,6 +33,7 @@ npm test       # vitest + supertest; fake backends, no ports
 | `financeLists.js` | Shopping list and Garagem (costs, km, revisions, consumption, expenses read live from the budget) |
 | `financeInsights.js` | `finance_debts`, `finance_budget`, `finance_plans`: ports of finance-tracker's `debtSelectors.ts`, `recurringDebtSelectors.ts`, `categorySpend.ts` (keep in step) |
 | `financeManage.js` | Debts (`finance-debts`), recurring bills (`finance-templates`, mirrors `updateTemplate` + `syncTemplateEntries` but never touches paid entries or past months), and `finance_taxes` (port of `taxSelectors.ts`: DAS by income month, paid the next month) |
+| `fuel.js` | Car fuel (Garagem): `finance_fuel` / `finance_log_fuel` / `_update_fuel` / `_delete_fuel`. Ports of finance-tracker's `fuelEconomy`, the budget feed's fuel rows and `saveVehicleExpense` (keep in step) |
 | `investmentWrites.js` | `investment_assets`, `investment_holdings` (from the transaction log), asset writes, a single transaction |
 | `investmentManage.js` | Trades with their cash / commission / stablecoin legs, transfers, wallet correction, wallets, caixinhas, staking, income, group deletes |
 | `fitnessExtras.js` | Supplements and recipes |
@@ -125,6 +126,12 @@ their next 10 s poll. A refused change throws before the PUT, so nothing is half
   flagged); no live FX quote here, unlike the app.
 - **Salary receipt with `toInvestments`**: two documents. Finança is saved first; if Investments refuses,
   the answer says so instead of failing, so nobody logs the receipt twice.
+- **Car fuel**: `finance_log_fuel` takes km, fuel (comum / aditivada / premium / etanol), full tank
+  yes/no (required: ChatGPT asks) and two of litres / total / price per litre. It writes the Garagem
+  expense **and** its linked budget spending in the vehicle's budget category, as the app's "Também lançar
+  no orçamento" does. A fuel spending already in the budget is completed with `budgetEntryId` (km etc. go to
+  `Vehicle.budgetExtras`), never added twice. An odometer that goes backwards is refused. Ids starting with
+  `budget:` are budget entries: their date and amount belong to `finance_update_entry`.
 - **Trades**: the legs of a trade share `linkGroupId` and are edited and deleted together.
 - **Fitness**: food grams rescale a catalog food, `per100g` corrects the product; a real `caloriesBurned`
   drops `caloriesEstimated`; one body entry per day.

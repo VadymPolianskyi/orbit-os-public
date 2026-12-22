@@ -3,6 +3,7 @@ import { Link2, Pencil, Trash2 } from 'lucide-react';
 import type { VehicleExpense, VehicleExpenseType } from '../../types';
 import { formatBRL } from '../../utils/formatters';
 import { EXPENSE_TYPES, EXPENSE_TYPE_ORDER } from '../../utils/vehicleExpenseTypes';
+import { FUEL_KINDS } from '../../utils/fuelKinds';
 import { fmtDate, fmtKm } from './format';
 import { t } from '../../i18n';
 
@@ -85,6 +86,7 @@ export function ExpenseTimeline({ expenses, onEdit, onDelete, title, emptyText }
                         {e.odometer ? ` · ${fmtKm(e.odometer)}` : ''}
                         {/* i18n-ignore */}
                         {e.liters ? ` · ${e.liters.toLocaleString('pt-BR')} L${e.fullTank ? ` (${t('garage.fuel.full')})` : ''}` : ''}
+                        {e.fuelKind && FUEL_KINDS[e.fuelKind].label !== e.title ? ` · ${FUEL_KINDS[e.fuelKind].label}` : ''}
                         {e.note ? ` · ${e.note}` : ''}
                       </p>
                     </div>

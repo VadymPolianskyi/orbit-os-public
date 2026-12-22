@@ -10,6 +10,7 @@ const fp = require('./fitnessPlan');
 const gw = require('./goalsWrites');
 const fwr = require('./financeWrites');
 const fm = require('./financeManage');
+const fuel = require('./fuel');
 const iw = require('./investmentWrites');
 const im = require('./investmentManage');
 const { restoRows, RESTO_NOTE } = require('./financeMonth');
@@ -52,8 +53,8 @@ function buildServer({ backends, person, scopes, people }) {
         'Finança (budget, BRL) and Investments (USD) are shared by the household; Fitness and Goals belong to each person; ' +
         'Saúde (medicine cabinet, medical records) and Events are common. Start with the *_reference / overview tools to learn ids, ' +
         "then query with date ranges. " +
-        'The household shares this connection: when the person says something is for another household member (e.g. "log this lunch for my wife", "Joyce\'s habit"), pass forPerson with that member\'s id (whoami lists them) to Fitness and Goals tools, and to finance_add_spending / finance_add_planned so the entry says who added it. Never guess: without a clear "for her/him", it is the signed-in person\'s. ' +
-        'Finança: "how much is left / can I spend" is finance_month (Resto); plan vs actual finance_budget; debts finance_debts; recurring bills and installments finance_plans; card bills finance_cards; a person\'s wallet finance_wallet; savings finance_savings; shopping list finance_shopping; vehicles finance_garage. ' +
+        'The household shares this connection: when the person says something is for another household member (e.g. "log this lunch for my wife", "Joyce\'s habit"), pass forPerson with that member\'s id (whoami lists them) to Fitness and Goals tools, and to finance_add_spending / finance_add_planned / finance_log_fuel so the entry says who added it. Never guess: without a clear "for her/him", it is the signed-in person\'s. ' +
+        'Finança: "how much is left / can I spend" is finance_month (Resto); plan vs actual finance_budget; debts finance_debts; recurring bills and installments finance_plans; card bills finance_cards; a person\'s wallet finance_wallet; savings finance_savings; shopping list finance_shopping; vehicles finance_garage; car fuel and km/L finance_fuel. Filling up the car goes through finance_log_fuel (it also adds the spending to the budget), never finance_add_spending. ' +
         'Money is never counted twice: a card purchase is paid by its fatura, and a wallet spend by the transfer to the wallet. When logging a spending, ask how it was paid if the person did not say and it may be a card or a wallet. ' +
         'Explain figures with the notes each answer carries. Amounts are in currency units (not cents). ' +
         (scopes.includes('write')
@@ -72,7 +73,7 @@ function buildServer({ backends, person, scopes, people }) {
     .enum(personIds)
     .optional()
     .describe('Only when it is for someone else in the household: their id. Default: the signed-in person.');
-  const PER_PERSON = /^(fitness_|goals_)|^finance_(add_(spending|planned|wallet_earning)|send_to_wallet|buy_shopping_item|save_vehicle_expense)$/;
+  const PER_PERSON = /^(fitness_|goals_)|^finance_(add_(spending|planned|wallet_earning)|send_to_wallet|buy_shopping_item|save_vehicle_expense|log_fuel)$/;
   const actor = (a) => a.forPerson || a.person || person.id;
   const tool = (name, config, handler) =>
     server.registerTool(name, PER_PERSON.test(name) ? { ...config, inputSchema: { ...(config.inputSchema || {}), forPerson } } : config, async (args) => {
@@ -201,6 +202,17 @@ function buildServer({ backends, person, scopes, people }) {
       annotations: READ,
     },
     async () => fwr.caixinhasView(await doc('finance', 'shared'), now())
+  );
+  tool(
+    'finance_fuel',
+    {
+      title: 'Finança: car fuel',
+      description:
+        'Fill-ups of each vehicle (odometer km, fuel, litres, price per litre, total) newest first, with km/L and cost per km overall and per fuel (gasolina comum vs aditivada, premium, etanol), and the current odometer.',
+      inputSchema: { vehicleId: z.string().optional(), limit: z.number().int().min(1).max(500).optional().describe('Fill-ups per vehicle (default 50)') },
+      annotations: READ,
+    },
+    async (a) => fuel.fuelLog(await doc('finance', 'shared'), a)
   );
   tool(
     'finance_savings',
@@ -472,7 +484,7 @@ function buildServer({ backends, person, scopes, people }) {
       description:
         'Adds a paid spending ("Registrar gasto") to the shared budget, marked as added by the person (forPerson). ' +
         'Use category ids from finance_reference. A credit card purchase: paidWith card, creditCardId and installments (its faturas follow). Money spent from a person\'s wallet: paidWith wallet. ' +
-        'Not for planned bills (finance_pay_entry), nor money sent to a wallet (finance_send_to_wallet).',
+        'Not for planned bills (finance_pay_entry), money sent to a wallet (finance_send_to_wallet), nor filling up the car (finance_log_fuel).',
       inputSchema: {
         name: z.string().min(1).max(200),
         amountBRL: z.number().positive().max(10_000_000),
@@ -878,6 +890,63 @@ function buildServer({ backends, person, scopes, people }) {
     'finance_delete_entry',
     { title: 'Finança: delete an entry', description: 'Deletes a budget entry (a recurring bill\'s month is skipped so it is not recreated; a card purchase goes with its parcelas). Confirm with the person first.', inputSchema: { entryId: z.string() }, annotations: { ...WRITE, destructiveHint: true } },
     async (a) => financeWrite((data) => fwr.deleteEntry(data, a, ctx()))
+  );
+  const fuelKind = z.enum(fuel.FUEL_KINDS).describe('comum = gasolina comum, aditivada = gasolina aditivada, premium = Podium etc., etanol = álcool');
+  const km = z.number().int().min(1).max(2_000_000);
+  const litres = z.number().positive().max(500);
+  tool(
+    'finance_log_fuel',
+    {
+      title: 'Finança: log a fill-up',
+      description:
+        'Logs filling up the car: odometer km, fuel, litres and price (two of liters, totalBRL, pricePerLiterBRL). Also adds the spending to the shared budget, so do not call finance_add_spending too. ' +
+        'Ask which gasoline (comum or aditivada) and whether the tank was filled up if not said: km/L is measured between full tanks. ' +
+        'Answers with the km/L since the last full tank and the comparison between fuels.',
+      inputSchema: {
+        odometerKm: km.describe('What the odometer shows now, e.g. 69600'),
+        fuel: fuelKind,
+        fullTank: z.boolean().describe('Whether the tank was filled to the top'),
+        liters: litres.optional(),
+        totalBRL: brl.optional().describe('Total paid'),
+        pricePerLiterBRL: z.number().positive().max(100).optional().describe('e.g. 6.299'),
+        date: ymd.optional().describe('YYYY-MM-DD, default today'),
+        vehicleId: z.string().optional().describe('Default: the only vehicle in use'),
+        note: z.string().max(500).optional().describe('e.g. the station'),
+        budgetEntryId: z.string().optional().describe('When the spending is already in the budget: completes that entry instead of adding another'),
+        addToBudget: z.boolean().optional().describe('Default true; false keeps it only in Garagem (e.g. paid on a credit card and logged in the app)'),
+      },
+      annotations: WRITE,
+    },
+    async (a) => financeWrite((data) => fuel.logFuel(data, { ...a, date: a.date || today() }, actor(a)))
+  );
+  tool(
+    'finance_update_fuel',
+    {
+      title: 'Finança: edit a fill-up',
+      description: 'Corrects or completes a fill-up (id from finance_fuel). Its budget spending follows. For ids starting with "budget:" only km, fuel, litres and full tank; date and amount go through finance_update_entry.',
+      inputSchema: {
+        id: z.string(),
+        odometerKm: km.optional(),
+        fuel: fuelKind.optional(),
+        fullTank: z.boolean().optional(),
+        liters: litres.optional(),
+        totalBRL: brl.optional(),
+        date: ymd.optional(),
+        note: z.string().max(500).nullable().optional(),
+      },
+      annotations: { ...WRITE, idempotentHint: true },
+    },
+    async (a) => financeWrite((data) => fuel.updateFuel(data, a, 'updated', ctx()))
+  );
+  tool(
+    'finance_delete_fuel',
+    {
+      title: 'Finança: delete a fill-up',
+      description: 'Deletes a fill-up and the budget spending created with it (deleteBudgetEntry false keeps the spending). Confirm with the person first.',
+      inputSchema: { id: z.string(), deleteBudgetEntry: z.boolean().optional() },
+      annotations: { ...WRITE, destructiveHint: true },
+    },
+    async (a) => financeWrite((data) => fuel.deleteFuel(data, a, ctx()))
   );
   tool(
     'finance_caixinha_guardar',
