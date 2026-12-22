@@ -1,11 +1,13 @@
 import { describe, it, expect } from 'vitest';
 import { brlRateSeries, monthlySavingsContributions } from './savingsSelectors';
+import { LAND_TOTAL_BRL } from '../utils/land';
 import type { AssetDef, Transaction, TransactionType, Wallet } from '../types';
 
 const BRL: AssetDef = { id: 'brl', symbol: 'BRL', assetClass: 'Cash' };
 const USD: AssetDef = { id: 'usd', symbol: 'USD', assetClass: 'Cash' };
 const BTC: AssetDef = { id: 'btc', symbol: 'BTC', assetClass: 'Crypto' };
-const ASSETS = [BRL, USD, BTC];
+const LAND: AssetDef = { id: 'plot', symbol: 'Plot', assetClass: 'Land' };
+const ASSETS = [BRL, USD, BTC, LAND];
 const WALLETS: Wallet[] = [{ id: 'xp', name: 'XP' }, { id: 'wise', name: 'Wise' }];
 
 let n = 0;
@@ -122,5 +124,21 @@ describe('foreign-currency transactions', () => {
     expect(wise.transactions[0]).toMatchObject({ currency: 'USD', nativeAmount: 904 });
     const xp = oct.byDestination.find((d) => d.walletId === 'xp')!;
     expect(xp.transactions[0].currency).toBeUndefined();
+  });
+});
+
+describe('land instalments', () => {
+  it('report the exact reais paid, whatever rate the instalment was booked at', () => {
+    const txns = [
+      t('2026-03-01', 'Deposit', 'brl', 100, 0.2),
+      // R$700 of the plot, booked at a dollar rate that differs from the series' 0.2.
+      t('2026-03-10', 'Deposit', 'plot', 700 / LAND_TOTAL_BRL, LAND_TOTAL_BRL * 0.187, 'land'),
+    ];
+    const [mar] = monthlySavingsContributions(txns, ASSETS, [...WALLETS, { id: 'land', name: 'Land' }], 0.19);
+    const land = mar.byDestination.find((d) => d.walletId === 'land')!;
+    expect(land.netBRL).toBeCloseTo(700, 6);
+    expect(land.transactions[0].amountBRL).toBeCloseTo(700, 6);
+    expect(land.transactions[0].nativeAmount).toBeUndefined();
+    expect(mar.depositsBRL).toBeCloseTo(800, 6);
   });
 });
