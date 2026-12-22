@@ -2,7 +2,7 @@ import { NavLink, useLocation } from 'react-router-dom';
 import { ArrowLeft, Milestone, Moon, Search, Sun } from 'lucide-react';
 import { useTheme } from '../../hooks/useTheme';
 import { useNavStore } from '../../store/navStore';
-import { NAV, goToOrbit, isEmbedded } from './nav';
+import { NAV, goToOrbit, isEmbedded, leaveOpenGoal } from './nav';
 import { t } from '../../i18n';
 import { LangSwitch } from '../../i18n/LangSwitch';
 
@@ -51,6 +51,7 @@ export function MobileTabs() {
           key={to}
           to={to}
           end={to === '/'}
+          onClick={() => leaveOpenGoal(to)}
           className={({ isActive }) =>
             `flex-1 flex flex-col items-center gap-0.5 pt-2 pb-1.5 text-[11px] font-medium transition-colors ${
               isActive ? 'text-violet-600 dark:text-violet-400' : 'text-slate-500 dark:text-slate-450'

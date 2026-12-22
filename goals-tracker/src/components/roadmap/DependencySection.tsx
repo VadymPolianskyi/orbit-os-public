@@ -35,7 +35,7 @@ export function DependencySection({ node, onGoTo, onEdit }: Props) {
   const { dependencies, dependents, waitingOn } = node;
 
   return (
-    <section className="mt-3">
+    <section>
       <div className="flex items-center gap-2 mb-1">
         <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-450">{t('roadmap.deps.title')}</h3>
         {waitingOn.length > 0 && (
@@ -50,14 +50,12 @@ export function DependencySection({ node, onGoTo, onEdit }: Props) {
           <Pencil size={11} /> {dependencies.length > 0 ? t('common.edit') : t('roadmap.add')}
         </button>
       </div>
-      {dependencies.length > 0 ? (
+      {dependencies.length > 0 && (
         <div className="flex flex-wrap gap-1.5">
           {dependencies.map((d) => (
             <Ref key={d.id} goal={d} onGo={onGoTo} tone="dependency" />
           ))}
         </div>
-      ) : (
-        <p className="text-sm text-slate-500 dark:text-slate-450">{t('roadmap.deps.none')}</p>
       )}
       {dependents.length > 0 && (
         <div className="flex flex-wrap items-center gap-1.5 mt-2">

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { candidateDependencies, dependencyOptions, dependentsClosure, findDependencyCycle, orderByDependencies } from './dependencies';
+import { candidateDependencies, connectedIds, dependencyOptions, dependentsClosure, findDependencyCycle, nextUp, orderByDependencies } from './dependencies';
 
 const g = (id: string, ...dependsOn: string[]) => ({ id, dependsOn: dependsOn.length ? dependsOn : undefined });
 
@@ -103,5 +103,25 @@ describe('orderByDependencies', () => {
     const input = [g('b', 'a'), g('a')];
     orderByDependencies(input);
     expect(ids(input)).toEqual(['b', 'a']);
+  });
+});
+
+describe('connectedIds', () => {
+  const items = [{ id: 'a' }, { id: 'b', dependsOn: ['a'] }, { id: 'c', dependsOn: ['b'] }, { id: 'd' }, { id: 'e', dependsOn: ['a', 'gone'] }];
+  it('follows the chain both ways, without wandering onto side branches', () => {
+    expect([...connectedIds(items, 'b')].sort()).toEqual(['a', 'b', 'c']);
+    expect([...connectedIds(items, 'd')]).toEqual(['d']);
+  });
+  it('survives a loop', () => {
+    expect(connectedIds([{ id: 'x', dependsOn: ['y'] }, { id: 'y', dependsOn: ['x'] }], 'x').size).toBe(2);
+  });
+});
+
+describe('nextUp', () => {
+  const s = (id: string, status: 'not-started' | 'in-progress' | 'completed', waitingOn: unknown[] = []) => ({ id, status, waitingOn });
+  it('is a started step before the rest, never a finished or waiting one', () => {
+    expect(nextUp([s('a', 'completed'), s('b', 'not-started', ['x']), s('c', 'not-started'), s('d', 'in-progress')])?.id).toBe('d');
+    expect(nextUp([s('b', 'in-progress', ['x']), s('c', 'not-started')])?.id).toBe('c');
+    expect(nextUp([s('a', 'completed')])).toBeUndefined();
   });
 });

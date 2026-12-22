@@ -25,3 +25,25 @@ export function adoptLegacyPlacedGoals(goals: Goal[], paths: GoalPath[]): { goal
     paths: paths.some((p) => p.id === main.id) ? paths : [...paths, main],
   };
 }
+
+/**
+ * The paths worth showing, in tab order. The automatic "Main" path (see above) is left out once nothing
+ * is on it and there's another path to go to: nobody made it, so an empty tab for it only confuses.
+ * A path the user created always shows, empty or not, and so does "Main" once they rename it.
+ */
+export function visiblePaths(paths: GoalPath[], goals: Pick<Goal, 'pathId'>[]): GoalPath[] {
+  return paths
+    .filter((p) => paths.length === 1 || p.id !== LEGACY_PATH_ID || p.name !== LEGACY_PATH_NAME || goals.some((g) => g.pathId === p.id))
+    .sort((a, b) => a.order - b.order);
+}
+
+/**
+ * Which path the map opens on. A path picked in this session (`chosen`) is respected even when empty: the
+ * user may be about to fill it. Otherwise it's the remembered one, unless that's empty and another isn't.
+ */
+export function resolveActivePath(visible: GoalPath[], goals: Pick<Goal, 'pathId'>[], pathId: string | null, chosen: boolean): GoalPath | null {
+  const stored = visible.find((p) => p.id === pathId);
+  const hasGoals = (p: GoalPath) => goals.some((g) => g.pathId === p.id);
+  if (stored && (chosen || hasGoals(stored))) return stored;
+  return visible.find(hasGoals) ?? stored ?? visible[0] ?? null;
+}

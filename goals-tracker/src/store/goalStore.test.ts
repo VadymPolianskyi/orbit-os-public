@@ -330,12 +330,12 @@ describe('time entries', () => {
   });
 });
 
-describe('clearPathOffsets', () => {
-  it('drops the hand-placed position of just the given goals', () => {
+describe('setPathOffsets', () => {
+  it('changes the hand-placed position of just the given goals', () => {
     useGoalStore.setState({
       goals: [goal('a', 0, { pathOffset: { fx: 0.1, dy: 20 } }), goal('b', 1, { pathOffset: { fx: -0.2, dy: 5 } }), goal('c', 2)],
     });
-    useGoalStore.getState().clearPathOffsets(['a', 'c']);
+    useGoalStore.getState().setPathOffsets(new Map([['a', undefined], ['c', undefined]]));
     const goals = useGoalStore.getState().goals;
     expect(goals.find((g) => g.id === 'a')!.pathOffset).toBeUndefined();
     expect(goals.find((g) => g.id === 'b')!.pathOffset).toEqual({ fx: -0.2, dy: 5 });
@@ -343,8 +343,8 @@ describe('clearPathOffsets', () => {
   });
 });
 
-describe('clearFlowOffsets', () => {
-  it('drops the hand-placed position of just the given sub-goals', () => {
+describe('setFlowOffsets', () => {
+  it('changes the hand-placed position of just the given sub-goals', () => {
     useGoalStore.setState({
       subGoals: [
         { ...sub('a', 'g', 0), flowOffset: { dx: 5, dy: 6, o: 'h' as const } },
@@ -352,7 +352,7 @@ describe('clearFlowOffsets', () => {
         sub('c', 'g', 2),
       ],
     });
-    useGoalStore.getState().clearFlowOffsets(['a', 'c']);
+    useGoalStore.getState().setFlowOffsets(new Map([['a', undefined], ['c', undefined]]));
     const subs = useGoalStore.getState().subGoals;
     expect(subs.find((s) => s.id === 'a')!.flowOffset).toBeUndefined();
     expect(subs.find((s) => s.id === 'b')!.flowOffset).toEqual({ dx: 7, dy: 8, o: 'h' });

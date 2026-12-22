@@ -1,5 +1,6 @@
 import { Milestone, Flame, TrendingUp, Settings } from 'lucide-react';
 import { postToHub } from '../../bridge/orbitHub';
+import { useNavStore } from '../../store/navStore';
 import { t } from '../../i18n';
 
 // `label` is a getter so it reads the current language when rendered, never at module load.
@@ -21,3 +22,8 @@ export function goToOrbit() {
 
 /** "⌘K" on a Mac, "Ctrl K" elsewhere. */
 export const SEARCH_SHORTCUT = /mac|iphone|ipad/i.test(navigator.platform || navigator.userAgent) ? '⌘K' : 'Ctrl K'; // i18n-ignore — key names
+
+/** "Roadmap" always leads to the roadmap itself, also from inside an open goal. */
+export function leaveOpenGoal(to: string) {
+  if (to === '/' && window.location.pathname === '/') useNavStore.getState().showOverview();
+}

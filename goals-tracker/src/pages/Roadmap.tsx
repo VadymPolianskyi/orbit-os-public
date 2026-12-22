@@ -1,16 +1,24 @@
 import { useMemo, useState } from 'react';
-import { Milestone, Shuffle, Plus, Orbit, ListTree, Undo2 } from 'lucide-react';
+import { Milestone, Shuffle, Plus, Orbit, ListTree } from 'lucide-react';
 import { useRoadmapData } from '../hooks/useRoadmapData';
 import { useContainerSize } from '../hooks/useContainerWidth';
+import { useGlide } from '../hooks/useGlide';
+import { useMapEscape } from '../hooks/useMapEscape';
+import { useRevealSelected } from '../hooks/useRevealSelected';
+import { useVisiblePaths } from '../hooks/useVisiblePaths';
 import { applyPathOffset, clampToMap, computeNodePositions, offsetFromDrop, roadmapHeight } from '../hooks/useRoadmapLayout';
 import { useNodeDrag } from '../hooks/useNodeDrag';
 import { useGoalStore } from '../store/goalStore';
 import { useNavStore } from '../store/navStore';
+import { toast } from '../store/toastStore';
 import { findNodePath } from '../utils/roadmapTree';
+import { resolveActivePath } from '../utils/paths';
+import { alignmentGuides, otherPoints, snapToOthers, tidyPath } from '../utils/tidy';
+import { AlignmentGuides, LayoutTools } from '../components/roadmap/MapTools';
 import { RoadmapPath } from '../components/roadmap/RoadmapPath';
 import { BubbleView } from '../components/roadmap/BubbleView';
 import { ListView } from '../components/roadmap/ListView';
-import { NodePreviewCard } from '../components/roadmap/NodePreviewCard';
+import { NodePanel } from '../components/roadmap/NodePanel';
 import { PathTabs } from '../components/roadmap/PathTabs';
 import { PathFormModal } from '../components/roadmap/PathFormModal';
 import { ReorderGoalsModal } from '../components/roadmap/ReorderGoalsModal';
@@ -18,17 +26,20 @@ import { UnplacedGoalsSection } from '../components/roadmap/UnplacedGoalsSection
 import { DueThisWeekList } from '../components/roadmap/DueThisWeekList';
 import { useNodeDialogs } from '../components/roadmap/useNodeDialogs';
 import { EmptyState } from '../components/shared/EmptyState';
+import type { Goal } from '../types';
 import { t } from '../i18n';
+
+const GHOST_ID = '__ghost__';
 
 export function Roadmap() {
   const allGoals = useRoadmapData();
-  const storePaths = useGoalStore((s) => s.paths);
-  const paths = useMemo(() => [...storePaths].sort((a, b) => a.order - b.order), [storePaths]);
+  const paths = useVisiblePaths();
   const storedPathId = useNavStore((s) => s.pathId);
   const setPathId = useNavStore((s) => s.setPathId);
-  // The remembered path may have been deleted since — fall back to the first one.
-  const activePath = paths.find((p) => p.id === storedPathId) ?? paths[0] ?? null;
+  const pathChosen = useNavStore((s) => s.pathChosen);
+  const activePath = resolveActivePath(paths, allGoals, storedPathId, pathChosen);
   const placedGoals = allGoals.filter((g) => activePath !== null && g.pathId === activePath.id);
+  const goalCounts = new Map(paths.map((p) => [p.id, allGoals.filter((g) => g.pathId === p.id).length]));
   const unplacedGoals = allGoals.filter((g) => g.pathId === undefined);
 
   const { ref: containerRef, width: containerWidth } = useContainerSize<HTMLDivElement>();
@@ -38,11 +49,11 @@ export function Roadmap() {
   const setFocusId = useNavStore((s) => s.setFocusId);
   const [showReorder, setShowReorder] = useState(false);
   const [pathForm, setPathForm] = useState<{ edit?: (typeof paths)[number] } | null>(null);
-  // The goal whose quick look is open in the dock below the map. First click selects,
-  // clicking the selected goal again opens it (splits it into sub-goals).
+  // The goal the slim panel under the map is about. First tap selects, tapping the selected
+  // goal again opens it (splits it into sub-goals).
   const selectedId = useNavStore((s) => s.selectedId);
   const setSelectedId = useNavStore((s) => s.setSelectedId);
-  const { dialogs, openAddGoal, openEdit, openDependencies, openMoveGoal } = useNodeDialogs();
+  const { dialogs, openAddGoal, openAddSubGoal, openEdit, requestDelete, openDependencies, openMoveGoal } = useNodeDialogs();
 
   // Root-to-node chain of the bubble being split. A focus id whose node has
   // since been deleted resolves to null and falls back to the plain roadmap.
@@ -57,18 +68,45 @@ export function Roadmap() {
 
   // Goals can be dragged off their automatic spot; the saved offset is applied on top of the layout.
   const updateGoal = useGoalStore((s) => s.updateGoal);
-  const clearPathOffsets = useGoalStore((s) => s.clearPathOffsets);
-  const savedPosition = (i: number) => applyPathOffset(positions[i], placedGoals[i].pathOffset, containerWidth);
+  const setPathOffsets = useGoalStore((s) => s.setPathOffsets);
+  const resting = placedGoals.map((g, i) => applyPathOffset(positions[i], g.pathOffset, containerWidth));
+  const all = new Map(placedGoals.map((g, i) => [g.id, resting[i]])).set(GHOST_ID, ghostPosition);
   const drag = useNodeDrag({
-    positionOf: (id) => savedPosition(placedGoals.findIndex((g) => g.id === id)),
-    clamp: (p) => clampToMap(p, containerWidth, mapHeight),
+    positionOf: (id) => all.get(id)!,
+    clamp: (p, id) => clampToMap(snapToOthers(p, otherPoints(all, id)), containerWidth, mapHeight),
     onDrop: (id, at) => {
       const i = placedGoals.findIndex((g) => g.id === id);
       if (i >= 0) updateGoal(id, { pathOffset: offsetFromDrop(positions[i], at, containerWidth) });
     },
   });
-  const goalPositions = placedGoals.map((g, i) => (drag.live?.id === g.id ? drag.live.at : savedPosition(i)));
-  const hasHandPlaced = placedGoals.some((g) => g.pathOffset !== undefined);
+  const targets = drag.live ? new Map(all).set(drag.live.id, drag.live.at) : all;
+  const shown = useGlide(targets, `${activePath?.id}:${containerWidth}`, drag.live?.id);
+  const here = (id: string) => shown.get(id) ?? targets.get(id)!;
+  const guides = drag.live ? alignmentGuides(drag.live.at, otherPoints(all, drag.live.id)) : null;
+
+  const handPlaced = placedGoals.filter((g) => g.pathOffset !== undefined);
+  /** Moves several goals at once, and offers to take it back. */
+  function rearrange(offsets: Map<string, Goal['pathOffset']>, message: string) {
+    const before = new Map([...offsets.keys()].map((id) => [id, placedGoals.find((g) => g.id === id)?.pathOffset]));
+    setPathOffsets(offsets);
+    toast(message, { action: { label: t('shared.undo'), onClick: () => setPathOffsets(before) } });
+  }
+  function tidyUp() {
+    const tidy = tidyPath(positions.slice(0, placedGoals.length), resting, containerWidth);
+    const offsets = new Map<string, Goal['pathOffset']>();
+    placedGoals.forEach((g, i) => {
+      if (!g.pathOffset || Math.hypot(tidy[i].x - resting[i].x, tidy[i].y - resting[i].y) < 1) return;
+      const offset = offsetFromDrop(positions[i], tidy[i], containerWidth);
+      offsets.set(g.id, offset.fx === 0 && offset.dy === 0 ? undefined : offset);
+    });
+    if (offsets.size === 0) toast(t('roadmap.tidy.already'));
+    else rearrange(offsets, t('roadmap.tidy.done'));
+  }
+
+  // In the bubble view Esc is handled there: it knows what's selected.
+  useMapEscape(() => {
+    if (showPath) setSelectedId(null);
+  });
 
   function clickGoal(id: string) {
     if (drag.ignoreClick()) return;
@@ -105,6 +143,12 @@ export function Roadmap() {
     setView('map');
   }
 
+  useRevealSelected(showPath ? selectedId : null);
+
+  // What the previous / next buttons step through: the sub-goals beside it, or the goals on the same path.
+  const focused = focusPath?.at(-1);
+  const siblings = focused === undefined ? [] : (focusPath?.at(-2)?.subGoals ?? allGoals.filter((g) => g.pathId === (focused.kind === 'goal' ? focused.pathId : undefined)));
+
   const focusRoot = focusPath?.[0];
   const rootLabel = focusRoot?.kind === 'goal' ? paths.find((p) => p.id === focusRoot.pathId)?.name : undefined;
 
@@ -112,7 +156,7 @@ export function Roadmap() {
     view === 'list' ? t('roadmap.page.subList') : showBubbles ? t('roadmap.page.subBubbles') : t('roadmap.page.subPath');
 
   return (
-    <div className={`mx-auto ${showPath ? 'max-w-2xl' : 'max-w-4xl'}`}>
+    <div className={`mx-auto ${showPath ? 'max-w-2xl' : showBubbles ? 'max-w-6xl' : 'max-w-4xl'}`}>
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 mb-5">
         <div className="min-w-0">
           {/* On phones the top bar already says where you are. */}
@@ -146,7 +190,7 @@ export function Roadmap() {
           )}
           {(allGoals.length > 0 || paths.length > 0) && (
             <button
-              onClick={() => openAddGoal()}
+              onClick={() => openAddGoal(showPath ? activePath?.id : undefined)}
               className="flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-white bg-violet-500 hover:bg-violet-600 active:scale-95 rounded-lg transition-all whitespace-nowrap"
             >
               <Plus size={14} /> {t('roadmap.page.addGoal')}
@@ -155,7 +199,8 @@ export function Roadmap() {
         </div>
       </div>
 
-      <DueThisWeekList />
+      {/* Inside a goal the map gets the room. */}
+      {!showBubbles && <DueThisWeekList />}
 
       {allGoals.length === 0 && paths.length === 0 ? (
         <div className="relative">
@@ -179,39 +224,48 @@ export function Roadmap() {
       ) : view === 'list' ? (
         <ListView goals={allGoals} onOpenInMap={openInMap} />
       ) : focusPath ? (
-        <BubbleView path={focusPath} onFocus={handleFocus} rootLabel={rootLabel} />
+        <BubbleView path={focusPath} siblings={siblings} onFocus={handleFocus} rootLabel={rootLabel} />
       ) : (
         <>
           {activePath ? (
             <>
+              <div className="md:sticky md:top-0 z-20 -mx-2 px-2 py-2 mb-2 bg-slate-50/90 dark:bg-slate-950/90 backdrop-blur">
               <PathTabs
                 paths={paths}
+                counts={goalCounts}
                 activeId={activePath.id}
                 onSelect={selectPath}
                 onNew={() => setPathForm({})}
                 onEdit={(p) => setPathForm({ edit: p })}
                 trailing={
-                  hasHandPlaced && (
-                    <button
-                      onClick={() => clearPathOffsets(placedGoals.map((g) => g.id))}
-                      title={t('roadmap.page.resetTitle')}
-                      className="flex items-center gap-1 px-2 py-1 rounded-lg text-xs text-slate-600 dark:text-slate-300 hover:bg-slate-100 hover:dark:bg-slate-800 transition-colors whitespace-nowrap"
-                    >
-                      <Undo2 size={13} /> {t('roadmap.page.reset')}
-                    </button>
+                  placedGoals.length > 1 && (
+                    <LayoutTools
+                      onTidy={tidyUp}
+                      canReset={handPlaced.length > 0}
+                      onReset={() => rearrange(new Map(handPlaced.map((g) => [g.id, undefined])), t('roadmap.layoutReset'))}
+                    />
                   )
                 }
               />
+              </div>
               {placedGoals.length === 0 && (
                 <p className="text-center text-sm text-slate-500 dark:text-slate-450 mb-2">
                   {t('roadmap.page.emptyPath', { path: activePath.name })}
                 </p>
               )}
-              <div ref={containerRef} className="relative w-full" style={{ height: mapHeight }}>
+              <div
+                ref={containerRef}
+                className="relative w-full"
+                style={{ height: mapHeight }}
+                onClick={(e) => {
+                  if (!(e.target as HTMLElement).closest('button') && !drag.ignoreClick()) setSelectedId(null); // a tap on the empty map
+                }}
+              >
+                {guides && <AlignmentGuides {...guides} />}
                 <RoadmapPath
                   goals={placedGoals}
-                  positions={goalPositions}
-                  ghostPosition={ghostPosition}
+                  positions={placedGoals.map((g) => here(g.id))}
+                  ghostPosition={here(GHOST_ID)}
                   selectedId={selectedId}
                   onClickGoal={clickGoal}
                   dragHandlers={drag.handlers}
@@ -234,14 +288,16 @@ export function Roadmap() {
           {selectedGoal && (
             // Pinned to the bottom of the window while you scroll the map, so a goal's steps stay in view.
             <div className="sticky bottom-24 md:bottom-4 z-20 mt-6 animate-dock-in">
-              <NodePreviewCard
+              <NodePanel
                 node={selectedGoal}
                 onOpen={() => setFocusId(selectedGoal.id)}
                 onOpenChild={setFocusId}
-                onEdit={() => openEdit(selectedGoal)}
                 onClose={() => setSelectedId(null)}
-                onPlaced={switchToPath}
                 onGoTo={goToGoal}
+                onPlaced={switchToPath}
+                onEdit={() => openEdit(selectedGoal)}
+                onDelete={() => requestDelete(selectedGoal)}
+                onAddSubGoal={() => openAddSubGoal(selectedGoal)}
                 onEditDependencies={() => openDependencies(selectedGoal)}
                 onMakeSubGoal={() => openMoveGoal(selectedGoal)}
               />

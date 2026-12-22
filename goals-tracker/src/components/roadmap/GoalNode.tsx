@@ -1,4 +1,4 @@
-import { Check, Link2, Lock } from 'lucide-react';
+import { Check, Link2 } from 'lucide-react';
 import { GoalProgressRing } from './GoalProgressRing';
 import { dueDateUrgency } from '../../utils/dueDateStatus';
 import type { RoadmapGoal } from '../../hooks/useRoadmapData';
@@ -21,6 +21,7 @@ export function GoalNode({ goal, x, y, isFrontier, selected, index, onClick, dra
   const size = isFrontier ? 64 : 56;
   const label = (
     <span
+      data-map-label
       className={`absolute top-full mt-2 w-36 text-center text-sm font-medium line-clamp-3 break-words ${
         goal.status === 'not-started' && !isFrontier
           ? 'text-slate-500 dark:text-slate-450'
@@ -82,10 +83,11 @@ export function GoalNode({ goal, x, y, isFrontier, selected, index, onClick, dra
   } else {
     node = (
       <div
-        className="rounded-full bg-slate-200 dark:bg-slate-700 border border-slate-300 dark:border-slate-600 flex items-center justify-center transition-colors"
+        className="rounded-full bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-600 flex items-center justify-center transition-colors"
         style={{ width: size, height: size }}
       >
-        <Lock size={16} className="text-slate-500 dark:text-slate-450" />
+        {/* No lock: nothing is locked, it just hasn't been started. */}
+        <span className="text-base opacity-60">{goal.icon ?? '🎯'}</span>
       </div>
     );
   }
@@ -95,6 +97,7 @@ export function GoalNode({ goal, x, y, isFrontier, selected, index, onClick, dra
       onClick={onClick}
       title={selected ? t('roadmap.clickAgainDrag') : t('roadmap.clickPreviewDrag')}
       aria-pressed={selected}
+      data-map-node={goal.id}
       {...dragHandlers}
       className={`absolute flex flex-col items-center rounded-full animate-[roadmap-node-in_0.5s_ease-out_both] ${
         dragHandlers ? (dragging ? 'cursor-grabbing select-none z-30' : 'cursor-grab') : ''

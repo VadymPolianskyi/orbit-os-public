@@ -33,7 +33,7 @@ export function TimeSection({ node, onLog }: Props) {
   const nested = node.minutes - node.ownMinutes;
 
   return (
-    <section className="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800">
+    <section>
       <div className="flex items-center gap-2 mb-1">
         <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-450">{t('roadmap.ts.time')}</h3>
         <span className="text-sm font-medium text-slate-700 dark:text-slate-200">{formatMinutes(node.minutes)}</span>

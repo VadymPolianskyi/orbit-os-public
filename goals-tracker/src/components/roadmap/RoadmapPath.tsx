@@ -44,7 +44,7 @@ function RoadmapEdges({ positions, frontier, isDark }: { positions: NodePoint[];
         const d = buildSegmentD(p0, p1);
         if (i + 1 < frontier) {
           return (
-            <path key={i} d={d} fill="none" stroke={accent} strokeWidth={4} strokeLinecap="round" className="transition-[d] duration-300 ease-in-out" />
+            <path key={i} d={d} fill="none" stroke={accent} strokeWidth={4} strokeLinecap="round" />
           );
         }
         if (i + 1 === frontier) {
@@ -56,7 +56,7 @@ function RoadmapEdges({ positions, frontier, isDark }: { positions: NodePoint[];
               stroke={`url(#roadmap-frontier-grad-${i})`}
               strokeWidth={4}
               strokeLinecap="round"
-              className="transition-[d] duration-300 ease-in-out"
+             
             />
           );
         }
@@ -69,7 +69,7 @@ function RoadmapEdges({ positions, frontier, isDark }: { positions: NodePoint[];
             strokeWidth={3.5}
             strokeLinecap="round"
             strokeDasharray="2 11"
-            className="transition-[d] duration-300 ease-in-out"
+           
           />
         );
       })}

@@ -1,5 +1,6 @@
 import { formatMeasure, rollup, type Rollup } from './progress';
 import { orderByDependencies } from './dependencies';
+import { t } from '../i18n';
 import type { Goal, GoalPath, SubGoal, Task, TimeEntry, Status } from '../types';
 
 // The flat store arrays, denormalized into a nested, progress-enriched tree.
@@ -286,5 +287,5 @@ export function usesMeasure(n: RoadmapNode): n is RoadmapSubGoal & { measure: No
 /** The one counter shown for a node: "11/17 tasks" when it has tasks, its hand-kept "150/300 pages" when it's a bare leaf. */
 export function counterText(n: RoadmapNode): string | null {
   if (usesMeasure(n)) return formatMeasure(n.measure);
-  return n.taskCount > 0 ? `${n.tasksDone}/${n.taskCount} task${n.taskCount === 1 ? '' : 's'}` : null;
+  return n.taskCount > 0 ? t('roadmap.counterTasks', { done: n.tasksDone, count: n.taskCount }) : null;
 }

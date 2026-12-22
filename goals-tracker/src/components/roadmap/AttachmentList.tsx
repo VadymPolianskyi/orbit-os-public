@@ -64,7 +64,7 @@ export function AttachmentList({ goalId, attachments }: Props) {
   }
 
   return (
-    <div className="mb-3">
+    <div>
       <h4 className="text-xs font-semibold text-slate-600 dark:text-slate-300 uppercase tracking-wide mb-1.5">{t('roadmap.att.title')}</h4>
       {attachments.length > 0 && (
         <ul className="space-y-1 mb-2">

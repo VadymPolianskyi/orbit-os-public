@@ -36,7 +36,7 @@ interface GoalState {
    */
   convertGoalToSubGoal: (goalId: string, target: { goalId: string; subGoalId?: string }) => boolean;
   reorderGoals: (orderedIds: string[]) => void;
-  clearPathOffsets: (ids: string[]) => void; // back to the automatic spot on the path for these goals
+  setPathOffsets: (offsets: Map<string, Goal['pathOffset']>) => void; // several goals at once (tidy up, and its undo)
   setGoalStatusOverride: (id: string, status: Status | null) => void;
   placeOnPath: (id: string, pathId: string) => void; // puts it last on that path (moving it if it was on another)
   removeFromPath: (id: string) => void; // clears pathId + priority, sending it back to "unplaced"
@@ -48,7 +48,7 @@ interface GoalState {
   updateSubGoal: (id: string, data: Partial<Omit<SubGoal, 'id' | 'goalId' | 'parentId' | 'createdAt'>>) => void;
   deleteSubGoal: (id: string) => void; // cascades to every nested sub-goal and all their tasks
   reorderSubGoals: (orderedIds: string[]) => void; // renumbers just these siblings
-  clearFlowOffsets: (ids: string[]) => void; // back to the automatic layout for these sub-goals
+  setFlowOffsets: (offsets: Map<string, SubGoal['flowOffset']>) => void; // several sub-goals at once (tidy up, and its undo)
 
   addTask: (subGoalId: string, data: { title: string; dueDate?: string; note?: string }) => void;
   updateTask: (id: string, data: Partial<Omit<Task, 'id' | 'subGoalId' | 'createdAt'>>) => void;
@@ -186,9 +186,8 @@ export const useGoalStore = create<GoalState>()(
         goal.attachments?.filter((a) => a.kind === 'file').forEach((a) => void deleteAttachmentBlob(a.id));
         return true;
       },
-      clearPathOffsets: (ids) => {
-        const set_ = new Set(ids);
-        set({ goals: get().goals.map((g) => (set_.has(g.id) && g.pathOffset ? { ...g, pathOffset: undefined } : g)) });
+      setPathOffsets: (offsets) => {
+        set({ goals: get().goals.map((g) => (offsets.has(g.id) ? { ...g, pathOffset: offsets.get(g.id) } : g)) });
       },
       setGoalStatusOverride: (id, status) => {
         set({
@@ -253,9 +252,8 @@ export const useGoalStore = create<GoalState>()(
           timeEntries: dropEntries(get().timeEntries, get().tasks, [...gone], [...gone]),
         });
       },
-      clearFlowOffsets: (ids) => {
-        const set_ = new Set(ids);
-        set({ subGoals: get().subGoals.map((sg) => (set_.has(sg.id) && sg.flowOffset ? { ...sg, flowOffset: undefined } : sg)) });
+      setFlowOffsets: (offsets) => {
+        set({ subGoals: get().subGoals.map((sg) => (offsets.has(sg.id) ? { ...sg, flowOffset: offsets.get(sg.id) } : sg)) });
       },
       reorderSubGoals: (orderedIds) => {
         // Only the listed siblings are renumbered — nested sub-goals and every

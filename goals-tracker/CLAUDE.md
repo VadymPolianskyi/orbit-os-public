@@ -217,6 +217,39 @@ view is the **tree**. `findNodePath(roadmap, focusId)` resolves the focus to a
 root-to-node chain; a focus id whose node was deleted resolves to `null` and falls back
 to the path.
 
+### The panel (`NodePanel.tsx` + `NodeDetails.tsx`)
+
+One panel for the path and the flow, about the *selected* node. **It must never cover the map unasked:**
+- Opening a goal selects nothing, so the map comes up clear. Tapping a bubble brings up a slim bar (title,
+  status, progress, the next task). Its chevron or a swipe up shows everything (`navStore.panelExpanded`,
+  forgotten when the panel goes); a swipe down, ✕, Esc (`useMapEscape`) or a tap on the empty map closes it.
+- `useRevealSelected` scrolls the page just enough that the panel doesn't sit on the bubble it's about
+  (it looks for `data-map-node`, `data-map-label` and `data-map-panel`).
+- `NodeDetails` shows only sections with something in them; the empty ones (dependencies, attachments, counter,
+  time) are small "add" chips. The node's own sub-goals are listed only when they aren't on the map above.
+- A step with nothing beneath it has no map to cover: its panel is a fixed, open part of the page, above the stage.
+- Toasts are top-centre (`ToastHost`), because the bottom belongs to this panel.
+
+### Tidy up, guides and motion
+
+- **Tidy up** (`utils/tidy.ts`) lines up what was dragged and *keeps the arrangement*; **Reset layout** drops it.
+  Both offer Undo. `tidyFlow` sends each hand-placed sub-goal to the nearest column that's still after what it
+  depends on and before what waits on it, and the nearest row, with no overlaps; untouched ones stay on their automatic spot
+  unless something needs the room. `tidyPath` puts goals back on their own step in the nearest of three lanes.
+- While dragging, `snapToOthers` pulls a node level with another one and `AlignmentGuides` draws the line.
+- `useGlide` animates every change of position **in JS**, so the lines move with the bubbles: Safari can't
+  transition an SVG path's `d`. The dragged node follows the finger; opening another goal or a resize jumps.
+- `stageSize` grows the stage when bubbles are placed beyond its automatic size.
+- Selecting a sub-goal lights up its chain (`connectedIds`) and dims the rest; `nextUp` marks the step to do next.
+- **Connect** (in the panel): tap it, then the step that comes after, to add `dependsOn` (again to remove it; loops refused).
+
+### Which path opens (`utils/paths.ts`)
+
+`resolveActivePath`: the remembered path, unless it's empty and another has goals. A path picked in this session
+(`navStore.pathChosen`) stays even when empty. `visiblePaths` (use it through `useVisiblePaths()`) hides the
+automatic "Main" path (id `main`, still named "Main") once it's empty and there's another path; the data is untouched.
+"Roadmap" in the menu leaves an open goal (`leaveOpenGoal`); the flow's toolbar has previous / next among siblings.
+
 ### Map: the path (no focus)
 
 `PathTabs.tsx` sits above it: one tab per path (the active one has a pencil → rename /
@@ -227,10 +260,8 @@ a "Create your first path" panel. The path's ghost "Add goal" node pre-selects t
 Vertical scroll, S-curve spine, hybrid rendering: one `<svg>` layer for the connecting
 curve, ordinary positioned `<div>`/`<button>` DOM nodes for the goal nodes themselves
 (SVG `foreignObject` is a known pain for rich interactive content). **Two-step click:**
-the first click on a goal *selects* it (violet ring) and pins a quick-look dock
-(`NodePreviewCard`) to the bottom of the window — `sticky bottom-4`, so it stays in view
-while you scroll the map; clicking the selected goal again, or the dock's **Open**
-button, *focuses* it (opens the bubble view). The same select-then-open applies to rows
+the first click on a goal *selects* it (violet ring) and brings up the slim panel (§ The panel);
+clicking the selected goal again, or the panel's **Open** button, *focuses* it (opens the bubble view). The same select-then-open applies to rows
 in the Unplaced list. A small violet count badge on a node says how many sub-goals it
 will split into. Leaving the bubble view re-selects the goal you came out of.
 
@@ -249,7 +280,7 @@ will split into. Leaving the bubble view re-selects the goal you came out of.
 - **`components/roadmap/RoadmapPath.tsx`** / **`GoalNode.tsx`** / **`AddGoalGhostNode.tsx`**
   — the SVG edge layer (solid violet before the frontier, a gradient into it, dashed-muted
   beyond), the per-status node visuals (completed: filled + check; in-progress: bordered +
-  `GoalProgressRing`; not-started: muted + lock; frontier: bigger, with a blurred-circle
+  `GoalProgressRing`; not-started: muted icon, no lock, since nothing is locked; frontier: bigger, with a blurred-circle
   glow and `roadmap-pulse-ring` animation — never a `box-shadow`, per the suite's
   border/bg-contrast-only depth convention), and the ghost "add" node.
 - **Dependencies set the path's order.** There are no extra arrows: the path's own dotted line
@@ -269,7 +300,7 @@ will split into. Leaving the bubble view re-selects the goal you came out of.
   `pathOffset {fx, dy}` — `fx` is a *fraction of the map's width*, so it survives resizing —
   applied on top of the automatic layout (`applyPathOffset`, `offsetFromDrop`, `clampToMap`).
   The path's S-curve follows the nodes. "Reset layout" (shown while any goal on the tab is
-  hand-placed) clears them (`goalStore.clearPathOffsets`).
+  hand-placed) clears them (`goalStore.setPathOffsets`).
 - **`ReorderGoalsModal.tsx`** — a flat drag-and-drop list (native HTML5 DnD + up/down
   chevron fallback) over *placed* goals only, **not** dragging nodes along the curve.
   Deliberate simplification: reordering is a rare action; the polish budget goes to viewing.
@@ -286,12 +317,10 @@ in the toolbar above the flow does the same. Arrows are solid violet once their
 source is completed, dashed-muted until then. Wide stages run left → right, narrow ones
 (< 520px) top → bottom.
 
-Click a sub-goal **once to preview it, again to open it** (it becomes the final step of its
-own flow), to any depth; **Back** or a breadcrumb climbs out (the final bubble just selects
-the focused node). The card below the stage — pinned to the window bottom like the path's
-dock — is about the *selected* bubble: the full `NodeDetailCard` for the focused node
-itself, a `NodePreviewCard` for a selected child. Coming back out re-selects the bubble you
-left. Each level re-mounts its stage (`key={focus.id}`), which replays the entrance: bubbles
+Click a sub-goal **once to select it, again to open it** (it becomes the final step of its
+own flow), to any depth; **Back**, Esc or a breadcrumb climbs out, re-selecting the bubble you
+left. The final bubble, or **Details** in the toolbar, opens the panel about the focused node.
+**Fit to screen** appears when the flow is wider than the page. Each level re-mounts its stage (`key={focus.id}`), which replays the entrance: bubbles
 fly out from the final node into place (`bubble-split` keyframes in `index.css`, driven by
 `--sx/--sy/--delay`; disabled under `prefers-reduced-motion`).
 
@@ -315,28 +344,14 @@ fly out from the final node into place (`bubble-split` keyframes in `index.css`,
   sensible when the layout shifts, and it only applies in the orientation it was made in
   (`applyFlowOffset`). Edges follow live; `clampToStage` keeps bubbles on the stage; the click
   that ends a drag is swallowed. "Reset layout" (shown while any bubble is hand-placed) clears
-  them (`goalStore.clearFlowOffsets`). Dragging goes through the shared `useNodeDrag` hook; pointer deltas are divided by the fit scale. The final
+  them (`goalStore.setFlowOffsets`). Dragging goes through the shared `useNodeDrag` hook; pointer deltas are divided by the fit scale. The final
   node isn't draggable.
 - **`BubbleView.tsx`** — breadcrumb + back, the stage (arrows with heads, then the
-  `Bubble`s), then the pinned card.
+  `Bubble`s), then the panel.
 - **`Bubble.tsx`** — one bubble (status visual like `GoalNode`, plus a child-count badge,
   a flag for high/urgent priority, the due-date dot, an amber link badge while it waits on
   unfinished siblings, and under the title its counter — "150/300 pages" — and logged time)
   and the dashed `AddBubble`.
-- **`NodePreviewCard.tsx`** — the quick look shown on the first click (path dock, or a
-  selected child in the bubble view): status/priority/due/tags, description, progress with
-  "x of y tasks done", the first six **sub-goals** (click one to jump straight into it)
-  and the **next steps** — up to four open tasks from anywhere in the subtree (started
-  first, then by due date) with their sub-goal trail, each with a one-click status
-  advance (`nextSteps()` in `roadmapTree.ts`). Actions: Open, Edit, Path selector (goals), close.
-- **`NodeDetailCard.tsx`** — everything about the focused node under the stage: status,
-  priority, due date, tags, description, **one** progress bar (caption: the counter, sub-goal count, time),
-  **Add sub-goal / Mark complete (Reopen) /
-  Add-to-path (Remove-from-path, goals only) / Edit / Delete**. A sub-goal also lists its
-  own tasks (add / cycle status / log time / delete with Undo), for a bare leaf only a **Counter** section
-  (`MeasureEditor`: −/+ stepper, done/total/unit, unit chips — no bar of its own) and the **Time** section
-  (below); a goal shows linked-habit badges and its attachments.
-  Both cards show the dependency section.
 
 ### Making a goal a sub-goal
 
@@ -572,7 +587,7 @@ Don't confuse it with `importance` (the "Priority" label), which is just a badge
 | `src/utils/paths.ts` | `adoptLegacyPlacedGoals()` — the v1 → v2 migration / old-backup adoption onto a "Main" path |
 | `src/components/roadmap/AttachmentList.tsx` | Per-goal attachment list — add link / upload file, open, remove |
 | `src/components/roadmap/TagInput.tsx` | Chip-style tag editor used inside `NodeFormModal` |
-| `src/components/shared/ConfirmDialog.tsx` | Shared destructive-action confirm modal — goal/sub-goal delete (via `useNodeDialogs`; states how many nested sub-goals and tasks go with it), task delete (in `NodeDetailCard` / `ListView`), backup import; same pattern as the Habits page's delete-confirm |
+| `src/components/shared/ConfirmDialog.tsx` | Shared destructive-action confirm modal — goal/sub-goal delete (via `useNodeDialogs`; states how many nested sub-goals and tasks go with it), task delete (in `NodeDetails` / `ListView`), backup import; same pattern as the Habits page's delete-confirm |
 | `src/utils/exportImport.ts` / `backupActions.ts` | Full backup — pure payload/validation/base64 vs. store+IndexedDB glue, see § Backup |
 
 ---
@@ -595,7 +610,7 @@ Don't confuse it with `importance` (the "Priority" label), which is just a badge
   wildly wrong value-axis scale in this setup — bars rendered a fraction of a pixel
   wide regardless of an explicit `domain`. Rather than fight the library, it was
   rewritten as plain divs with `width: X%`, matching the pattern this app's own
-  progress bars (`NodeDetailCard`, `ListView`, `HabitStatCard`) already use
+  progress bars (`NodeDetails`, `ListView`, `HabitStatCard`) already use
   reliably. If you see a similar "Recharts renders nothing/wrong-scale" symptom
   elsewhere, suspect the same `layout="vertical"` + multi-series combination before
   assuming your data is wrong.
