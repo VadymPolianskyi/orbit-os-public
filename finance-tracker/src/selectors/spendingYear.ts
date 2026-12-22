@@ -1,14 +1,12 @@
 import type { CreditCard, MonthlyEntry } from '../types';
 import { categorySpend, entryKind, purchasePlanIds, type YearMonth } from './categorySpend';
 import { walletRemainders } from './walletSelectors';
-import { faturaCardOf, faturaCharges, faturaKnownTotal } from './caixinhaSelectors';
+import { itemisedFaturas } from './caixinhaSelectors';
 
 /**
  * The data behind Orçamento's "Para onde vai o dinheiro": each category's spending month by
  * month, by what the money was for (`categorySpend`, the same rule as Insights → Categorias:
- * a card purchase counts in its own category). One thing is stricter here: the payment of a
- * card's fatura counts only the part its logged charges don't explain. In full, the same
- * purchases counted twice and "Dívidas" looked like the biggest expense of every month.
+ * a card purchase counts in its own category, a fatura only for its un-itemised part).
  */
 
 export interface SpendingRow {
@@ -43,18 +41,17 @@ const meanOver = (monthly: number[], idx: number[]) => (idx.length ? sum(idx.map
 export function spendingYear(entries: MonthlyEntry[], year: number, today: YearMonth, cards: CreditCard[] = []): SpendingYear {
   const plans = purchasePlanIds(entries);
   const walletLeft = walletRemainders(entries);
+  const itemised = itemisedFaturas(entries, cards);
   const byCat = new Map<string, { real: number[]; planned: number[] }>();
   for (const e of entries) {
     if (e.year !== year) continue;
     const cur = byCat.get(e.categoryId) ?? { real: zeros(), planned: zeros() };
     byCat.set(e.categoryId, cur);
     const kind = entryKind(e, plans);
-    const cardId = kind === 'planejado' ? faturaCardOf(e, cards) : undefined;
-    const itemised = cardId ? faturaKnownTotal(faturaCharges(cardId, e.year, e.month, entries, cards)) : 0;
-    const real = Math.max(0, categorySpend(e, plans, today, walletLeft) - itemised);
+    const real = categorySpend(e, plans, today, walletLeft, itemised);
     cur.real[e.month - 1] += real;
     if (kind === 'avulso') cur.planned[e.month - 1] += real;
-    else if (kind !== 'fatura' && kind !== 'parcela') cur.planned[e.month - 1] += Math.max(0, e.plannedAmount - itemised);
+    else if (kind !== 'fatura' && kind !== 'parcela') cur.planned[e.month - 1] += Math.max(0, e.plannedAmount - (itemised.get(e.id) ?? 0));
   }
 
   const cats = [...byCat.entries()];

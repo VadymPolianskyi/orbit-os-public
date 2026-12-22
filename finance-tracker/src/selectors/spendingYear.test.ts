@@ -1,5 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import { peakMonth, risingCategory, spendingYear } from './spendingYear';
+import { itemisedFaturas } from './caixinhaSelectors';
+import { categoryPeriodStats } from './insightSelectors';
+import { categoryTxns } from './categoryDeepDiveSelectors';
+import { moneyFlow } from './moneyFlowSelectors';
+import { categoryHistory } from './advisorSelectors';
 import type { CreditCard, MonthlyEntry } from '../types';
 
 const TODAY = { year: 2026, month: 8 };
@@ -68,5 +73,38 @@ describe('insights', () => {
 
   it('says nothing about growth with under 6 finished months', () => {
     expect(risingCategory(spendingYear(flat.slice(0, 5), 2026, TODAY))).toBeNull();
+  });
+});
+
+// Regression: a card bill counted in full on top of the purchases logged on that card.
+describe('a card bill counts once in every by-purpose view', () => {
+  const cards = [{ id: 'nu', name: 'Nubank', color: '#000', closingDay: 26, dueDay: 4 } as unknown as CreditCard];
+  const bill = (over: Partial<MonthlyEntry> = {}) => paid(4, 'dividas', 1000, { name: 'Fatura Nubank', paysCardId: 'nu', ...over });
+  const purchase = paid(3, 'comida', 400, { creditCardId: 'nu', isQuickExpense: true, paidDate: '2026-03-10' });
+  const entries = [purchase, bill()];
+  const categories = [{ id: 'dividas', name: 'Dívidas', color: '#f00' }, { id: 'comida', name: 'Comida', color: '#0f0' }];
+
+  it('Insights grid and category page', () => {
+    const stats = categoryPeriodStats(entries, 2026, 4, 6, TODAY, cards);
+    expect(stats.map((s) => [s.categoryId, s.windowTotal])).toEqual([['dividas', 600], ['comida', 400]]);
+    const [tx] = categoryTxns(entries, 'dividas', [{ year: 2026, month: 4 }], TODAY, cards);
+    expect([tx.spend, tx.itemised]).toEqual([600, 400]);
+  });
+
+  it('money flow, real and planned', () => {
+    const input = { entries, monthConfigs: [], monthlySavings: [], goals: [], syncedMonths: {}, categories, subcategories: [], cards };
+    expect(moneyFlow(input, { kind: 'year', year: 2026 }, 'real', TODAY).totals.spent).toBe(1000);
+    expect(moneyFlow(input, { kind: 'year', year: 2026 }, 'planned', TODAY).totals.spent).toBe(600);
+  });
+
+  it('advisor history, plan included', () => {
+    const history = categoryHistory({ entries, categories, cards, monthConfigs: [], savings: [], caixinhaNet: 0, today: { ...TODAY, day: 1 } });
+    expect(history.find((c) => c.id === 'dividas')!.past.find((m) => m.month === 4)).toMatchObject({ plan: 600, planned: 600 });
+  });
+
+  it('two payments of one bill share its purchases', () => {
+    const [a, b] = [bill({ plannedAmount: 300, actualAmount: 300 }), bill()];
+    const map = itemisedFaturas([purchase, a, b], cards);
+    expect([map.get(a.id), map.get(b.id)]).toEqual([300, 100]);
   });
 });

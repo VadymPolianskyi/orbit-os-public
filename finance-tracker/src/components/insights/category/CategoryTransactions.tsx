@@ -194,8 +194,8 @@ export function CategoryTransactions({ txns, months, average, subName, filters, 
                     const e = tx.entry;
                     const partial = !e.isPaid && (e.actualAmount ?? 0) > 0;
                     const payable = tx.kind === 'planejado' || tx.kind === 'cartao' || tx.kind === 'fatura';
-                    const amount = tx.counted ? (tx.spend > 0 ? tx.spend : e.plannedAmount) : (e.actualAmount ?? e.plannedAmount);
-                    const pending = tx.counted && tx.spend === 0;
+                    const amount = tx.counted ? (tx.spend > 0 || e.isPaid ? tx.spend : e.plannedAmount) : (e.actualAmount ?? e.plannedAmount);
+                    const pending = tx.counted && tx.spend === 0 && !e.isPaid;
                     const card = e.creditCardId ? getCardById(e.creditCardId) : undefined;
                     const next = nextMonthOf(e.year, e.month);
                     return (
@@ -236,6 +236,11 @@ export function CategoryTransactions({ txns, months, average, subName, filters, 
                             {tx.kind === 'fatura' && (
                               <span className={`${chip} bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400`} title={t('insights.tx.faturaTitle')}>
                                 {t('insights.tx.faturaChip')}
+                              </span>
+                            )}
+                            {tx.itemised > 0 && (
+                              <span className={`${chip} bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400`} title={t('insights.tx.itemisedTitle')}>
+                                {t('insights.tx.itemisedChip', { amount: formatBRL(tx.itemised) })}
                               </span>
                             )}
                             {tx.kind === 'parcela' && (

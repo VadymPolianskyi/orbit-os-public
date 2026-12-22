@@ -105,6 +105,25 @@ describe('finance_budget', () => {
   });
 });
 
+describe('finance_budget card bills', () => {
+  test('a bill counts only for the part with no logged purchase', () => {
+    const d = doc({
+      'finance-categories': { categories: [{ id: 'cat-dividas', name: 'Dívidas' }, { id: 'food', name: 'Alimentação' }], subcategories: [] },
+      'finance-credit-cards': { cards: [{ id: 'nu', name: 'Nubank', closingDay: 26, dueDay: 4 }] },
+      'finance-entries': {
+        monthConfigs: [],
+        entries: [
+          { id: 'p', year: 2026, month: 10, categoryId: 'food', name: 'Mercado', plannedAmount: 40000, actualAmount: 40000, isPaid: true, isQuickExpense: true, creditCardId: 'nu', paidDate: '2026-10-10' },
+          { id: 'f', year: 2026, month: 11, categoryId: 'cat-dividas', name: 'Fatura Nubank', plannedAmount: 100000, actualAmount: 100000, isPaid: true, paysCardId: 'nu' },
+        ],
+      },
+    });
+    const { months } = fin.financeBudget(d, { from: '2026-10', to: '2026-11' }, today);
+    expect(months.map((m) => m.spentBRL)).toEqual([400, 600]);
+    expect(months[1].categories[0]).toMatchObject({ plannedBRL: 600, spentBRL: 600 });
+  });
+});
+
 describe('finance_plans', () => {
   test('recurring templates month by month and installment progress', () => {
     const d = usdDebtDoc();

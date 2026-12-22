@@ -444,8 +444,32 @@ function monthResto(config, monthEntries, savings, caixinhaNet, { year, month },
   return { over, planned, paid, unpaid, quickSpent, plannedSalary, actualSalary, stillExpected, effectiveSalary, plannedSavings, saved, caixinhaNet, resto, untracked };
 }
 
+/** Fatura payment id → the part its logged charges explain (finance-tracker itemisedFaturas). */
+function itemisedFaturas(entries, cards) {
+  const byCard = new Map(cards.map((c) => [c.id, c]));
+  const known = new Map();
+  for (const e of entries) {
+    if (!e.creditCardId || e.linkedCreditCardId || e.purchaseInstallmentPlanId) continue;
+    const fm = chargeFaturaMonth(e, byCard.get(e.creditCardId));
+    const key = `${e.creditCardId}|${ymKey(fm.year, fm.month)}`;
+    known.set(key, (known.get(key) ?? 0) + (e.plannedAmount || 0));
+  }
+  const out = new Map();
+  for (const e of entries) {
+    const cardId = faturaCardOf(e, cards);
+    if (!cardId) continue;
+    const key = `${cardId}|${ymKey(e.year, e.month)}`;
+    const left = known.get(key) ?? 0;
+    const used = Math.min(left, Math.max(e.plannedAmount || 0, e.actualAmount ?? 0));
+    if (used <= 0) continue;
+    out.set(e.id, used);
+    known.set(key, left - used);
+  }
+  return out;
+}
+
 module.exports = {
   read, amountOf, dateOf, isCountable, isPayable, walletRemainders, lessonMonth, templateMonthAmount, faturaCardOf, faturaMonthFor,
-  chargeFaturaMonth, faturaCharges, cardFaturas, owedOn, advanceTargets, faturaSummary, faturaChanges, planOrder, caixinhaBalance, caixinhaPlan,
+  chargeFaturaMonth, faturaCharges, itemisedFaturas, cardFaturas, owedOn, advanceTargets, faturaSummary, faturaChanges, planOrder, caixinhaBalance, caixinhaPlan,
   caixinhaNetByMonth, netOfMovements, walletMonthActual, resolveMonthSavings, monthResto,
 };

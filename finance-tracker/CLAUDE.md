@@ -1142,8 +1142,7 @@ Two parts, one selection. `Budget.tsx` holds the year and the picked categories.
   "Pago" are those categories; the dimmed columns are still the whole month.
 
 The panel counts by purpose (`categorySpend`), the months by cash out, so their totals differ when
-cards are used. The panel also counts a fatura payment (`faturaCardOf`) only for the part its logged
-charges don't explain. Insights → Categorias still counts that payment in full.
+cards are used. It agrees with Insights → Categorias.
 
 ## Monthly insights (`/insights` → "Mensal" tab, default)
 
@@ -1226,6 +1225,9 @@ charges; that's right for "what left the account" but means a dinner paid by car
 showed under Restaurantes. Here, per `entryKind()`:
 - `fatura` (`linkedCreditCardId`) → 0: it pays for purchases already counted elsewhere.
   So a category holding faturas (e.g. Dívidas) shows a smaller total here than in Mensal.
+- a fatura's account payment (`faturaCardOf`, the usual kind) → only the part its logged charges
+  don't explain (`itemisedFaturas()` in `caixinhaSelectors.ts`); the charges count in their own
+  categories. Every `categorySpend` caller passes that map, and plans are netted the same way.
 - `parcela` (an `installmentPlanId` that some entry names as `purchaseInstallmentPlanId`)
   → 0: the parcelado purchase already counts in full on the day it was bought.
 - `avulso` → always counts. `cartao` (planned card charge) → counts once its month has

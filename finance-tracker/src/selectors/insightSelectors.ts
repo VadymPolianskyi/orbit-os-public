@@ -1,7 +1,8 @@
-import type { MonthlyEntry } from '../types';
+import type { CreditCard, MonthlyEntry } from '../types';
 import { monthName } from '../utils/formatters';
 import { countableEntries } from './monthSelectors';
 import { categorySpend, purchasePlanIds, type YearMonth } from './categorySpend';
+import { itemisedFaturas } from './caixinhaSelectors';
 import { walletRemainders } from './walletSelectors';
 import { getCurrentYearMonth } from '../utils/dateUtils';
 
@@ -150,7 +151,8 @@ export function categoryPeriodStats(
   year: number,
   month: number,
   monthsBack: number,
-  today: YearMonth = getCurrentYearMonth()
+  today: YearMonth = getCurrentYearMonth(),
+  cards: CreditCard[] = []
 ): CategoryPeriodStats[] {
   const window = trailingMonths(year, month, monthsBack);
   const slotOf = new Map<string, number>();
@@ -159,10 +161,11 @@ export function categoryPeriodStats(
   const totalsByCat = new Map<string, number[]>();
   const purchasePlans = purchasePlanIds(entries);
   const walletLeft = walletRemainders(entries);
+  const itemised = itemisedFaturas(entries, cards);
   for (const e of entries) {
     const slot = slotOf.get(`${e.year}-${e.month}`);
     if (slot === undefined) continue;
-    const amt = categorySpend(e, purchasePlans, today, walletLeft);
+    const amt = categorySpend(e, purchasePlans, today, walletLeft, itemised);
     if (amt === 0) continue;
     let slots = totalsByCat.get(e.categoryId);
     if (!slots) {

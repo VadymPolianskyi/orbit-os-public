@@ -6,7 +6,7 @@
 //
 // `today` is { year, month } in the household's timezone.
 
-const { templateMonthAmount, walletRemainders } = require('./financeRules');
+const { itemisedFaturas, templateMonthAmount, walletRemainders } = require('./financeRules');
 
 const st = (doc, key) => doc?.[key]?.state || {};
 const reais = (centavos) => (Number.isFinite(centavos) ? Math.round(centavos) / 100 : undefined);
@@ -320,7 +320,7 @@ function entryKind(e, purchasePlans) {
 }
 
 /** What this entry counts toward its category's spending (finance-tracker categorySpend). */
-function categorySpend(e, kind, today, walletLeft) {
+function categorySpend(e, kind, today, walletLeft, itemised) {
   // Money sent to a wallet counts here only for what its logged spends don't explain.
   if (e.walletTransferTo) return walletLeft.get(e.id) ?? 0;
   const started = e.year < today.year || (e.year === today.year && e.month <= today.month);
@@ -334,7 +334,7 @@ function categorySpend(e, kind, today, walletLeft) {
       if (e.isPaid) return paidAmount(e);
       return started ? e.plannedAmount || 0 : 0;
     default:
-      return paidSoFar(e);
+      return Math.max(0, paidSoFar(e) - (itemised.get(e.id) ?? 0));
   }
 }
 
@@ -347,6 +347,7 @@ function financeBudget(doc, { from, to, categoryId } = {}, today) {
   const hi = (to || from || current).slice(0, 7);
   const purchasePlans = purchasePlanIds(entries);
   const walletLeft = walletRemainders(entries);
+  const itemised = itemisedFaturas(entries, st(doc, 'finance-credit-cards').cards || []);
   const months = new Map();
   const blank = () => ({ planned: 0, spent: 0, plannedUnpaid: 0, unplanned: 0, cardBills: 0, subs: new Map(), count: 0 });
   for (const e of entries) {
@@ -365,8 +366,8 @@ function financeBudget(doc, { from, to, categoryId } = {}, today) {
       continue;
     }
     if (kind === 'parcela') continue;
-    const spent = categorySpend(e, kind, today, walletLeft);
-    const planned = kind === 'avulso' ? 0 : e.plannedAmount || 0;
+    const spent = categorySpend(e, kind, today, walletLeft, itemised);
+    const planned = kind === 'avulso' ? 0 : Math.max(0, (e.plannedAmount || 0) - (itemised.get(e.id) ?? 0));
     c.planned += planned;
     c.spent += spent;
     if (kind === 'avulso') c.unplanned += spent;
@@ -416,7 +417,7 @@ function financeBudget(doc, { from, to, categoryId } = {}, today) {
   return {
     note:
       'Plan vs actual by what the money was FOR (Finança → Insights → Categorias rule). plannedBRL = the planned board (bills, recurring, installments, planned card charges); ' +
-      'spentBRL = paid, partial payments included, plus quick (unplanned) spending; a card purchase counts in its own category, so the card bill itself counts 0 here (shown as cardBillsPlannedBRL, in Dívidas). ' +
+      'spentBRL = paid, partial payments included, plus quick (unplanned) spending; a card purchase counts in its own category, so a card bill counts (planned and spent) only for the part with no logged purchase; a bill linked for display only counts 0 (cardBillsPlannedBRL). ' +
       'Money sent to someone\'s wallet counts only for the part their logged spends do not explain; those spends count in their own categories. ' +
       'leftOfPlanBRL negative / overPlan = spent more than planned. Future months only hold what is already on the board. ' +
       'For cash out of the account per month use finance_months; for the rows behind a number use finance_entries with categoryId.',
