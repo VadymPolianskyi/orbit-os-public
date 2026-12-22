@@ -13,9 +13,11 @@ import { SalaryModal } from '../dashboard/SalaryModal';
 import { formatBRL } from '../../utils/formatters';
 import { totalPlanned, totalPaid, monthResto } from '../../selectors/monthSelectors';
 import { categoryTrend, hasPastTrend } from '../../selectors/entryTrendSelectors';
-import { TrendModal } from './TrendModal';
 import type { MonthlyEntry, Category } from '../../types';
 import { t, locale } from '../../i18n';
+import { lazyModal } from '../../shell/lazyChart';
+
+const TrendModal = lazyModal(() => import('./TrendModal'), 'TrendModal');
 
 type SortKey = 'dueDay' | 'amount' | 'name' | 'status';
 

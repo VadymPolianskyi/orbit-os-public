@@ -1,9 +1,10 @@
-import { format } from 'date-fns';
+import { formatLocal } from '../../utils/dates';
 import { ACTIVITY_COLORS, ACTIVITY_LABELS } from '../workouts/activityMeta';
 import type { TrainingStats, TrainingDay } from '../../hooks/useTrainingStats';
 import { t } from '../../i18n';
 
-const DOW = ['Mon', '', 'Wed', '', 'Fri', '', 'Sun'];
+/** Mon, Wed, Fri and Sun in the person's language; the rows between stay blank. 1 January 2024 was a Monday. */
+const dayNames = () => Array.from({ length: 7 }, (_, i) => (i % 2 ? '' : formatLocal(new Date(2024, 0, 1 + i), 'EEEEEE')));
 
 /**
  * Rest days are the point of this chart, so they get a visible slot rather than
@@ -41,10 +42,10 @@ export function TrainingCalendar({ stats }: { stats: TrainingStats }) {
   const monthLabels = weeks.map((week, i) => {
     const first = week[0];
     if (!first) return '';
-    const m = format(new Date(first.date + 'T00:00:00'), 'MMM');
+    const m = formatLocal(new Date(first.date + 'T00:00:00'), 'MMM');
     const prev = weeks[i - 1]?.[0];
     if (!prev) return m;
-    return format(new Date(prev.date + 'T00:00:00'), 'MMM') === m ? '' : m;
+    return formatLocal(new Date(prev.date + 'T00:00:00'), 'MMM') === m ? '' : m;
   });
 
   return (
@@ -53,7 +54,7 @@ export function TrainingCalendar({ stats }: { stats: TrainingStats }) {
         <div className="inline-flex gap-[3px] min-w-full">
           {/* Day-of-week gutter */}
           <div className="flex flex-col gap-[3px] pr-1 pt-[18px]">
-            {DOW.map((d, i) => (
+            {dayNames().map((d, i) => (
               <div key={i} className="h-3.5 text-[9px] leading-[14px] text-slate-400 dark:text-slate-500 w-6 text-right">
                 {d}
               </div>
@@ -72,8 +73,8 @@ export function TrainingCalendar({ stats }: { stats: TrainingStats }) {
                 }
                 const color = dayColor(day);
                 const title = day.isRest
-                  ? `${format(new Date(day.date + 'T00:00:00'), 'EEE, MMM d')} — Rest day`
-                  : `${format(new Date(day.date + 'T00:00:00'), 'EEE, MMM d')} — ${day.types
+                  ? `${formatLocal(new Date(day.date + 'T00:00:00'), 'EEE, MMM d')} — Rest day`
+                  : `${formatLocal(new Date(day.date + 'T00:00:00'), 'EEE, MMM d')} — ${day.types
                       .map((t) => ACTIVITY_LABELS[t])
                       .join(', ')} · ${day.minutes} min${day.calories > 0 ? ` · ${day.calories} kcal` : ''}`;
                 return (

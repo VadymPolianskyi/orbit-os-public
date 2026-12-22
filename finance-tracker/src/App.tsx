@@ -1,24 +1,27 @@
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter, Route, Navigate } from 'react-router-dom';
 import { ParentBridge } from './components/shared/ParentBridge';
 import { InvestmentSavingsListener } from './components/shared/InvestmentSavingsListener';
 import { UsdSalarySync } from './components/shared/UsdSalarySync';
 import { RouteBridge } from './components/shared/RouteBridge';
 import { Layout } from './components/layout/Layout';
 import { AutoBackup } from './components/backup/AutoBackup';
-import { Dashboard } from './pages/Dashboard';
-import { Transactions } from './pages/Transactions';
-import { Budget } from './pages/Budget';
-import { Categories } from './pages/Categories';
-import { Payments } from './pages/Payments';
-import { Debts } from './pages/Debts';
-import { Garage } from './pages/Garage';
-import { Savings } from './pages/Savings';
-import { Insights } from './pages/Insights';
-import { CategoryInsights } from './pages/CategoryInsights';
-import { Taxes } from './pages/Taxes';
-import { Shopping } from './pages/Shopping';
-import { Wallet } from './pages/Wallet';
-import { Advisor } from './pages/Advisor';
+import { lazyPage } from './shell/lazyPage';
+import { AppRoutes } from './shell/AppRoutes';
+
+const Dashboard = lazyPage(() => import('./pages/Dashboard'), 'Dashboard');
+const Transactions = lazyPage(() => import('./pages/Transactions'), 'Transactions');
+const Budget = lazyPage(() => import('./pages/Budget'), 'Budget');
+const Categories = lazyPage(() => import('./pages/Categories'), 'Categories');
+const Payments = lazyPage(() => import('./pages/Payments'), 'Payments');
+const Debts = lazyPage(() => import('./pages/Debts'), 'Debts');
+const Garage = lazyPage(() => import('./pages/Garage'), 'Garage');
+const Savings = lazyPage(() => import('./pages/Savings'), 'Savings');
+const Insights = lazyPage(() => import('./pages/Insights'), 'Insights');
+const CategoryInsights = lazyPage(() => import('./pages/CategoryInsights'), 'CategoryInsights');
+const Taxes = lazyPage(() => import('./pages/Taxes'), 'Taxes');
+const Shopping = lazyPage(() => import('./pages/Shopping'), 'Shopping');
+const Wallet = lazyPage(() => import('./pages/Wallet'), 'Wallet');
+const Advisor = lazyPage(() => import('./pages/Advisor'), 'Advisor');
 
 export default function App() {
   return (
@@ -28,7 +31,7 @@ export default function App() {
       <RouteBridge />
       <UsdSalarySync />
       <AutoBackup />
-      <Routes>
+      <AppRoutes>
         <Route element={<Layout />}>
           <Route index element={<Dashboard />} />
           <Route path="spending" element={<Transactions />} />
@@ -52,7 +55,7 @@ export default function App() {
           <Route path="installments" element={<Navigate to="/payments?tab=installments" replace />} />
           <Route path="credit-cards" element={<Navigate to="/payments" replace />} />
         </Route>
-      </Routes>
+      </AppRoutes>
     </BrowserRouter>
   );
 }

@@ -56,6 +56,9 @@ export interface SyncOptions {
   fetchImpl?: typeof fetch;
   debounceMs?: number;
   pollMs?: number;
+  /** True while nobody can see this app (parked in the hub): it then polls only every `parkedPollMs`. */
+  isParked?: () => boolean;
+  parkedPollMs?: number;
   retryMs?: number;
   /** Sets timers; injectable for tests. */
   setTimer?: (fn: () => void, ms: number) => unknown;
@@ -125,6 +128,8 @@ export function createSyncClient(options: SyncOptions) {
     baseUrl = '/__sync',
     debounceMs = 1500,
     pollMs = 10_000,
+    isParked = () => false,
+    parkedPollMs = 60_000,
     retryMs = 10_000,
   } = options;
   // globalThis, not window: importing this module must not crash where there is no DOM (node tests).
@@ -240,13 +245,13 @@ export function createSyncClient(options: SyncOptions) {
     return parsed as T;
   }
 
-  const docPath = () => `/docs/${app}/${scope}`;
+  const docPath = (of: string | null = scope) => `/docs/${app}/${of}`;
 
-  async function fetchDoc(since?: number): Promise<RemoteDoc | null | 'unchanged'> {
+  async function fetchDoc(since?: number, of: string | null = scope): Promise<RemoteDoc | null | 'unchanged'> {
     try {
       const doc = await request<RemoteDoc & { unchanged?: boolean }>(
         'GET',
-        since === undefined ? docPath() : `${docPath()}?since=${since}`
+        since === undefined ? docPath(of) : `${docPath(of)}?since=${since}`
       );
       if (doc.unchanged) return 'unchanged';
       return doc;
@@ -269,6 +274,12 @@ export function createSyncClient(options: SyncOptions) {
 
   async function boot(): Promise<BootResult> {
     let me: Me;
+    // The document is asked for together with /me, not after it: one round trip less on
+    // every start. Which document is only a guess for a person's own (whoever was signed in
+    // here last); the answer is used only if /me then confirms it.
+    const guess = kind === 'shared' ? 'shared' : viewScope || storage.getItem(lastMeKey);
+    const early = guess ? fetchDoc(undefined, guess) : null;
+    early?.catch(() => undefined); // handled where it is awaited, or not needed at all
     try {
       me = await request<Me>('GET', '/me');
     } catch {
@@ -283,7 +294,7 @@ export function createSyncClient(options: SyncOptions) {
       /* storage full: only the offline read-only guard below loses its hint */
     }
     try {
-      const source = await reconcile(false);
+      const source = await reconcile(false, scope === guess ? early : null);
       online = true;
       setStatus({ state: readOnly ? 'readonly' : 'synced', lastSyncedAt: new Date().toISOString() });
       return { source, me, scope, readOnly };
@@ -310,10 +321,10 @@ export function createSyncClient(options: SyncOptions) {
    * Brings local storage in line with the server. `live` = the stores already exist (a
    * reconnect after starting offline), so changes go through applyDoc.
    */
-  async function reconcile(live: boolean): Promise<BootSource> {
+  async function reconcile(live: boolean, early: ReturnType<typeof fetchDoc> | null = null): Promise<BootSource> {
     const meta = readMeta();
     const mine = meta && meta.scope === scope && !readOnly ? meta : null;
-    const fetched = await fetchDoc();
+    const fetched = await (early ?? fetchDoc());
     const remote = fetched === 'unchanged' ? null : fetched;
     const write = (doc: Doc) => (live ? applyDoc(doc) : (writeDoc(doc), Promise.resolve()));
 
@@ -382,7 +393,7 @@ export function createSyncClient(options: SyncOptions) {
       else void flush();
     };
     if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisible);
-    schedulePoll(online ? pollMs : retryMs);
+    schedulePoll(!online ? retryMs : isParked() ? parkedPollMs : pollMs);
     if (readMeta()?.dirty && !readOnly) schedulePush(0);
     return () => {
       stopped = true;
@@ -406,7 +417,9 @@ export function createSyncClient(options: SyncOptions) {
     if (pollTimer !== null) clearTimer(pollTimer);
     pollTimer = setTimer(() => {
       pollTimer = null;
-      void poll().finally(() => schedulePoll(online ? pollMs : retryMs));
+      // Nobody is looking: coming back to the tab polls at once (onVisible).
+      const hidden = typeof document !== 'undefined' && document.visibilityState === 'hidden';
+      void (hidden ? Promise.resolve() : poll()).finally(() => schedulePoll(!online ? retryMs : isParked() ? parkedPollMs : pollMs));
     }, ms);
   }
 

@@ -10,12 +10,14 @@ import { MacroBar } from '../components/food/MacroBar';
 import { MacroRecommendation } from '../components/food/MacroRecommendation';
 import { PlateBreakdown } from '../components/food/PlateBreakdown';
 import { FoodEntryForm } from '../components/food/FoodEntryForm';
-import { CaloriesHistory } from '../components/food/CaloriesHistory';
 import { formatDate, today } from '../utils/dates';
 import { sumMacros } from '../utils/macros';
 import { goalAt } from '../utils/goalTargets';
 import type { MealType } from '../types';
 import { t } from '../i18n';
+import { lazyChart } from '../shell/lazyChart';
+
+const CaloriesHistory = lazyChart(() => import('../components/food/CaloriesHistory'), 'CaloriesHistory', 240);
 
 const MEALS: MealType[] = ['breakfast', 'lunch', 'dinner', 'snack', 'dessert', 'alcohol', 'other'];
 
@@ -102,9 +104,10 @@ export function FoodLog() {
       </div>
 
       {entries.length > 0 && (
-        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 p-5">
-          <MacroRecommendation consumed={macros} />
-        </div>
+        <MacroRecommendation
+          consumed={macros}
+          className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 p-5"
+        />
       )}
 
       {entries.length > 0 && (

@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter, Route, Navigate } from 'react-router-dom';
 import { Layout } from './components/layout/Layout';
 import { RouteBridge } from './bridge/RouteBridge';
 import { SaudeBridge } from './bridge/SaudeBridge';
@@ -7,17 +7,20 @@ import { BodyProfileListener } from './bridge/BodyProfileListener';
 import { useCabinet, connectLive } from './store/cabinetStore';
 import { useExpiryNotifications } from './hooks/useExpiryNotifications';
 import { useLang } from './i18n/lang';
-import { Feel } from './pages/Feel';
-import { SymptomPage } from './pages/Symptom';
-import { MedicineDetail } from './pages/MedicineDetail';
-import { Review } from './pages/Review';
-import { Cabinet } from './pages/Cabinet';
-import { Add } from './pages/Add';
-import { Expiry } from './pages/Expiry';
-import { Records } from './pages/Records';
-import { DocumentView } from './pages/DocumentView';
-import { Settings } from './pages/Settings';
-import { Ask } from './pages/Ask';
+import { lazyPage } from './shell/lazyPage';
+import { AppRoutes } from './shell/AppRoutes';
+
+const Feel = lazyPage(() => import('./pages/Feel'), 'Feel');
+const SymptomPage = lazyPage(() => import('./pages/Symptom'), 'SymptomPage');
+const MedicineDetail = lazyPage(() => import('./pages/MedicineDetail'), 'MedicineDetail');
+const Review = lazyPage(() => import('./pages/Review'), 'Review');
+const Cabinet = lazyPage(() => import('./pages/Cabinet'), 'Cabinet');
+const Add = lazyPage(() => import('./pages/Add'), 'Add');
+const Expiry = lazyPage(() => import('./pages/Expiry'), 'Expiry');
+const Records = lazyPage(() => import('./pages/Records'), 'Records');
+const DocumentView = lazyPage(() => import('./pages/DocumentView'), 'DocumentView');
+const Settings = lazyPage(() => import('./pages/Settings'), 'Settings');
+const Ask = lazyPage(() => import('./pages/Ask'), 'Ask');
 
 function Boot() {
   useEffect(() => {
@@ -35,7 +38,7 @@ export default function App() {
       <SaudeBridge />
       <RouteBridge />
       <BodyProfileListener />
-      <Routes>
+      <AppRoutes>
         <Route element={<Layout />}>
           <Route index element={<Feel />} />
           <Route path="sintoma/:id" element={<SymptomPage />} />
@@ -50,7 +53,7 @@ export default function App() {
           <Route path="ajustes" element={<Settings />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
-      </Routes>
+      </AppRoutes>
     </BrowserRouter>
   );
 }

@@ -1,6 +1,5 @@
 import { useMemo, useState, useSyncExternalStore } from 'react';
 import { ArrowDownLeft, ChevronDown, ChevronLeft, ChevronRight, ShoppingBag, Send, Trash2, Sparkles } from 'lucide-react';
-import { DailySpendingChart } from '../components/insights/DailySpendingChart';
 import { useFinancialStore } from '../store/financialStore';
 import { useCategoryStore } from '../store/categoryStore';
 import { getMe, personName, subscribeMe } from '../sync/people';
@@ -16,6 +15,9 @@ import { AmountInput } from '../components/shared/AmountInput';
 import { ConfirmDialog } from '../components/shared/ConfirmDialog';
 import type { MonthlyEntry, WalletEarning } from '../types';
 import { t } from '../i18n';
+import { lazyChart } from '../shell/lazyChart';
+
+const DailySpendingChart = lazyChart(() => import('../components/insights/DailySpendingChart'), 'DailySpendingChart', 320);
 
 const INPUT = 'w-full border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500';
 const LABEL = 'block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1';

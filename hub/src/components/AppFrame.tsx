@@ -8,6 +8,7 @@ interface Props {
   title: string;
   initialPath?: string; // reopens the embedded app where it was left, not its root
   theme: Theme;
+  onLoaded?: () => void;
 }
 
 // Plain full-size iframe — the parent controls visibility/positioning via the
@@ -17,7 +18,7 @@ interface Props {
 // only need the *first* URL right after a hub refresh to land in the right
 // place.
 export const AppFrame = forwardRef<HTMLIFrameElement, Props>(function AppFrame(
-  { src, title, initialPath, theme },
+  { src, title, initialPath, theme, onLoaded },
   ref
 ) {
   const fullSrc = useRef(`${src}${initialPath || ''}`).current;
@@ -28,6 +29,7 @@ export const AppFrame = forwardRef<HTMLIFrameElement, Props>(function AppFrame(
     const message: ThemeMessage = { source: ORBIT_MESSAGE_SOURCE, type: THEME_MESSAGE_TYPE, theme };
     e.currentTarget.contentWindow?.postMessage(message, target);
     e.currentTarget.contentWindow?.postMessage({ source: ORBIT_MESSAGE_SOURCE, type: LANG_MESSAGE_TYPE, lang: getLang() }, target);
+    onLoaded?.();
   }
 
   return <iframe ref={ref} src={fullSrc} title={title} onLoad={handleLoad} className="w-full h-full border-0" />;

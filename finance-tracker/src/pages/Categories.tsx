@@ -105,7 +105,7 @@ export function Categories() {
 
             return (
               <div key={cat.id} className="bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 rounded-2xl overflow-hidden">
-                <div className="flex items-center gap-3 px-5 py-4">
+                <div className="flex items-center gap-2 sm:gap-3 px-2 sm:px-5 py-3 sm:py-4">
                   <button onClick={() => toggleExpand(cat.id)} className="text-slate-400 dark:text-slate-500 hover:text-slate-600 hover:dark:text-slate-300">
                     {isOpen ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
                   </button>
@@ -120,12 +120,12 @@ export function Categories() {
                       <span
                         onClick={() => setEntriesTarget({ categoryId: cat.id, label: cat.name })}
                         title={t('bcat.seeEntries')}
-                        className="font-medium text-slate-800 dark:text-slate-100 cursor-pointer hover:underline decoration-dotted"
+                        className="mr-2 font-medium text-slate-800 dark:text-slate-100 cursor-pointer hover:underline decoration-dotted"
                       >
                         {cat.name}
                       </span>
                       {subs.length > 0 && (
-                        <span className="text-xs text-slate-400 dark:text-slate-500 ml-2">{t('bcat.subs', { count: subs.length })}</span>
+                        <span className="text-xs text-slate-400 dark:text-slate-500 inline-block">{t('bcat.subs', { count: subs.length })}</span>
                       )}
                     </div>
                     {(usage.planned > 0 || usage.avulso > 0) && (
@@ -137,7 +137,7 @@ export function Categories() {
                   {total > 0 && (
                     <span className="hidden sm:inline text-sm text-slate-500 dark:text-slate-400 mr-2">{t('bcat.inYear', { amount: formatBRL(total), year })}</span>
                   )}
-                  <div className="flex gap-1">
+                  <div className="flex sm:gap-1">
                     <button
                       onClick={() => setTransferSource({ categoryId: cat.id, label: cat.name })}
                       className="p-1.5 text-slate-400 dark:text-slate-500 hover:text-emerald-600 hover:dark:text-emerald-400 hover:bg-emerald-50 hover:dark:bg-emerald-400/10 rounded-lg transition-colors"

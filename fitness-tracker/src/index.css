@@ -50,3 +50,20 @@
     opacity: 1;
   }
 }
+
+/* Fingers need more room than a mouse: icon buttons and short text buttons get at least 32px on
+   touch screens. In the base layer, so a button that sets its own size keeps it. */
+@layer base {
+  @media (pointer: coarse) {
+    :where(button, a):where(:has(> svg:only-child)):where(:not([class*='h-'])) {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 2rem;
+      min-height: 2rem;
+    }
+    :where(button):where(:not(:empty, [role='switch'], [class*='h-'])) {
+      min-height: 2rem;
+    }
+  }
+}

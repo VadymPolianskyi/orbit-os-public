@@ -100,10 +100,11 @@ export function HabitGrid({ year, month, onEdit, onDelete }: Props) {
               {showHeader && (
                 <div
                   key={`header-${habit.type}`}
-                  className="col-span-full bg-slate-50 dark:bg-slate-800/40 px-3 py-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300 border-b border-slate-100 dark:border-slate-800 sticky left-0"
+                  className="col-span-full bg-slate-50 dark:bg-slate-800/40 px-3 py-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300 border-b border-slate-100 dark:border-slate-800"
                   style={{ gridColumn: `1 / -1` }}
                 >
-                  {habit.type === 'avoid' ? t('habits.toAvoid') : t('habits.toDo')}
+                  {/* The row spans every day of the month: the label itself stays in view, not the row. */}
+                  <span className="sticky left-3">{habit.type === 'avoid' ? t('habits.toAvoid') : t('habits.toDo')}</span>
                 </div>
               )}
               <div

@@ -6,6 +6,7 @@ import { investmentSync, SYNC_ENABLED } from './sync/appSync'
 import { setMe } from './sync/people'
 import { initLang, useLang } from './i18n/lang'
 import { postToHub, isFromHub } from './utils/orbitHub'
+import { onUnpark } from './shell/parked'
 
 // The person's language (EN/PT): follows the hub while embedded, saved per person on the sync server.
 void initLang({ source: 'orbit-investment', postToHub, isFromHub })
@@ -41,7 +42,10 @@ async function start() {
     import('./App.tsx'),
     import('./sync/persistedStores'),
   ])
-  if (SYNC_ENABLED) investmentSync.attach(ALL_PERSISTED_STORES)
+  if (SYNC_ENABLED) {
+    investmentSync.attach(ALL_PERSISTED_STORES)
+    onUnpark(() => void investmentSync.poll()) // opened for the first time: catch up at once
+  }
   // fillCuratedAssetProfiles imports a store, so that one store read localStorage before
   // the migrations ran: re-read every store once more before anything renders.
   else await Promise.all(ALL_PERSISTED_STORES.map((s) => s.persist.rehydrate()))

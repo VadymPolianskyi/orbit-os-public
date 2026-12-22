@@ -7,6 +7,7 @@ import { ToastHost } from '../shared/ToastHost';
 import { activeNav } from './nav';
 import { useT } from '../../i18n';
 import { useCabinet } from '../../store/cabinetStore';
+import { PageSuspense } from '../../shell/PageSuspense';
 
 export function Layout() {
   const { pathname } = useLocation();
@@ -36,9 +37,11 @@ export function Layout() {
         {!loaded || !hasData ? (
           <div className="flex items-center justify-center py-32 text-sm text-slate-500 dark:text-slate-450">{loaded ? t('alert.offline') : t('general.loading')}</div>
         ) : (
-          <div key={pathname} className="animate-page-in mx-auto max-w-5xl">
-            <Outlet />
-          </div>
+          <PageSuspense>
+            <div key={pathname} className="animate-page-in mx-auto max-w-5xl">
+              <Outlet />
+            </div>
+          </PageSuspense>
         )}
       </main>
       <MobileTabs />

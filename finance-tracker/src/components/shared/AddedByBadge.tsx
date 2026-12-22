@@ -8,7 +8,7 @@ export function AddedByBadge({ personId, size = 'sm' }: { personId?: string; siz
   useSyncExternalStore(subscribeMe, getMe);
   if (!personId) return null;
   const name = personName(personId);
-  const dim = size === 'xs' ? 'h-4 min-w-4 text-[8px]' : 'h-5 min-w-5 text-[9px]';
+  const dim = size === 'xs' ? 'h-4 min-w-4 text-[9px]' : 'h-5 min-w-5 text-[9px]';
   return (
     <span
       className={`inline-flex ${dim} shrink-0 items-center justify-center rounded-full px-1 font-semibold leading-none text-white`}

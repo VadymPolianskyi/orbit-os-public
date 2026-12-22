@@ -1,4 +1,3 @@
-import { PieChart, Pie, Cell } from 'recharts';
 import { t } from '../../i18n';
 
 interface Props {
@@ -11,25 +10,17 @@ export function CalorieSummary({ consumed, goal }: Props) {
   const over = consumed > goal ? consumed - goal : 0;
   const pct = goal > 0 ? Math.min(100, Math.round((consumed / goal) * 100)) : 0;
 
-  const data = goal > 0
-    ? [
-        { value: Math.min(consumed, goal) },
-        { value: remaining + over },
-      ]
-    : [{ value: 1 }];
-
-  const color = consumed > goal ? '#f97316' : '#f97316';
-  const bgColor = consumed > goal ? '#fecaca' : '#e2e8f0';
+  // The orange arc's share of the ring: eaten of the goal, or the goal of what was eaten once over it.
+  const share = goal > 0 ? Math.min(consumed, goal) / Math.max(consumed, goal) : 1;
+  const bgColor = over > 0 ? '#fecaca' : '#e2e8f0';
 
   return (
     <div className="flex items-center gap-4">
       <div className="relative w-20 h-20 flex-shrink-0">
-        <PieChart width={80} height={80}>
-          <Pie data={data} cx={35} cy={35} innerRadius={26} outerRadius={36} startAngle={90} endAngle={-270} dataKey="value" strokeWidth={0}>
-            <Cell fill={color} />
-            <Cell fill={bgColor} />
-          </Pie>
-        </PieChart>
+        <svg width={80} height={80} fill="none" strokeWidth={10} aria-hidden="true">
+          <circle cx={40} cy={40} r={31} stroke={bgColor} />
+          <circle cx={40} cy={40} r={31} stroke="#f97316" pathLength={1} strokeDasharray={`${share} 1`} transform="rotate(-90 40 40)" />
+        </svg>
         <span className="absolute inset-0 flex items-center justify-center text-xs font-bold text-slate-700 dark:text-slate-200">
           {pct}%
         </span>

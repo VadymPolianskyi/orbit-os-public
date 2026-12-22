@@ -1,25 +1,28 @@
-import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import { BrowserRouter, Route } from 'react-router-dom';
 import { GoalsBridge } from './bridge/GoalsBridge';
 import { RouteBridge } from './bridge/RouteBridge';
 import { Layout } from './components/layout/Layout';
-import { Roadmap } from './pages/Roadmap';
-import { Habits } from './pages/Habits';
-import { Progress } from './pages/Progress';
-import { Settings } from './pages/Settings';
+import { lazyPage } from './shell/lazyPage';
+import { AppRoutes } from './shell/AppRoutes';
+
+const Roadmap = lazyPage(() => import('./pages/Roadmap'), 'Roadmap');
+const Habits = lazyPage(() => import('./pages/Habits'), 'Habits');
+const Progress = lazyPage(() => import('./pages/Progress'), 'Progress');
+const Settings = lazyPage(() => import('./pages/Settings'), 'Settings');
 
 export default function App() {
   return (
     <BrowserRouter>
       <GoalsBridge />
       <RouteBridge />
-      <Routes>
+      <AppRoutes>
         <Route element={<Layout />}>
           <Route index element={<Roadmap />} />
           <Route path="habits" element={<Habits />} />
           <Route path="progress" element={<Progress />} />
           <Route path="settings" element={<Settings />} />
         </Route>
-      </Routes>
+      </AppRoutes>
     </BrowserRouter>
   );
 }

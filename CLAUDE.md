@@ -406,7 +406,8 @@ live summary object for the hub's own Dashboard cards, on every relevant state c
 This is why `hub/src/App.tsx` keeps finance, investment, fitness, goals, and saude iframes all
 **permanently mounted** (CSS-hidden off-screen when not the active tab, `FRAME_HIDDEN`
 vs `FRAME_VISIBLE`) — the push has to keep flowing even while you're looking at a
-different tab. (Only habits/events used to be genuinely on-demand-mounted, back when
+different tab. An app that was never opened runs **parked**: only its bridges, no pages or
+charts (§ Fast opening). (Only habits/events used to be genuinely on-demand-mounted, back when
 habits was the old HTTP-polled `tracker` app — confirmed directly against the current
 `Shell()` JSX, since this doc previously claimed fitness was on-demand too, which the
 code doesn't actually do.)
@@ -522,7 +523,39 @@ it with a postMessage-pushed `GoalsSummary`, same as finance/investment/fitness.
 | Change an AI helper: prompt, model, budget | `ai-server/`; the figures it gets are each app's `*Facts()` function |
 | Change event discovery/saving | `event-scout/` (frontend) and `event-scout/server/` (backend) |
 
+## Fast opening (parked apps, lazy pages)
+
+The hub opens five apps to show its home page, on a phone too, so an app nobody is looking at must
+cost little.
+
+- **`src/shell/` is identical in Finança, Investments, Fitness, Goals and Saúde** (edit one, copy
+  to the others), and so is `i18n/dict/shell.ts`. `parked.ts`: the hub keeps an app that hasn't
+  been opened in a **1x1 px iframe**, and that size is the whole signal: `useParked()` is true, and
+  `App.tsx` mounts only the bridges and listeners. The first time the frame gets a real size the
+  app wakes up and stays awake. `appSync.ts` polls every 60 s while parked (10 s awake) and not at
+  all in a hidden browser tab; `main.tsx` polls at once on waking.
+- **Pages load on demand** (`lazyPage` in each `App.tsx`; the rest are fetched in idle time by
+  `warmPages`), **charts when they come near the screen** (`lazyChart(load, name, height)`: the
+  height reserves their space), **modals on first use** (`lazyModal`). recharts must never be
+  imported statically by a page. A page chunk missing after a deploy reloads the app once.
+- **`bootPreload.ts`** (identical in the five; Saúde uses only its `vendorChunks`) preloads the
+  chunks `main.tsx` imports after `boot()`, and **fails the build if a store ends up in the
+  entry's static imports**: stores must load after the sync boot (§ Accounts and sync).
+- **Hub**: `useFrameQueue` starts the app you opened first and the rest one at a time.
+  `useSummaryBridge` keeps each app's last summary in localStorage
+  (`utils/summaryCache.ts`, dropped when another person signs in), so the home page shows numbers
+  at once and refreshes them as the apps answer.
+
 ## Tablets and phones
+
+- **Hub top bar.** All seven destinations always fit: a seven-column grid with 44px buttons, icons
+  alone on phones, icon over label from `sm`, inline from `xl`. Below `xl` the language, theme,
+  refresh and sign-out are in the avatar's menu (`AccountMenu.tsx`). Nothing may be added beside
+  the grid on a phone. The hub can be installed to the home screen (`public/manifest.webmanifest`).
+- **Touch targets.** Each `index.css` gives icon buttons and text buttons at least 32px under
+  `@media (pointer: coarse)`, in the base layer. A button with its own `h-*` class keeps its size.
+- **Menu bar on top.** The menu bar is `z-[35]`: above any page's sticky header (`z-20`), below
+  drawers and modals (`layout/stacking.test.ts`). A scroll box with sticky cells gets `isolate`.
 
 - **Keyboard.** On iPad/iPhone the on-screen keyboard covers a fixed iframe. While it is open the hub
   fits the visible app frame to the visual viewport (`hub/src/utils/keyboardFrame.ts` +
@@ -544,11 +577,12 @@ it with a postMessage-pushed `GoalsSummary`, same as finance/investment/fitness.
   - Never a bare `grid-cols-3/4`: start at 1 or 2 columns and widen from `sm:`/`md:`.
   - Header rows with buttons get `flex-wrap`. Tab strips and chip rows scroll sideways
     (`overflow-x-auto`, children `shrink-0 whitespace-nowrap`). Wide tables scroll inside their card
-    (`overflow-x-auto`, never `overflow-hidden`), or hide secondary columns (`hidden sm:table-cell`).
+    (`overflow-x-auto`, never `overflow-hidden`), or hide secondary columns (`hidden sm:table-cell`)
+    and show them as a second line in the cell (Investments' `TransactionLog.tsx`).
   - Donuts with labels beside the ring switch to a list under it on a narrow card
     (`DistributionPieChart`/`NestedDonut` below 400px, `AllocationPieChart` below 640px).
   - What a phone is opened for comes first. Finança's Dashboard puts A pagar and Poupança before its
-    charts, which fold behind "Mostrar gráficos do mês"; Orçamento hides its monthly chart; Fitness
+    charts, which fold behind "Mostrar gráficos do mês"; Fitness
     Today puts Health Metrics last and Food Log hides its 30-day chart (Progress has it).
 - **Hover-only actions.** Row actions revealed by `opacity-0 group-hover:opacity-100` (edit, delete)
   are shown on touch screens by a `@media (hover: none)` rule in each `index.css`. Hover tooltips are

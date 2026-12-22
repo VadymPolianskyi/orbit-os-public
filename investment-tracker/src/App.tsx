@@ -1,4 +1,4 @@
-import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import { BrowserRouter, Route } from 'react-router-dom';
 import { ParentBridge } from './components/shared/ParentBridge';
 import { SavingsBridge } from './components/shared/SavingsBridge';
 import { HistoryRebuilder } from './components/shared/HistoryRebuilder';
@@ -7,15 +7,19 @@ import { AutoBackup } from './components/shared/AutoBackup';
 import { LinkedLegRepair } from './components/shared/LinkedLegRepair';
 import { SalaryReceiptListener } from './components/income/SalaryReceiptListener';
 import { Layout } from './components/layout/Layout';
-import { Dashboard } from './pages/Dashboard';
-import { TransactionLog } from './pages/TransactionLog';
-import { AssetClassPage } from './pages/AssetClassPage';
-import { AssetDetailPage } from './pages/AssetDetailPage';
-import { WalletsAssets } from './pages/WalletsAssets';
-import { IncomePage } from './pages/IncomePage';
-import { DividendsPage } from './pages/DividendsPage';
-import { PlanPage } from './pages/PlanPage';
-import { AdvisorPage } from './pages/AdvisorPage';
+import { LivePricer } from './components/shared/LivePricer';
+import { lazyPage } from './shell/lazyPage';
+import { AppRoutes } from './shell/AppRoutes';
+
+const Dashboard = lazyPage(() => import('./pages/Dashboard'), 'Dashboard');
+const TransactionLog = lazyPage(() => import('./pages/TransactionLog'), 'TransactionLog');
+const AssetClassPage = lazyPage(() => import('./pages/AssetClassPage'), 'AssetClassPage');
+const AssetDetailPage = lazyPage(() => import('./pages/AssetDetailPage'), 'AssetDetailPage');
+const WalletsAssets = lazyPage(() => import('./pages/WalletsAssets'), 'WalletsAssets');
+const IncomePage = lazyPage(() => import('./pages/IncomePage'), 'IncomePage');
+const DividendsPage = lazyPage(() => import('./pages/DividendsPage'), 'DividendsPage');
+const PlanPage = lazyPage(() => import('./pages/PlanPage'), 'PlanPage');
+const AdvisorPage = lazyPage(() => import('./pages/AdvisorPage'), 'AdvisorPage');
 
 export default function App() {
   return (
@@ -27,7 +31,7 @@ export default function App() {
       <AutoBackup />
       <LinkedLegRepair />
       <SalaryReceiptListener />
-      <Routes>
+      <AppRoutes parked={<LivePricer />}>
         <Route element={<Layout />}>
           <Route index element={<Dashboard />} />
           <Route path="log" element={<TransactionLog />} />
@@ -45,7 +49,7 @@ export default function App() {
           <Route path="plan" element={<PlanPage />} />
           <Route path="settings" element={<WalletsAssets />} />
         </Route>
-      </Routes>
+      </AppRoutes>
     </BrowserRouter>
   );
 }

@@ -97,8 +97,8 @@ export function ClassOverviewCard({ balanceLabel, balanceUSD, balanceNative, pnl
 
       {showReturns && (
         <div className={`min-w-0 ${pnl || balanceUSD !== undefined ? 'md:border-l md:border-slate-100 md:dark:border-slate-800 md:pl-8 border-t md:border-t-0 border-slate-100 dark:border-slate-800 pt-4 md:pt-0' : ''}`}>
-          <div className="flex items-center justify-between gap-3 mb-1">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300">
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 mb-1">
+            <div className="flex items-center gap-1.5 text-xs font-semibold whitespace-nowrap text-slate-600 dark:text-slate-300">
               {returnsTitle ?? t('assets.overview.yearlyReturn')}
               {returnsNote && (
                 <span className="relative group">
@@ -110,7 +110,7 @@ export function ClassOverviewCard({ balanceLabel, balanceUSD, balanceNative, pnl
               )}
             </div>
             {shown && (
-              <div className="text-[11px] tabular-nums text-slate-500 dark:text-slate-400 text-right truncate">
+              <div className="text-[11px] tabular-nums text-slate-500 dark:text-slate-400 sm:text-right">
                 <span className="font-semibold text-slate-700 dark:text-slate-200">{shown.label}</span>
                 {' '}
                 <span className={`font-semibold ${tone(shown.returnPct)}`}>{shown.returnPct === null ? '—' : signedPct(shown.returnPct)}</span>

@@ -1,6 +1,5 @@
-import { useEffect, useState } from 'react';
 import type { FinanceSummary } from '../types';
-import { isTrustedOrigin } from '../utils/origin';
+import { useSummaryBridge } from './useSummaryBridge';
 
 const EMPTY: FinanceSummary = {
   loaded: false,
@@ -25,18 +24,4 @@ const EMPTY: FinanceSummary = {
 // finance-tracker has no backend (localStorage-only, by design), so its data
 // can't be fetched cross-origin — its embedded iframe posts a summary via
 // window.postMessage instead, whenever it's mounted and its data changes.
-export function useFinanceBridge() {
-  const [summary, setSummary] = useState<FinanceSummary>(EMPTY);
-
-  useEffect(() => {
-    function onMessage(e: MessageEvent) {
-      if (!isTrustedOrigin(e.origin)) return;
-      if (!e.data || e.data.source !== 'finance-tracker' || e.data.type !== 'summary') return;
-      setSummary({ ...EMPTY, ...e.data.payload, loaded: true, error: null });
-    }
-    window.addEventListener('message', onMessage);
-    return () => window.removeEventListener('message', onMessage);
-  }, []);
-
-  return summary;
-}
+export const useFinanceBridge = () => useSummaryBridge<FinanceSummary>('finance', 'finance-tracker', EMPTY);

@@ -3,6 +3,7 @@
 // CLAUDE.md § Accounts and sync.
 import { createSyncClient, type Doc } from './syncClient';
 import { HABIT_STORE_VERSION } from '../store/habitStoreVersion';
+import { isParked } from '../shell/parked';
 
 /** Every persisted store of this app. Attachments (IndexedDB) and nav state stay on the device. */
 export const GOALS_SYNC_KEYS = ['goals-roadmap', 'goals-habits'];
@@ -33,6 +34,7 @@ export function devUserOverride(): string | null {
 
 export const goalsSync = createSyncClient({
   app: 'goals',
+  isParked,
   kind: 'person',
   keys: GOALS_SYNC_KEYS,
   emptyDoc: GOALS_EMPTY_DOC,

@@ -10,10 +10,12 @@ import { getCurrentYearMonth } from '../../utils/dateUtils';
 import { PayModal } from './PayModal';
 import { EntryForm } from './EntryForm';
 import { MoveEntryModal } from './MoveEntryModal';
-import { TrendModal } from './TrendModal';
 import { ConfirmDeleteEntry } from './ConfirmDeleteEntry';
 import { AddedByBadge } from '../shared/AddedByBadge';
 import { t } from '../../i18n';
+import { lazyModal } from '../../shell/lazyChart';
+
+const TrendModal = lazyModal(() => import('./TrendModal'), 'TrendModal');
 
 interface Props {
   entry: MonthlyEntry;

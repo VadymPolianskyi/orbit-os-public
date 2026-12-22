@@ -138,7 +138,7 @@ export function MenuBar({ onMenu }: { onMenu: () => void }) {
   const { pathname } = useLocation();
   const current = activeNav(pathname);
   return (
-    <header className="sticky top-0 z-20 flex items-center gap-2 h-12 px-4 md:px-3 bg-white/90 dark:bg-slate-900/90 backdrop-blur border-b border-slate-100 dark:border-slate-800">
+    <header className="sticky top-0 z-[35] flex items-center gap-2 h-12 px-4 md:px-3 bg-white/90 dark:bg-slate-900/90 backdrop-blur border-b border-slate-100 dark:border-slate-800">
       <button
         onClick={onMenu}
         aria-label={t('layout.openMenu')}

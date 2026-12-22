@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import { ChevronLeft, ChevronRight, Target } from 'lucide-react';
 import { useFinancialStore } from '../store/financialStore';
 import { useCategoryStore } from '../store/categoryStore';
-import { TrendModal } from '../components/budget/TrendModal';
 import { EntryForm } from '../components/budget/EntryForm';
 import {
   TAX_TYPES,
@@ -17,6 +16,9 @@ import { normalizeName } from '../utils/normalizeName';
 import { formatBRL, monthName, monthNameFull } from '../utils/formatters';
 import { getCurrentYearMonth, yearRange } from '../utils/dateUtils';
 import { t } from '../i18n';
+import { lazyModal } from '../shell/lazyChart';
+
+const TrendModal = lazyModal(() => import('../components/budget/TrendModal'), 'TrendModal');
 
 const TAX_TYPE = TAX_TYPES[0]; // "Receita Federal" — the only tracked/predicted tax
 

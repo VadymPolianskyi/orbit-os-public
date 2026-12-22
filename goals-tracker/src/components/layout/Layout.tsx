@@ -7,6 +7,7 @@ import { CommandPalette } from '../shared/CommandPalette';
 import { CompletionWatcher } from '../shared/CompletionWatcher';
 import { NAV } from './nav';
 import { t } from '../../i18n';
+import { PageSuspense } from '../../shell/PageSuspense';
 
 export function Layout() {
   const { pathname } = useLocation();
@@ -29,9 +30,11 @@ export function Layout() {
       <MobileBar />
       <main id="main" className="md:ml-16 nav:ml-56 min-w-0 px-4 pt-4 pb-28 md:p-6 lg:p-8 min-h-screen">
         {/* Re-keyed per route so every page fades/slides in instead of snapping. */}
-        <div key={pathname} className="animate-page-in">
-          <Outlet />
-        </div>
+        <PageSuspense>
+          <div key={pathname} className="animate-page-in">
+            <Outlet />
+          </div>
+        </PageSuspense>
       </main>
       <MobileTabs />
       <ToastHost />

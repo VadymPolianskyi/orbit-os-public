@@ -1352,13 +1352,13 @@ export function AssetClassPage({ assetClass }: { assetClass: AssetClass }) {
           {/* Trend is always whole-class history (from Snapshot totals), never
               per-wallet — showing it under a specific wallet tab would look
               like that wallet's own trend when it isn't, so it's "All"-only. */}
-          <div className={`grid ${selectedWalletId ? 'grid-cols-2' : 'grid-cols-3'} gap-5 mb-5`}>
+          <div className={`grid ${selectedWalletId ? 'md:grid-cols-2' : 'md:grid-cols-3'} gap-5 mb-5`}>
             <div className="bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 rounded-2xl p-4">
               <h2 className="text-sm font-semibold text-slate-700 dark:text-slate-200 mb-2">{tr('classPage.distribution')}</h2>
               <DistributionPieChart data={distribution} />
             </div>
             {!selectedWalletId ? (
-              <div className="col-span-2 bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 rounded-2xl p-4">
+              <div className="min-w-0 md:col-span-2 bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 rounded-2xl p-4">
                 <div className="flex items-center justify-between mb-2">
                   <h2 className="text-sm font-semibold text-slate-700 dark:text-slate-200">{tr('classPage.valueFlow')}</h2>
                   <PeriodSelector value={trendPeriod} onChange={setTrendPeriod} />
@@ -1437,7 +1437,7 @@ export function AssetClassPage({ assetClass }: { assetClass: AssetClass }) {
                   </button>
                 </div>
               )}
-              <div className="max-md:overflow-x-auto">
+              <div className="max-xl:overflow-x-auto">
               <table className="w-full text-sm border-separate border-spacing-0 [&_tbody_td]:border-b [&_tbody_td]:border-slate-100 dark:[&_tbody_td]:border-slate-800/60">
                 <thead>
                   <tr className="border-b border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/50">
@@ -2011,14 +2011,14 @@ function ComparisonView({
       <CurrencyExposureCard data={currencySplit} />
 
       {/* Charts */}
-      <div className={`grid ${isCrypto ? 'grid-cols-3' : 'grid-cols-1'} gap-5 mb-5`}>
+      <div className={`grid ${isCrypto ? 'md:grid-cols-3' : ''} gap-5 mb-5`}>
         {isCrypto && (
           <div className="bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 rounded-2xl p-4">
             <h2 className="text-sm font-semibold text-slate-700 dark:text-slate-200 mb-2">{tr('classPage.allocation')}</h2>
             <DistributionPieChart data={assetAllocation} />
           </div>
         )}
-        <div className={`${isCrypto ? 'col-span-2' : ''} bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 rounded-2xl p-4`}>
+        <div className={`${isCrypto ? 'md:col-span-2' : ''} min-w-0 bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 rounded-2xl p-4`}>
           <div className="flex items-center justify-between mb-2">
             <h2 className="text-sm font-semibold text-slate-700 dark:text-slate-200">{tr('classPage.valueFlow')}</h2>
             <PeriodSelector value={trendPeriod} onChange={setTrendPeriod} />
@@ -2105,7 +2105,7 @@ function ComparisonView({
               <h2 className="text-sm font-semibold text-slate-700 dark:text-slate-200">{tr('classPage.positions')}</h2>
               <span className="text-[11px] text-slate-400 dark:text-slate-500">{tr('classPage.largestFirst', { count: sorted.length })}</span>
             </div>
-            <div className="max-md:overflow-x-auto">
+            <div className="max-xl:overflow-x-auto">
               <table className="w-full text-sm border-separate border-spacing-0 [&_tbody_td]:border-b [&_tbody_td]:border-slate-100 dark:[&_tbody_td]:border-slate-800/60">
                 <thead>
                   <tr className="border-b border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/50">

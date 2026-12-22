@@ -79,13 +79,19 @@ owns everything after that).
 
 ## Iframe embedding architecture
 
+**Three frame states** (`App.tsx` `FRAMES`): an app not opened yet is `FRAME_PARKED` (1x1 px, runs
+only its bridges); once opened it is `FRAME_VISIBLE`, then `FRAME_HIDDEN`, which keeps the full size
+so coming back needs no new layout. `hooks/useFrameQueue.ts` decides when each frame gets its `src`
+(the opened app first, the rest one by one). The five summary hooks are thin wrappers over
+`hooks/useSummaryBridge.ts`, which also remembers the last summary (`utils/summaryCache.ts`). See
+root CLAUDE.md § Fast opening.
+
 This is the part that's specific to hub and worth understanding before touching
 `App.tsx`. Everything below lives in `Shell()`, `src/App.tsx`.
 
 - **Two positioning styles, not two component types** — `FRAME_VISIBLE` and
   `FRAME_HIDDEN` are just CSS: visible is `position: fixed` filling the viewport below
-  the header; hidden is `position: absolute`, shoved off-screen to `left: -9999px`,
-  sized `1x1`, `opacity: 0`. Every always-mounted `AppFrame` is rendered unconditionally
+  the header; hidden is shoved off-screen (parked frames are `1x1`, visited ones keep their size). Every always-mounted `AppFrame` is rendered unconditionally
   in the JSX — which style applies is decided per-render by comparing `view` to that
   frame's app id.
 - **Finance, Investment, Fitness, Goals, and Saúde are always mounted, full stop** — they

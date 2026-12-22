@@ -1,6 +1,5 @@
-import { useEffect, useState } from 'react';
 import type { GoalsSummary } from '../types';
-import { isTrustedOrigin } from '../utils/origin';
+import { useSummaryBridge } from './useSummaryBridge';
 
 const EMPTY: GoalsSummary = {
   loaded: false,
@@ -18,18 +17,4 @@ const EMPTY: GoalsSummary = {
 // Goals has no backend — pure postMessage push, same pattern as
 // useFitnessBridge/useInvestmentBridge. Replaces the old useHabitsData, which
 // polled the legacy habit tracker's Express API directly.
-export function useGoalsBridge() {
-  const [summary, setSummary] = useState<GoalsSummary>(EMPTY);
-
-  useEffect(() => {
-    function onMessage(e: MessageEvent) {
-      if (!isTrustedOrigin(e.origin)) return;
-      if (!e.data || e.data.source !== 'orbit-goals' || e.data.type !== 'summary') return;
-      setSummary({ ...EMPTY, ...e.data.payload, loaded: true });
-    }
-    window.addEventListener('message', onMessage);
-    return () => window.removeEventListener('message', onMessage);
-  }, []);
-
-  return summary;
-}
+export const useGoalsBridge = () => useSummaryBridge<GoalsSummary>('goals', 'orbit-goals', EMPTY);

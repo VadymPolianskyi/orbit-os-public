@@ -163,7 +163,7 @@ export function Roadmap() {
           <h1 className="sr-only md:not-sr-only text-2xl font-bold text-slate-800 dark:text-slate-100">{t('roadmap.page.title')}</h1>
           <p className="text-sm text-slate-600 dark:text-slate-300 md:mt-0.5">{subtitle}</p>
         </div>
-        <div className="flex items-center gap-2 flex-shrink-0">
+        <div className="flex flex-wrap items-center gap-2 min-w-0">
           <div role="group" aria-label={t('roadmap.page.view')} className="flex p-0.5 rounded-lg bg-slate-100 dark:bg-slate-800">
             {([['map', t('roadmap.page.map'), Orbit], ['list', t('roadmap.page.list'), ListTree]] as const).map(([value, label, Icon]) => (
               <button

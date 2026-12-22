@@ -6,6 +6,8 @@ import { t, type TKey } from '../../i18n';
 
 interface Props {
   consumed: MacroTotals;
+  /** The box around it: nothing at all is drawn while there are no targets yet. */
+  className?: string;
 }
 
 const ROWS: { key: 'proteinG' | 'carbsG' | 'fatG'; consumedKey: 'protein' | 'carbs' | 'fat'; label: TKey; colorClass: string }[] = [
@@ -14,7 +16,7 @@ const ROWS: { key: 'proteinG' | 'carbsG' | 'fatG'; consumedKey: 'protein' | 'car
   { key: 'fatG', consumedKey: 'fat', label: 'food.fat', colorClass: 'bg-rose-400' },
 ];
 
-export function MacroRecommendation({ consumed }: Props) {
+export function MacroRecommendation({ consumed, className = '' }: Props) {
   const metrics = useHealthMetrics();
   const goal = useBodyStore((s) => s.profile.bodyGoal);
 
@@ -22,7 +24,7 @@ export function MacroRecommendation({ consumed }: Props) {
   const targets = metrics.macroTargets;
 
   return (
-    <div className="space-y-2.5">
+    <div className={`space-y-2.5 ${className}`}>
       <p className="text-xs font-medium text-slate-500 dark:text-slate-400">{t('food.recommendedBalance')}</p>
       {ROWS.map((row) => {
         const target = targets[row.key];

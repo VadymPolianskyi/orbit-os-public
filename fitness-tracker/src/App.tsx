@@ -1,4 +1,4 @@
-import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import { BrowserRouter, Route } from 'react-router-dom';
 import { FitnessBridge } from './bridge/FitnessBridge';
 import { BodyProfileBridge } from './bridge/BodyProfileBridge';
 import { RouteBridge } from './bridge/RouteBridge';
@@ -6,16 +6,19 @@ import { useWorkoutSync } from './hooks/useWorkoutSync';
 import { Layout } from './components/layout/Layout';
 import { useSyncStatus } from './sync/useSyncStatus';
 import { BODY_PROFILE_PERSON, isOwnDataOf, SYNC_ENABLED, WORKOUT_SYNC_PERSON } from './sync/appSync';
-import { Today } from './pages/Today';
-import { FoodLog } from './pages/FoodLog';
-import { Workouts } from './pages/Workouts';
-import { Body } from './pages/Body';
-import { Supplements } from './pages/Supplements';
-import { Goals } from './pages/Goals';
-import { Progress } from './pages/Progress';
-import { Settings } from './pages/Settings';
-import { Recipes } from './pages/Recipes';
-import { Coach } from './pages/Coach';
+import { lazyPage } from './shell/lazyPage';
+import { AppRoutes } from './shell/AppRoutes';
+
+const Today = lazyPage(() => import('./pages/Today'), 'Today');
+const FoodLog = lazyPage(() => import('./pages/FoodLog'), 'FoodLog');
+const Workouts = lazyPage(() => import('./pages/Workouts'), 'Workouts');
+const Body = lazyPage(() => import('./pages/Body'), 'Body');
+const Supplements = lazyPage(() => import('./pages/Supplements'), 'Supplements');
+const Goals = lazyPage(() => import('./pages/Goals'), 'Goals');
+const Progress = lazyPage(() => import('./pages/Progress'), 'Progress');
+const Settings = lazyPage(() => import('./pages/Settings'), 'Settings');
+const Recipes = lazyPage(() => import('./pages/Recipes'), 'Recipes');
+const Coach = lazyPage(() => import('./pages/Coach'), 'Coach');
 
 /** Only the person whose iPhone feeds the queue imports Apple Health workouts. */
 function WorkoutSync() {
@@ -34,7 +37,7 @@ export default function App() {
       {!viewing && <FitnessBridge />}
       {isOwnDataOf(status, BODY_PROFILE_PERSON) && <BodyProfileBridge />}
       <RouteBridge />
-      <Routes>
+      <AppRoutes>
         <Route element={<Layout />}>
           <Route index element={<Today />} />
           <Route path="food" element={<FoodLog />} />
@@ -47,7 +50,7 @@ export default function App() {
           <Route path="progress" element={<Progress />} />
           <Route path="settings" element={<Settings />} />
         </Route>
-      </Routes>
+      </AppRoutes>
     </BrowserRouter>
   );
 }

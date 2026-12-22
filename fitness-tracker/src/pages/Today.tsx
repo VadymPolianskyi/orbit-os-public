@@ -10,7 +10,7 @@ import { PlateBreakdown } from '../components/food/PlateBreakdown';
 import { HealthMetrics } from '../components/body/HealthMetrics';
 import { GoalMiniList } from '../components/goals/GoalMiniList';
 import { CoachStrip } from '../components/coach/CoachStrip';
-import { CATEGORY_COLORS, CATEGORY_LABELS, describeBreakdown } from '../data/foodCategories';
+import { CATEGORY_COLORS, CATEGORY_LABELS, describeBreakdown, mealLabel } from '../data/foodCategories';
 import { FoodEntryForm } from '../components/food/FoodEntryForm';
 import { WorkoutCard } from '../components/workouts/WorkoutCard';
 import { WorkoutForm } from '../components/workouts/WorkoutForm';
@@ -58,9 +58,7 @@ export function Today() {
           </div>
         )}
         {foodEntries.length > 0 && (
-          <div className="mt-4 pt-4 border-t border-slate-100 dark:border-slate-800">
-            <MacroRecommendation consumed={macros} />
-          </div>
+          <MacroRecommendation consumed={macros} className="mt-4 pt-4 border-t border-slate-100 dark:border-slate-800" />
         )}
         {foodEntries.length > 0 && (
           <div className="mt-4 pt-4 border-t border-slate-100 dark:border-slate-800">
@@ -94,7 +92,7 @@ export function Today() {
                     title={entry.categoryBreakdown ? describeBreakdown(entry.categoryBreakdown) : CATEGORY_LABELS[entry.category ?? 'other']}
                   />
                   <span className="text-sm font-medium text-slate-700 dark:text-slate-200">{entry.name}</span>
-                  <span className="ml-1 text-xs text-slate-400 dark:text-slate-500 capitalize">{entry.meal}</span>
+                  <span className="ml-1 text-xs text-slate-400 dark:text-slate-500">{mealLabel(entry.meal)}</span>
                 </div>
                 <span className="text-sm font-semibold text-orange-600 dark:text-orange-400">{entry.calories} kcal</span>
               </div>

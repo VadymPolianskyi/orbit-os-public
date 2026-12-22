@@ -1,6 +1,5 @@
-import { useEffect, useState } from 'react';
 import type { SaudeSummary } from '../types';
-import { isTrustedOrigin } from '../utils/origin';
+import { useSummaryBridge } from './useSummaryBridge';
 
 const EMPTY: SaudeSummary = {
   loaded: false,
@@ -19,18 +18,4 @@ const EMPTY: SaudeSummary = {
 // Saúde has its own server, but only its own frontend talks to it — the hub
 // gets the summary the same way as finance/investment/fitness/goals: a
 // postMessage push from the always-mounted iframe.
-export function useSaudeBridge() {
-  const [summary, setSummary] = useState<SaudeSummary>(EMPTY);
-
-  useEffect(() => {
-    function onMessage(e: MessageEvent) {
-      if (!isTrustedOrigin(e.origin)) return;
-      if (!e.data || e.data.source !== 'orbit-saude' || e.data.type !== 'summary') return;
-      setSummary({ ...EMPTY, ...e.data.payload, loaded: true });
-    }
-    window.addEventListener('message', onMessage);
-    return () => window.removeEventListener('message', onMessage);
-  }, []);
-
-  return summary;
-}
+export const useSaudeBridge = () => useSummaryBridge<SaudeSummary>('saude', 'orbit-saude', EMPTY);

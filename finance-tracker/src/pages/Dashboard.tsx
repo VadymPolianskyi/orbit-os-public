@@ -11,8 +11,6 @@ import { SavingsProgress } from '../components/dashboard/SavingsProgress';
 import { SalaryModal } from '../components/dashboard/SalaryModal';
 import { QuickExpenseForm } from '../components/dashboard/QuickExpenseForm';
 import { UnplannedBudgetCard } from '../components/dashboard/UnplannedBudgetCard';
-import { ExpectedVsActualChart } from '../components/dashboard/ExpectedVsActualChart';
-import { MoneyFlowSection } from '../components/flow/MoneyFlowSection';
 import { EntryForm } from '../components/budget/EntryForm';
 import { getCurrentYearMonth, daysRemainingInMonth } from '../utils/dateUtils';
 import { monthNameFull } from '../utils/formatters';
@@ -22,6 +20,10 @@ import { useCaixinhaFlow } from '../hooks/useCaixinhaFlow';
 import { CaixinhasStrip } from '../components/caixinhas/CaixinhasStrip';
 import { AdvisorStrip } from '../components/advisor/AdvisorStrip';
 import { t } from '../i18n';
+import { lazyChart } from '../shell/lazyChart';
+
+const MoneyFlowSection = lazyChart(() => import('../components/flow/MoneyFlowSection'), 'MoneyFlowSection', 700);
+const ExpectedVsActualChart = lazyChart(() => import('../components/dashboard/ExpectedVsActualChart'), 'ExpectedVsActualChart', 300);
 
 export function Dashboard() {
   const { year: cy, month: cm } = getCurrentYearMonth();

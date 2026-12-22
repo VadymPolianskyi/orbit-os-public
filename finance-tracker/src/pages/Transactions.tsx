@@ -33,7 +33,7 @@ export function Transactions() {
     <div>
       {/* The pages below pull their sticky header up by the page padding (-mt-3/6/8): the
           margin under the tabs matches it, so that header starts under the tabs, never over them. */}
-      <div role="tablist" aria-label={t('tx.switch')} className="relative z-30 mb-3 sm:mb-6 lg:mb-8 grid grid-cols-2 gap-2 sm:gap-3">
+      <div role="tablist" aria-label={t('tx.switch')} className="relative z-30 mb-6 sm:mb-9 lg:mb-11 grid grid-cols-2 gap-2 sm:gap-3">
         {opts.map(({ id, label, hint, Icon }) => {
           const on = view === id;
           return (

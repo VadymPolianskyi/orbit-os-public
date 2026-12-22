@@ -20,5 +20,5 @@
     "erasableSyntaxOnly": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["vite.config.ts", "vitest.config.ts", "vite-backup"]
+  "include": ["vite.config.ts", "bootPreload.ts", "vitest.config.ts", "vite-backup"]
 }

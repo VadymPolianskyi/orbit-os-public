@@ -4,6 +4,7 @@ import { useSidebarLayout } from './sidebarLayout';
 import { MobileTabs } from './MobileTabs';
 import { BackupGuardBanner } from './BackupGuardBanner';
 import { NavMemory } from '../shared/NavMemory';
+import { PageSuspense } from '../../shell/PageSuspense';
 
 export function Layout() {
   const sidebar = useSidebarLayout('investment:sidebar');
@@ -27,7 +28,9 @@ export function Layout() {
         {!sidebar.showDocked && <MenuBar onMenu={sidebar.openDrawer} />}
         <main className="px-3 pt-3 pb-24 sm:p-6 md:pb-6 lg:p-8">
           <BackupGuardBanner />
-          <Outlet />
+          <PageSuspense>
+            <Outlet />
+          </PageSuspense>
         </main>
       </div>
       {!sidebar.showDocked && <MobileTabs onMore={sidebar.openDrawer} />}

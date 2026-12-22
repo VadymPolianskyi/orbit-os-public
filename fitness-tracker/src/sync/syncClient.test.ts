@@ -420,3 +420,49 @@ describe('flush', () => {
     expect(itemIds(server.doc('finance', 'shared')?.data)).toEqual(['now']);
   });
 });
+
+describe('a quick start', () => {
+  it('asks for the shared document together with /me, once', async () => {
+    server.seed('finance', 'shared', ver([{ id: 'a' }]));
+    const d = device();
+    const booting = d.client.boot();
+    expect(server.requests.map((r) => r.path).sort()).toEqual(['/__sync/docs/finance/shared', '/__sync/me']);
+    await booting;
+    expect(server.requests).toHaveLength(2);
+  });
+
+  it("a person's own document: guessed from who was here last, and never kept when the guess is wrong", async () => {
+    const mine = { app: 'fitness', kind: 'person' } as const;
+    server.seed('fitness', 'vadym', ver([{ id: 'vadyms' }]), 'vadym');
+    server.seed('fitness', 'joyce', ver([{ id: 'joyces' }]), 'joyce');
+    const d = device('joyce', mine);
+    d.storage.setItem('orbit-sync:fitness:me', 'vadym'); // he used this browser before her
+    expect(await d.client.boot()).toMatchObject({ source: 'server', scope: 'joyce', readOnly: false });
+    d.start();
+    expect(d.ids()).toEqual(['joyces']);
+
+    const again = device('joyce', mine);
+    again.storage.setItem('orbit-sync:fitness:me', 'joyce');
+    server.requests = [];
+    await again.client.boot();
+    expect(server.requests).toHaveLength(2);
+  });
+
+  it('polls every minute while parked in the hub, every 10 s once shown', async () => {
+    server.seed('finance', 'shared', ver([{ id: 'a' }]));
+    const delays: number[] = [];
+    let parked = true;
+    const timers = new ManualTimers();
+    const d = device('vadym', {
+      isParked: () => parked,
+      setTimer: (fn, ms) => (delays.push(ms), timers.set(fn)),
+      clearTimer: timers.clear,
+    });
+    await d.client.boot();
+    d.start();
+    expect(delays).toEqual([60_000]);
+    parked = false;
+    await timers.tick(1);
+    expect(delays.at(-1)).toBe(10_000);
+  });
+});

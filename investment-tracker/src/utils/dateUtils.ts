@@ -1,3 +1,5 @@
+import { locale } from '../i18n';
+
 /** Today's date as YYYY-MM-DD in the *local* timezone. `toISOString()` would
  * give the UTC date — already "tomorrow" in Brazil after 21:00. */
 export function getTodayISO(): string {
@@ -14,12 +16,11 @@ export function formatDateShort(iso: string): string {
   return `${d}/${m}/${y}`;
 }
 
-const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-
-/** 'YYYY-MM' -> 'September 2026' — for month group headers. */
+/** 'YYYY-MM' -> 'September 2026' / 'setembro de 2026' — for month group headers. */
 export function formatMonthLabel(monthKey: string): string {
   const [y, m] = monthKey.split('-').map(Number);
-  return `${MONTH_NAMES[m - 1] ?? monthKey} ${y}`;
+  if (!y || !m) return monthKey;
+  return new Date(y, m - 1, 1).toLocaleDateString(locale(), { month: 'long', year: 'numeric' });
 }
 
 export function yearRange(startYear = 2020, endYear?: number): number[] {
