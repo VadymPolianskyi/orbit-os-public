@@ -1,5 +1,5 @@
 import type { TKey } from '../../i18n';
-import { BarChart3, CalendarDays, ListOrdered, Car, Landmark, LayoutDashboard, PiggyBank, Receipt, Repeat, ShoppingCart, Tags, Wallet, HandCoins } from 'lucide-react';
+import { BarChart3, CalendarDays, ListOrdered, Car, Landmark, LayoutDashboard, PiggyBank, Receipt, Repeat, ShoppingCart, Tags, Wallet, HandCoins, Sparkles } from 'lucide-react';
 
 /** Sidebar groups, so a dozen pages read as four jobs instead of one long list. */
 export type NavGroup = 'daily' | 'plan' | 'wealth' | 'setup';
@@ -19,6 +19,7 @@ export const NAV: { to: string; icon: typeof Wallet; label: TKey; group: NavGrou
   { to: '/', icon: LayoutDashboard, label: 'layout.nav.dashboard', group: 'daily' },
   { to: '/budget', icon: CalendarDays, label: 'layout.nav.budget', group: 'daily', featured: true },
   { to: '/spending', icon: ListOrdered, label: 'layout.nav.spending', group: 'daily' },
+  { to: '/advisor', icon: Sparkles, label: 'layout.nav.advisor', group: 'daily' },
   { to: '/shopping', icon: ShoppingCart, label: 'layout.nav.shopping', group: 'daily' },
   { to: '/payments', icon: Repeat, label: 'layout.nav.payments', group: 'plan' },
   { to: '/debts', icon: Landmark, label: 'layout.nav.debts', group: 'plan' },

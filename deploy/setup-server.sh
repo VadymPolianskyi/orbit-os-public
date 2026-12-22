@@ -67,7 +67,7 @@ echo "==> Folders"
 install -d -o deploy -g deploy /opt/orbit /opt/orbit/app /opt/orbit/snapshots
 install -d -o deploy -g deploy /opt/orbit/data /opt/orbit/data/caddy
 # The Node containers run as the image's "node" user (uid 1000).
-for d in saude events fitness backups sync mcp; do
+for d in saude events fitness backups sync mcp ai; do
   install -d -o 1000 -g 1000 -m 750 "/opt/orbit/data/$d"
 done
 

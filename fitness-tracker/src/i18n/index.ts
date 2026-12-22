@@ -11,13 +11,15 @@ import health from './dict/health';
 import goalsU from './dict/goalsU';
 import layout from './dict/layout';
 import common from './dict/common';
+import ai from './dict/ai';
+import coach from './dict/coach';
 import sync from './dict/sync';
 import food from './dict/food';
 import workouts from './dict/workouts';
 import settings from './dict/settings';
 import dates from './dict/dates';
 
-export const DICT_PARTS = { common, sync, food, workouts, settings, dates, layout, goalsU, health, exp, body, goals, progress, pages };
+export const DICT_PARTS = { common, ai, coach, sync, food, workouts, settings, dates, layout, goalsU, health, exp, body, goals, progress, pages };
 
 const parts = Object.values(DICT_PARTS);
 type Parts = (typeof DICT_PARTS)[keyof typeof DICT_PARTS];

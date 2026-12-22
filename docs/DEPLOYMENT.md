@@ -151,10 +151,12 @@ GitHub → **orbit-os** → Settings → **Environments** → **New environment*
 | `WEBHOOK_SECRET` | `openssl rand -hex 32` (it also goes into the iPhone Shortcut) |
 | `GEMINI_API_KEY` | the value from `event-scout/server/.env` |
 | `ANTHROPIC_API_KEY` | from `event-scout/server/.env` (optional: AI event notes) |
+| `OPENAI_API_KEY` | from your OpenAI project (optional: the apps' AI helpers and the second event search) |
 | `ORBIT_PEOPLE` | who is who in the shared apps: `vadym\|Vadym Polianskyi\|vadym,<his Google email>\|en;joyce\|Joyce Example\|<her Google email>\|pt` — each person's tinyauth usernames and Google emails after the second `\|`, comma-separated, then (optional) the language they start in, `en` or `pt` (default `en`; their own EN/PT switch overrides it and is saved in `/opt/orbit/data/sync/prefs/`). A login missing here gets 403 from the apps' data (the login page still lets them in) |
 
 The domain defaults to `orbitos.live`. To change it, add an environment **variable**
-`DOMAIN`.
+`DOMAIN`. Two more optional variables: `AI_MONTHLY_BUDGET_USD` (what `ai-server` may spend at OpenAI
+per month, default 3) and `OPENAI_MODEL`.
 
 Optional but recommended: in the same environment, turn on **Required reviewers** (you),
 so a deploy waits for your click.
@@ -262,6 +264,14 @@ To cut a connection off: delete the connector in ChatGPT, or remove its client a
 
 ---
 
+### AI helpers (ai-server)
+
+Add the `OPENAI_API_KEY` secret (step 6) and run Deploy. Set a monthly limit for the project at
+platform.openai.com as well, as a second lock next to Orbit's own. Spending so far is at the foot of
+each AI page; the totals and saved reviews are in `/opt/orbit/data/ai`. See `ai-server/CLAUDE.md`.
+
+---
+
 ## Day to day
 
 - **Ship a change:** push or merge to `main`. CI runs, then Deploy.
@@ -272,7 +282,7 @@ To cut a connection off: delete the connector in ChatGPT, or remove its client a
   ```bash
   cd /opt/orbit/app/deploy && docker compose --env-file ../../.env logs -f --tail 100 saude-api
   ```
-  Services: `caddy`, `tinyauth`, `saude-api`, `events-api`, `fitness-sync`, `sync-server`, `backup-server`.
+  Services: `caddy`, `tinyauth`, `saude-api`, `events-api`, `fitness-sync`, `sync-server`, `mcp-server`, `ai-server`, `backup-server`.
 - **Status:** `docker compose --env-file ../../.env ps` (same folder).
 - **Restart one service:** `docker compose --env-file ../../.env restart saude-api`.
 - **Roll back:** `git revert` the bad commit and push. Deploy ships the reverted state.

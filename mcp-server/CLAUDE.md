@@ -97,8 +97,8 @@ can't be undone carry `destructiveHint`.
 | Events | `events_list`, `events_profile` | `set_status`, `rate`, `add`, `remove`, `teach`, `set_city` |
 | Saúde | `saude_overview` | medicines, `medicine_info` (accept / reject / restore), packages, doses, documents' details, `delete_document`, `update_person`, `set_expiry_warning` |
 
-**Left out on purpose:** anything that spends on Gemini (Event Scout research and `reflect`, Saúde
-classification and document reading), uploads (photos, files), app settings, API keys, imports and
+**Left out on purpose:** anything that spends on Gemini or OpenAI (Event Scout research and `reflect`,
+Saúde classification and document reading, all of `ai-server`: advisors, coach, saved reviews), uploads (photos, files), app settings, API keys, imports and
 backups, and price or FX refreshes (each app does its own). `test/server.test.js` checks that no
 research call is made.
 

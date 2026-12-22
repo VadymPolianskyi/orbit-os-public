@@ -26,6 +26,7 @@ PACKAGES=(
   "backup-server:$ROOT/deploy/backup-server"
   "sync-server:$ROOT/sync-server"
   "mcp-server:$ROOT/mcp-server"
+  "ai-server:$ROOT/ai-server"
   "login-page:$ROOT/login-page"
 )
 STEPS=(test typecheck lint build)

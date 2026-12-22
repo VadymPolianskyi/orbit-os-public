@@ -33,6 +33,14 @@ export default defineDict(
     'settings.prefs.saved': 'Saved!',
     'settings.prefs.save': 'Save preferences',
 
+    'settings.engine.title': 'Who searches',
+    'settings.engine.hint':
+      'Gemini looks widely. ChatGPT adds a few standout events, for up to about US$0.09 per search.',
+    'settings.engine.both': 'Both',
+    'settings.engine.gemini': 'Gemini only',
+    'settings.engine.openai': 'ChatGPT only',
+    'settings.engine.noKey': 'ChatGPT is not set up on the server yet, so only Gemini searches.',
+
     'learning.needKey': 'Set up the Gemini key above for this.',
     'learning.failed': "That didn't work: {message}",
     'learning.nudgeFailed': "Couldn't adjust right now.",
@@ -100,6 +108,14 @@ export default defineDict(
     'settings.prefs.dislikesPlaceholder': 'ex: eventos religiosos, funk, palestras corporativas',
     'settings.prefs.saved': 'Salvo!',
     'settings.prefs.save': 'Salvar preferências',
+
+    'settings.engine.title': 'Quem pesquisa',
+    'settings.engine.hint':
+      'A Gemini procura de tudo. O ChatGPT acrescenta poucos eventos de destaque, por até cerca de US$ 0,09 por pesquisa.',
+    'settings.engine.both': 'Os dois',
+    'settings.engine.gemini': 'Só Gemini',
+    'settings.engine.openai': 'Só ChatGPT',
+    'settings.engine.noKey': 'O ChatGPT ainda não está configurado no servidor, então só a Gemini pesquisa.',
 
     'learning.needKey': 'Configure a chave da Gemini acima para isso.',
     'learning.failed': 'Não deu certo: {message}',

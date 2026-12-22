@@ -67,7 +67,7 @@ describe('startup / data file', () => {
     await request(app).post('/api/settings').send({ preferences: { likes: 'jazz' } }).expect(200);
     const saved = readData(dataFile);
     expect(saved).not.toHaveProperty('instagramHandles');
-    expect(Object.keys(saved.settings).sort()).toEqual(['geminiApiKey', 'geminiProjectId', 'preferences']);
+    expect(Object.keys(saved.settings).sort()).toEqual(['geminiApiKey', 'geminiProjectId', 'preferences', 'searchEngine']);
     expect(saved.settings.geminiProjectId).toBe('p1');
   });
 
@@ -247,6 +247,8 @@ describe('/api/settings', () => {
       geminiApiKeySource: null,
       geminiApiKeyPreview: null,
       geminiProjectId: null,
+      searchEngine: 'both',
+      openaiConfigured: false,
       preferences: { likes: '', dislikes: '' },
     });
   });

@@ -125,7 +125,8 @@ a dose that the person should avoid asks first ("Registrar mesmo assim?").
 - **Health profile** (`Person.health`: `conditions`, `allergies`, `regular`), edited per person in
   Ajustes. Condition ids live in `server/data/conditions.json` (shared with the frontend); the
   server's `cleanHealth()` refuses unknown ones. **Never sent to Gemini**: `classify.js` only gets
-  age, weight, height and sex (server test "never sends the health profile to Gemini").
+  age, weight, height and sex (server test "never sends the health profile to Gemini"). It goes to
+  OpenAI only from the Ask page, if the person allows it (§ Ask).
 - **Exams count too** (`labSignals`): the latest HbA1c ≥ 5.7 or fasting glucose ≥ 100 → diabetes,
   eGFR < 60 → kidney, ALT/AST > 2× ref → liver. Always downgraded to *caution*, never *avoid*.
 - **Knowledge** (`knowledge.ts`, code, no AI): drug groups from the ATC code (prefix table, first
@@ -137,6 +138,21 @@ a dose that the person should avoid asks first ("Registrar mesmo assim?").
 - **Engine** (`advice.ts`): `recommend()` wraps `matchSymptom()`; ranking is verdict, primary
   indication, a symptom-specific dose rule, verified, onset. `dontCombine` only lists *avoid* pairs.
 - UI strings are `adv.*` in `advice/strings.ts`, spread into `i18n.ts`.
+
+## Ask (`/perguntar`)
+
+A health doubt answered by OpenAI through `ai-server` with what the app knows. Reached from the Feel
+page and the sidebar (left out of the phone's bottom tabs).
+
+- **What is sent** is `utils/askFacts.ts` `askFacts()` (tested): age and sex always; the cabinet with
+  recent doses, the health profile, and the latest exam values only if the person leaves each switch
+  on. They choose before the first question (`localStorage` `saude-ask-share`, per person). Never
+  names, notes, doctors or documents. This is the **only** place the health profile leaves the server.
+- **The answer is never trusted with safety.** `checkSuggestions()` drops medicines that are not in
+  the cabinet or have expired, and runs the rest through `personFit`, `conflictsFor` and `resolveDose`
+  with the full profile, shared or not. The AI never gives a dose; the medicine's page does.
+- Emergencies: SAMU 192 is always on the page; `urgency: 'emergency'` shows a red banner and no
+  medicines. The conversation lives in memory only and is not saved here or in `ai-server`.
 
 ## Pages (`src/App.tsx`)
 | Route | Page |

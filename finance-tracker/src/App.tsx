@@ -18,6 +18,7 @@ import { CategoryInsights } from './pages/CategoryInsights';
 import { Taxes } from './pages/Taxes';
 import { Shopping } from './pages/Shopping';
 import { Wallet } from './pages/Wallet';
+import { Advisor } from './pages/Advisor';
 
 export default function App() {
   return (
@@ -40,6 +41,7 @@ export default function App() {
           <Route path="garage" element={<Garage />} />
           <Route path="savings" element={<Savings />} />
           <Route path="wallet" element={<Wallet />} />
+          <Route path="advisor" element={<Advisor />} />
           <Route path="taxes" element={<Taxes />} />
           <Route path="insights" element={<Insights />} />
           <Route path="insights/category/:categoryId" element={<CategoryInsights />} />

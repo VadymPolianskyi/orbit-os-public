@@ -5,6 +5,7 @@
 #                       ├── static sites  /srv/<app>   (built in GitHub Actions, rsynced to ../sites)
 #                       ├── /api          saude-api, events-api, fitness-sync
 #                       ├── /__sync       sync-server (finance/investments shared, fitness/goals per person)
+#                       ├── /__ai         ai-server (OpenAI for finance, investments, fitness, saude; events-api calls it too)
 #                       ├── mcp.          mcp-server (ChatGPT connector: OAuth + MCP, reads via sync-server/saude/events)
 #                       └── /__backup(s)  backup-server (finance + investments disk backups)
 #
@@ -128,6 +129,7 @@ services:
       ALLOWED_ORIGINS: https://events.${DOMAIN},https://${DOMAIN}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      AI_URL: http://ai-server:8752
     volumes:
       - ${DATA_DIR:-/opt/orbit/data}/events:/data
     networks: [orbit]
@@ -198,6 +200,28 @@ services:
         ipv4_address: 172.30.0.11
     depends_on:
       - sync-server
+    logging: *logging
+
+  # The one place that talks to OpenAI: prompts, saved answers, and the monthly spending cap
+  # (ai-server/CLAUDE.md). /__ai is per person, from Caddy; /internal is for events-api only and
+  # Caddy never routes it.
+  ai-server:
+    build:
+      context: ../ai-server
+      dockerfile_inline: *node-server-dockerfile
+    restart: unless-stopped
+    environment:
+      PORT: "8752"
+      HOST: 0.0.0.0
+      DATA_DIR: /data
+      ORBIT_PEOPLE: ${ORBIT_PEOPLE:?set ORBIT_PEOPLE, see docs/DEPLOYMENT.md}
+      TRUSTED_PROXIES: 172.30.0.10
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-}
+      AI_MONTHLY_BUDGET_USD: ${AI_MONTHLY_BUDGET_USD:-}
+    volumes:
+      - ${DATA_DIR:-/opt/orbit/data}/ai:/data
+    networks: [orbit]
     logging: *logging
 
   backup-server:
