@@ -1,6 +1,5 @@
-import { useEffect, useState } from 'react';
 import type { FitnessSummary } from '../types';
-import { isTrustedOrigin } from '../utils/origin';
+import { useSummaryBridge } from './useSummaryBridge';
 
 const EMPTY: FitnessSummary = {
   loaded: false,
@@ -12,18 +11,4 @@ const EMPTY: FitnessSummary = {
   week: [],
 };
 
-export function useFitnessBridge() {
-  const [summary, setSummary] = useState<FitnessSummary>(EMPTY);
-
-  useEffect(() => {
-    function onMessage(e: MessageEvent) {
-      if (!isTrustedOrigin(e.origin)) return;
-      if (!e.data || e.data.source !== 'orbit-fitness' || e.data.type !== 'summary') return;
-      setSummary({ ...EMPTY, ...e.data.payload, loaded: true });
-    }
-    window.addEventListener('message', onMessage);
-    return () => window.removeEventListener('message', onMessage);
-  }, []);
-
-  return summary;
-}
+export const useFitnessBridge = () => useSummaryBridge<FitnessSummary>('fitness', 'orbit-fitness', EMPTY);

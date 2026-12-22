@@ -6,6 +6,7 @@ import { goalsSync, SYNC_ENABLED } from './sync/appSync'
 import { setMe } from './sync/people'
 import { initLang } from './i18n/lang'
 import { isFromHub, postToHub } from './bridge/orbitHub'
+import { onUnpark } from './shell/parked'
 
 // Tablets/phones: keep the field being typed in above the on-screen keyboard.
 keepFocusedFieldVisible()
@@ -24,7 +25,10 @@ async function start() {
     import('./LangRoot.tsx'),
     import('./sync/persistedStores'),
   ])
-  if (SYNC_ENABLED) goalsSync.attach(ALL_PERSISTED_STORES)
+  if (SYNC_ENABLED) {
+    goalsSync.attach(ALL_PERSISTED_STORES)
+    onUnpark(() => void goalsSync.poll()) // opened for the first time: catch up at once
+  }
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
       <LangRoot />

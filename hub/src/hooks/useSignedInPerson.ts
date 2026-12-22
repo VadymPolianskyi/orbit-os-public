@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { summariesBelongTo } from '../utils/summaryCache';
 
 export interface HubPerson {
   id: string;
@@ -18,7 +19,9 @@ export function useSignedInPerson(fetchImpl: typeof fetch = fetch): HubPerson | 
       .then((r) => (r.ok ? r.json() : null))
       .then((body: unknown) => {
         const b = body as Partial<HubPerson> | null;
-        if (!cancelled && b && typeof b.id === 'string' && typeof b.name === 'string') setMe({ id: b.id, name: b.name });
+        if (cancelled || !b || typeof b.id !== 'string' || typeof b.name !== 'string') return;
+        summariesBelongTo(b.id);
+        setMe({ id: b.id, name: b.name });
       })
       .catch(() => {
         /* no sync server (standalone dev): show nothing */

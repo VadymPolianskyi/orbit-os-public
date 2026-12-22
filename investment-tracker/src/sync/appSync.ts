@@ -1,6 +1,7 @@
 // Investments' sync setup: ONE shared document for the whole household (both people see
 // and edit the same portfolio). See src/sync/syncClient.ts and root CLAUDE.md § Accounts and sync.
 import { createSyncClient } from './syncClient'
+import { isParked } from '../shell/parked'
 
 /**
  * The persisted stores' localStorage keys. `investment-live-valuation` is left out on
@@ -36,6 +37,7 @@ export function devUserOverride(): string | null {
 
 export const investmentSync = createSyncClient({
   app: 'investment',
+  isParked,
   kind: 'shared',
   keys: INVESTMENT_SYNC_KEYS,
   allowAdopt: false, // data is on the server; never upload a browser copy again (see syncClient.ts)

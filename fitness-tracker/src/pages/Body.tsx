@@ -2,7 +2,6 @@ import { useCallback, useState } from 'react';
 import { useOpenFromQuery } from '../hooks/useOpenFromQuery';
 import { Plus, Pencil, Trash2, Scale } from 'lucide-react';
 import { useBodyStore } from '../store/bodyStore';
-import { WeightChart } from '../components/body/WeightChart';
 import { MeasurementForm } from '../components/body/MeasurementForm';
 import { BodyComparison } from '../components/body/BodyComparison';
 import { PhotoGallery } from '../components/body/PhotoGallery';
@@ -12,6 +11,9 @@ import { skinfoldSum } from '../utils/anthropometry';
 import { formatDate } from '../utils/dates';
 import type { BodyEntry } from '../types';
 import { t } from '../i18n';
+import { lazyChart } from '../shell/lazyChart';
+
+const WeightChart = lazyChart(() => import('../components/body/WeightChart'), 'WeightChart', 220);
 
 export function Body() {
   const { entries, deleteEntry } = useBodyStore();

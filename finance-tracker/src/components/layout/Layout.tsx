@@ -3,6 +3,7 @@ import { MenuBar, Sidebar } from './Sidebar';
 import { useSidebarLayout } from './sidebarLayout';
 import { MobileTabs } from './MobileTabs';
 import { DataGuardBanner } from '../backup/DataGuardBanner';
+import { PageSuspense } from '../../shell/PageSuspense';
 
 export function Layout() {
   const sidebar = useSidebarLayout('finance:sidebar');
@@ -30,7 +31,9 @@ export function Layout() {
         {!sidebar.showDocked && <MenuBar onMenu={sidebar.openDrawer} />}
         <main className="px-3 pt-3 pb-24 sm:p-6 md:pb-6 lg:p-8">
           <DataGuardBanner />
-          <Outlet />
+          <PageSuspense>
+            <Outlet />
+          </PageSuspense>
         </main>
       </div>
       {!sidebar.showDocked && <MobileTabs onMore={sidebar.openDrawer} />}

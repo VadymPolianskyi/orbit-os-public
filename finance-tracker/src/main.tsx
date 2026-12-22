@@ -13,6 +13,7 @@ import { addElectronicsCategory } from './migrations/addElectronicsCategory'
 import { dedupeCategoryIds } from './migrations/dedupeCategoryIds'
 import { dedupeStoredIds } from './migrations/dedupeStoredIds'
 import { fixAluguelSubcategoryParent } from './migrations/fixAluguelSubcategoryParent'
+import { onUnpark } from './shell/parked'
 
 // Tablets/phones: keep the field being typed in above the on-screen keyboard.
 keepFocusedFieldVisible()
@@ -52,7 +53,10 @@ async function start() {
   // from the stale pre-migration data moments earlier in that same page load,
   // so the fix silently only became visible on a *second* refresh.
   const [{ default: App }, { ALL_PERSISTED_STORES }] = await Promise.all([import('./App.tsx'), import('./store/backup.ts')])
-  if (SYNC_ENABLED) financeSync.attach(ALL_PERSISTED_STORES)
+  if (SYNC_ENABLED) {
+    financeSync.attach(ALL_PERSISTED_STORES)
+    onUnpark(() => void financeSync.poll()) // opened for the first time: catch up at once
+  }
   // A fatura follows the charges logged on its card (after attach, so its writes are synced).
   const { startFaturaFollowsCharges } = await import('./store/faturaFollowsChargesRunner.ts')
   startFaturaFollowsCharges()

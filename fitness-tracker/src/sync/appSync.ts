@@ -2,6 +2,7 @@
 // shows the other person's, view only. See src/sync/syncClient.ts and root CLAUDE.md
 // § Accounts and sync.
 import { createSyncClient, type SyncClient, type SyncStatus } from './syncClient';
+import { isParked } from '../shell/parked';
 
 /** Every persisted store of this app (CLAUDE.md § Zustand stores). Photos stay on the device. */
 export const FITNESS_SYNC_KEYS = [
@@ -49,6 +50,7 @@ export function devUserOverride(): string | null {
 
 export const fitnessSync = createSyncClient({
   app: 'fitness',
+  isParked,
   kind: 'person',
   keys: FITNESS_SYNC_KEYS,
   viewScope: viewedPerson(),

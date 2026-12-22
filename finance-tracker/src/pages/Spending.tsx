@@ -6,14 +6,9 @@ import { useCategoryStore } from '../store/categoryStore';
 import { useCreditCardStore } from '../store/creditCardStore';
 import { useInstallmentStore } from '../store/installmentStore';
 import { useTheme } from '../hooks/useTheme';
-import { PaymentMethodChart } from '../components/insights/PaymentMethodChart';
 import { paymentMethodColors } from '../components/insights/paymentMethodColors';
 import { RecurringSuggestions } from '../components/dashboard/RecurringSuggestions';
 import { QuickExpenseForm } from '../components/dashboard/QuickExpenseForm';
-import { MonthlySpendingByCategoryChart } from '../components/insights/MonthlySpendingByCategoryChart';
-import { DailySpendingChart } from '../components/insights/DailySpendingChart';
-import { TrendModal } from '../components/budget/TrendModal';
-import { AvulsoFlowSection } from '../components/flow/AvulsoFlowSection';
 import {
   quickExpenseEntries,
   groupQuickExpensesByName,
@@ -39,6 +34,13 @@ import { AvulsoBudgetStrip } from '../components/dashboard/AvulsoBudgetStrip';
 import { avulsoBudget, monthResto } from '../selectors/monthSelectors';
 import { useResolvedSavings } from '../hooks/useResolvedSavings';
 import { useCaixinhaFlow } from '../hooks/useCaixinhaFlow';
+import { lazyChart, lazyModal } from '../shell/lazyChart';
+
+const TrendModal = lazyModal(() => import('../components/budget/TrendModal'), 'TrendModal');
+const PaymentMethodChart = lazyChart(() => import('../components/insights/PaymentMethodChart'), 'PaymentMethodChart', 320);
+const MonthlySpendingByCategoryChart = lazyChart(() => import('../components/insights/MonthlySpendingByCategoryChart'), 'MonthlySpendingByCategoryChart', 320);
+const DailySpendingChart = lazyChart(() => import('../components/insights/DailySpendingChart'), 'DailySpendingChart', 320);
+const AvulsoFlowSection = lazyChart(() => import('../components/flow/AvulsoFlowSection'), 'AvulsoFlowSection', 500);
 
 export function Spending() {
   const { year: cy, month: cm } = getCurrentYearMonth();

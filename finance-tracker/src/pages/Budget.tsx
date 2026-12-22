@@ -2,11 +2,13 @@ import { useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { MonthDetail } from '../components/budget/MonthDetail';
 import { YearSummaryTable } from '../components/budget/YearSummaryTable';
-import { MonthlySpendingByCategoryChart } from '../components/insights/MonthlySpendingByCategoryChart';
 import { useCategoryStore } from '../store/categoryStore';
 import { useFinancialStore } from '../store/financialStore';
 import { getCurrentYearMonth, yearRange, monthsInYear } from '../utils/dateUtils';
 import { t } from '../i18n';
+import { lazyChart } from '../shell/lazyChart';
+
+const MonthlySpendingByCategoryChart = lazyChart(() => import('../components/insights/MonthlySpendingByCategoryChart'), 'MonthlySpendingByCategoryChart', 320);
 
 export function Budget() {
   const { year: cy } = getCurrentYearMonth();

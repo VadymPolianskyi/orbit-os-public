@@ -8,11 +8,13 @@ import { HabitStatCard } from '../components/habits/HabitStatCard';
 import { HabitFormModal } from '../components/habits/HabitFormModal';
 import { TodayCheckIn } from '../components/habits/TodayCheckIn';
 import { ConfirmDialog } from '../components/shared/ConfirmDialog';
-import { WeeklyCompletionChart } from '../components/habits/WeeklyCompletionChart';
 import { StreakLeaderboardChart } from '../components/habits/StreakLeaderboardChart';
-import { DayOfWeekChart } from '../components/habits/DayOfWeekChart';
 import type { Habit } from '../types';
 import { t } from '../i18n';
+import { lazyChart } from '../shell/lazyChart';
+
+const WeeklyCompletionChart = lazyChart(() => import('../components/habits/WeeklyCompletionChart'), 'WeeklyCompletionChart', 250);
+const DayOfWeekChart = lazyChart(() => import('../components/habits/DayOfWeekChart'), 'DayOfWeekChart', 250);
 
 export function Habits() {
   const habitsRaw = useHabitStore((s) => s.habits);

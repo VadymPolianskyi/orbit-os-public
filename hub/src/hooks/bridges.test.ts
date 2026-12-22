@@ -15,6 +15,9 @@ function post(data: unknown, origin: string) {
   });
 }
 
+// Each bridge keeps its last summary in localStorage (utils/summaryCache.ts).
+beforeEach(() => localStorage.clear());
+
 describe('summary bridges', () => {
   it.each([
     ['finance', useFinanceBridge, 'finance-tracker', 'http://localhost:5174'],

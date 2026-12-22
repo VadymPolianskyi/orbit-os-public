@@ -23,6 +23,8 @@ import { useLangBroadcast } from './hooks/useLangBroadcast';
 import { useLang } from './i18n/lang';
 import { t } from './i18n';
 import { navLabel, type View } from './utils/nav';
+import { useFrameQueue } from './hooks/useFrameQueue';
+import type { FrameApp } from './utils/frameQueue';
 
 const NAV: { id: View; to: string; icon: typeof LayoutGrid }[] = [
   { id: 'dashboard', to: '/', icon: LayoutGrid },
@@ -46,7 +48,18 @@ const ATTENTION_BADGE: Record<AppId, string> = {
 };
 
 const FRAME_VISIBLE = { position: 'fixed', top: '4rem', left: 0, right: 0, bottom: 0 } as const;
-const FRAME_HIDDEN = { position: 'absolute', top: 0, left: '-9999px', width: 1, height: 1, opacity: 0 } as const;
+// Not opened yet: 1×1 px tells the app to run its bridges only, with no page (each app's src/shell/parked.ts).
+const FRAME_PARKED = { position: 'absolute', top: 0, left: '-9999px', width: 1, height: 1, opacity: 0 } as const;
+// Opened before: keeps its size, so coming back is instant (no new layout, charts or scroll position).
+const FRAME_HIDDEN = { ...FRAME_VISIBLE, transform: 'translateX(-200vw)', visibility: 'hidden' } as const;
+
+const FRAMES: { app: FrameApp; src: string }[] = [
+  { app: 'finance', src: FINANCE_URL },
+  { app: 'investment', src: INVESTMENT_URL },
+  { app: 'fitness', src: FITNESS_URL },
+  { app: 'goals', src: GOALS_URL },
+  { app: 'saude', src: SAUDE_URL },
+];
 
 function viewFromPath(pathname: string): View {
   const seg = pathname.slice(1).split('/')[0];
@@ -75,6 +88,14 @@ function Shell() {
   const fitnessRef = useRef<HTMLIFrameElement>(null);
   const saudeRef = useRef<HTMLIFrameElement>(null);
   const goalsRef = useRef<HTMLIFrameElement>(null);
+  const frameRefs: Record<FrameApp, RefObject<HTMLIFrameElement | null>> = {
+    finance: financeRef,
+    investment: investmentRef,
+    fitness: fitnessRef,
+    goals: goalsRef,
+    saude: saudeRef,
+  };
+  const frames = useFrameQueue(view);
   const relayCache = useRef<RelayCache>({ incomeHistory: null, savingsContributions: null, bodyProfile: null });
   // Per-app "needs you" counts pushed via orbit:attention — drives the nav badges.
   const [attention, setAttention] = useState<Partial<Record<AppId, number>>>({});
@@ -249,25 +270,24 @@ function Shell() {
           </div>
         )}
 
-        {/* Finance, Investment, Fitness, Goals and Saúde stay mounted on every view (just
-            repositioned off-screen when not active) so their postMessage
-            bridges keep the dashboard's numbers live without needing the
-            user to open those tabs first. */}
-        <div style={view === 'finance' ? visibleFrame : FRAME_HIDDEN}>
-          <AppFrame ref={financeRef} src={FINANCE_URL} title={navLabel('finance')} theme={theme} initialPath={getLastPath('finance')} />
-        </div>
-        <div style={view === 'investment' ? visibleFrame : FRAME_HIDDEN}>
-          <AppFrame ref={investmentRef} src={INVESTMENT_URL} title={navLabel('investment')} theme={theme} initialPath={getLastPath('investment')} />
-        </div>
-        <div style={view === 'fitness' ? visibleFrame : FRAME_HIDDEN}>
-          <AppFrame ref={fitnessRef} src={FITNESS_URL} title={navLabel('fitness')} theme={theme} initialPath={getLastPath('fitness')} />
-        </div>
-        <div style={view === 'goals' ? visibleFrame : FRAME_HIDDEN}>
-          <AppFrame ref={goalsRef} src={GOALS_URL} title={navLabel('goals')} theme={theme} initialPath={getLastPath('goals')} />
-        </div>
-        <div style={view === 'saude' ? visibleFrame : FRAME_HIDDEN}>
-          <AppFrame ref={saudeRef} src={SAUDE_URL} title={navLabel('saude')} theme={theme} initialPath={getLastPath('saude')} />
-        </div>
+        {/* These five stay mounted on every view (just moved off-screen when not active) so
+            their postMessage bridges keep the dashboard's numbers live without needing the
+            user to open those tabs first. They start a few at a time: see utils/frameQueue.ts. */}
+        {FRAMES.map(({ app, src }) => {
+          if (!frames.started.has(app)) return null;
+          return (
+            <div key={app} style={view === app ? visibleFrame : frames.opened.has(app) ? FRAME_HIDDEN : FRAME_PARKED}>
+              <AppFrame
+                ref={frameRefs[app]}
+                src={src}
+                title={navLabel(app)}
+                theme={theme}
+                initialPath={getLastPath(app)}
+                onLoaded={() => frames.onLoaded(app)}
+              />
+            </div>
+          );
+        })}
       </main>
     </div>
   );

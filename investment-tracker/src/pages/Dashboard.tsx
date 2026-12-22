@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useTransactionStore } from '../store/transactionStore';
 import { useAssetStore } from '../store/assetStore';
 import { useSnapshotStore } from '../store/snapshotStore';
@@ -8,18 +8,9 @@ import { usePricedHoldings } from '../hooks/usePricedHoldings';
 import { usePerformanceComparison } from '../hooks/usePerformanceComparison';
 import { EmptyState } from '../components/shared/EmptyState';
 import { FxRatesStrip } from '../components/dashboard/FxRatesStrip';
-import { AllocationPieChart } from '../components/dashboard/AllocationPieChart';
-import { ValueOverTimeChart } from '../components/dashboard/ValueOverTimeChart';
-import { GainLossBarChart } from '../components/dashboard/GainLossBarChart';
-import { TopHoldingsBarChart } from '../components/dashboard/TopHoldingsBarChart';
-import { StackedTimelineChart } from '../components/dashboard/StackedTimelineChart';
-import { DominanceChart } from '../components/dashboard/DominanceChart';
-import { MonthlyInvestedChart } from '../components/dashboard/MonthlyInvestedChart';
-import { DividendsChart } from '../components/dashboard/DividendsChart';
-import { BenchmarkChart, SeriesToggles, BenchmarkStatusBadge, BaseSwitch } from '../components/dashboard/BenchmarkChart';
+import { SeriesToggles, BenchmarkStatusBadge, BaseSwitch } from '../components/dashboard/BenchmarkControls';
 import {
   allocationByClass,
-  totalPortfolioValue,
   longestRecordingGap,
   breakSeriesAtGaps,
   valueOverTime,
@@ -27,13 +18,11 @@ import {
   withLiveTodayStacked,
   gainLossByClass,
   topHoldings,
-  debtByCounterparty,
   stackedValueOverTime,
   monthlyInvestedByClass,
   monthlyDividends,
 } from '../selectors/portfolioSelectors';
 import { ALL_CLASSES } from '../utils/classColors';
-import type { AssetClass } from '../types';
 import { formatUSD, formatPercent } from '../utils/formatters';
 import { getTodayISO, formatDateShort } from '../utils/dateUtils';
 import { CardConfigModal } from '../components/dashboard/CardConfigModal';
@@ -42,11 +31,22 @@ import { sumIncluded, includedHoldings, debtHoldings, DEFAULT_CLASSES, type Dash
 import { Settings2 } from 'lucide-react';
 import { PeriodSelector } from '../components/shared/PeriodSelector';
 import { filterByPeriod, filterMonthsByPeriod, type Period } from '../utils/period';
-import { useLiveValuationStore } from '../store/liveValuationStore';
+import { usePublishPricing } from '../hooks/usePublishPricing';
 import { useRebuildStatus } from '../store/rebuildStatusStore';
 import { runRebuild } from '../utils/runRebuild';
 import { t } from '../i18n';
 import { assetClassLabel } from '../utils/labels';
+import { lazyChart } from '../shell/lazyChart';
+
+const BenchmarkChart = lazyChart(() => import('../components/dashboard/BenchmarkChart'), 'BenchmarkChart', 320);
+const AllocationPieChart = lazyChart(() => import('../components/dashboard/AllocationPieChart'), 'AllocationPieChart', 260);
+const ValueOverTimeChart = lazyChart(() => import('../components/dashboard/ValueOverTimeChart'), 'ValueOverTimeChart', 260);
+const GainLossBarChart = lazyChart(() => import('../components/dashboard/GainLossBarChart'), 'GainLossBarChart', 260);
+const TopHoldingsBarChart = lazyChart(() => import('../components/dashboard/TopHoldingsBarChart'), 'TopHoldingsBarChart', 260);
+const StackedTimelineChart = lazyChart(() => import('../components/dashboard/StackedTimelineChart'), 'StackedTimelineChart', 260);
+const DominanceChart = lazyChart(() => import('../components/dashboard/DominanceChart'), 'DominanceChart', 260);
+const MonthlyInvestedChart = lazyChart(() => import('../components/dashboard/MonthlyInvestedChart'), 'MonthlyInvestedChart', 260);
+const DividendsChart = lazyChart(() => import('../components/dashboard/DividendsChart'), 'DividendsChart', 260);
 
 function Card({ title, subtitle, action, children }: { title: string; subtitle?: string; action?: React.ReactNode; children: React.ReactNode }) {
   return (
@@ -100,29 +100,14 @@ export function Dashboard() {
   const overrides = useDashboardConfigStore((s) => s.overrides);
   const [configCard, setConfigCard] = useState<DashboardCardId | null>(null);
   // Each figure is re-scoped by the user's per-card include/exclude choices.
-  const liveTotal = totalPortfolioValue(holdings);
+  // Publishes the total to ParentBridge and records today's snapshot (also done while parked: LivePricer).
+  const { liveTotal, debts, totalDebtOutstanding, liveTotalsByClass } = usePublishPricing(holdings, priced);
 
-  // Share this live-priced total with ParentBridge, so the hub tile matches
-  // the number shown here instead of a cost-basis-only figure.
-  const setLiveValuation = useLiveValuationStore((s) => s.setLive);
   const rebuildRunning = useRebuildStatus((s) => s.running);
   const rebuildProgress = useRebuildStatus((s) => s.progress);
   const rebuildError = useRebuildStatus((s) => s.error);
-  const topAllocation = [...allocationByClass(holdings)].sort((a, b) => b.value - a.value)[0] ?? null;
-  const topClass = topAllocation?.assetClass;
-  const topValue = topAllocation?.value;
-  useEffect(() => {
-    if (!priced) return;
-    setLiveValuation({
-      totalValue: liveTotal,
-      topAssetClass: topClass !== undefined && topValue !== undefined ? { assetClass: topClass, value: topValue } : null,
-      at: Date.now(),
-    });
-  }, [priced, liveTotal, topClass, topValue, setLiveValuation]);
   const gainLoss = gainLossByClass(holdings, transactions, assets);
   const top = topHoldings(holdings);
-  const debts = debtByCounterparty(transactions, wallets);
-  const totalDebtOutstanding = debts.reduce((s, d) => s + d.outstandingUSD, 0);
   // Money owed to the user as pickable pseudo-holdings (not part of `holdings`).
   const withDebts = [...holdings, ...debtHoldings(debts)];
   const total = sumIncluded(withDebts, 'total', overrides);
@@ -149,37 +134,8 @@ export function Dashboard() {
   const history = withLiveToday(recordedHistory, today, liveHistoryTotal);
 
   const recordedStackedTimeline = stackedValueOverTime(snapshots);
-  const liveTotalsByClass: Partial<Record<AssetClass, number>> = {};
-  for (const h of holdings) {
-    liveTotalsByClass[h.assetClass] = (liveTotalsByClass[h.assetClass] ?? 0) + h.currentValue;
-  }
-  liveTotalsByClass.Debt = totalDebtOutstanding; // Debt isn't in `holdings` — see assetHoldings above
   const stackedTimeline = withLiveTodayStacked(recordedStackedTimeline, today, liveTotalsByClass);
 
-  // Record today's mark, so the history stops being import-only.
-  //
-  // Until this existed nothing ever wrote a `Snapshot`: the series ended
-  // wherever the last spreadsheet import left it (2026-07-28, 66 days before
-  // this was written) and every chart built on it ran flat to that date and
-  // then jumped straight to the live "today" point — months of contributions
-  // compressed into one vertical step that reads as "no progress, then a
-  // spike". Writing one row per class per day is what turns that step back
-  // into the curve it actually was.
-  //
-  // Gated on `priced` for the same reason the hub valuation is: before a real
-  // crypto response lands, `holdings` is still the cost-basis estimate, and
-  // persisting that would bake a wrong number into the permanent history
-  // rather than into a figure the next render replaces.
-  const recordDailySnapshot = useSnapshotStore((s) => s.recordDailySnapshot);
-  useEffect(() => {
-    if (!priced) return;
-    recordDailySnapshot(today, liveTotalsByClass);
-    // `liveTotalsByClass` is rebuilt every render, so it can't be a dependency
-    // without re-recording on every one; `total` moving is the signal that the
-    // figures actually changed. Same-day writes replace rather than append
-    // (see recordDailySnapshot), so repeating one is harmless either way.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [priced, today, liveTotal, totalDebtOutstanding, recordDailySnapshot]);
   const monthlyInvested = useMemo(() => monthlyInvestedByClass(transactions), [transactions]);
   const dividends = useMemo(() => monthlyDividends(transactions), [transactions]);
 

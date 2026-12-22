@@ -3,6 +3,7 @@
 import { createSyncClient, type Doc } from './syncClient';
 import { markEntriesAddedBy } from '../utils/addedBy';
 import type { MonthlyEntry } from '../types';
+import { isParked } from '../shell/parked';
 
 /** Every persisted store of this app (CLAUDE.md § Zustand stores). */
 export const FINANCE_SYNC_KEYS = [
@@ -47,6 +48,7 @@ export function prepareFinanceAdopt(doc: Doc, ownerId: string): Doc {
 
 export const financeSync = createSyncClient({
   app: 'finance',
+  isParked,
   kind: 'shared',
   keys: FINANCE_SYNC_KEYS,
   allowAdopt: false, // data is on the server; never upload a browser copy again (see syncClient.ts)

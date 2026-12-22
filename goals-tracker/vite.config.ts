@@ -1,8 +1,10 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
+import { bootPreload, vendorChunks } from './bootPreload.ts'
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), bootPreload()],
+  build: { rolldownOptions: { output: { codeSplitting: vendorChunks } } },
   server: {
     port: process.env.PORT ? parseInt(process.env.PORT) : 5179,
     strictPort: true,

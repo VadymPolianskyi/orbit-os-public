@@ -3,6 +3,7 @@ import { AUTH_URL } from '../config';
 import { useSignedInPerson } from '../hooks/useSignedInPerson';
 import { LangSwitch } from '../i18n/LangSwitch';
 import { t } from '../i18n';
+import { clearSummaries } from '../utils/summaryCache';
 
 const COLORS: Record<string, string> = { vadym: '#2563eb', joyce: '#db2777' };
 const initials = (name: string) =>
@@ -31,6 +32,7 @@ export function AccountMenu({ fetchImpl }: { fetchImpl?: typeof fetch }) {
       {AUTH_URL && (
         <a
           href={logoutUrl()}
+          onClick={clearSummaries}
           title={t('account.signOut')}
           className="inline-flex items-center gap-1 p-2 text-sm text-slate-400 dark:text-slate-500 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors"
         >
