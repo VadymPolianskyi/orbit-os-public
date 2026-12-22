@@ -4,6 +4,8 @@ import { formatBRL, monthName } from '../../utils/formatters';
 import { formatYearMonth } from '../../utils/yearMonthParam';
 import type { Category, MonthlyEntry } from '../../types';
 import { categoryPeriodStats } from '../../selectors/insightSelectors';
+import { useCreditCardStore } from '../../store/creditCardStore';
+import { getCurrentYearMonth } from '../../utils/dateUtils';
 import { CategoryStatCard } from './CategoryStatCard';
 import { t } from '../../i18n';
 
@@ -63,7 +65,8 @@ export function CategoriesTab({ entries, categories, year, month }: Props) {
   const [showAll, setShowAll] = useState(false);
   const navigate = useNavigate();
 
-  const stats = categoryPeriodStats(entries, year, month, monthsBack);
+  const cards = useCreditCardStore((s) => s.cards);
+  const stats = categoryPeriodStats(entries, year, month, monthsBack, getCurrentYearMonth(), cards);
   const monthTotal = stats.reduce((s, c) => s + c.current, 0);
 
   const ranked =

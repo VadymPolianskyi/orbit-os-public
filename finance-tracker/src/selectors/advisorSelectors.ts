@@ -1,6 +1,7 @@
-import type { Category, MonthConfig, MonthlyEntry, MonthlySaving } from '../types';
+import type { Category, CreditCard, MonthConfig, MonthlyEntry, MonthlySaving } from '../types';
 import type { Insight } from '../ai/InsightList';
 import { categorySpend, entryKind, purchasePlanIds } from './categorySpend';
+import { itemisedFaturas } from './caixinhaSelectors';
 import { walletRemainders } from './walletSelectors';
 import { countableEntries, isMonthOver, monthResto, overdueEntries } from './monthSelectors';
 import { financeHistory } from './hubSummarySelectors';
@@ -17,6 +18,7 @@ export interface AdvisorInput {
   entries: MonthlyEntry[];
   monthConfigs: MonthConfig[];
   categories: Category[];
+  cards?: CreditCard[];
   /** Resolved savings (useResolvedSavings). */
   savings: MonthlySaving[];
   /** This month's caixinha flow net, as monthResto takes it. */
@@ -109,9 +111,10 @@ export interface CategoryHistory {
 export const spentOf = (m: CategoryMonth) => m.planned + m.unplanned;
 
 /** Per category: this month and the six before it, planned against really spent. */
-export function categoryHistory({ entries, categories, today }: AdvisorInput): CategoryHistory[] {
+export function categoryHistory({ entries, categories, cards, today }: AdvisorInput): CategoryHistory[] {
   const plans = purchasePlanIds(entries);
   const walletLeft = walletRemainders(entries);
+  const itemised = itemisedFaturas(entries, cards ?? []);
   const months = [{ year: today.year, month: today.month }, ...monthsBefore(today.year, today.month, 6)];
   const byKey = new Map<string, MonthlyEntry[]>();
   const withData = new Set<string>();
@@ -131,13 +134,13 @@ export function categoryHistory({ entries, categories, today }: AdvisorInput): C
         const out: CategoryMonth = { ...m, plan: 0, planned: 0, unplanned: 0, open: false };
         for (const e of byKey.get(`${c.id}|${m.year}-${m.month}`) ?? []) {
           const kind = entryKind(e, plans);
-          const spent = categorySpend(e, plans, today, walletLeft);
+          const spent = categorySpend(e, plans, today, walletLeft, itemised);
           if (kind === 'fatura' || kind === 'parcela') continue;
           if (kind === 'avulso') {
             out.unplanned += spent;
             if (spent > (out.biggest?.amount ?? 0)) out.biggest = { name: e.name, amount: spent };
           } else {
-            out.plan += e.plannedAmount;
+            out.plan += Math.max(0, e.plannedAmount - (itemised.get(e.id) ?? 0));
             out.planned += spent;
             if (kind === 'planejado' && !e.isPaid) out.open = true;
           }

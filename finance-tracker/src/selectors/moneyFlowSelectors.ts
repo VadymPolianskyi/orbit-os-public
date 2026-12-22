@@ -1,5 +1,6 @@
 import type {
   Category,
+  CreditCard,
   MonthConfig,
   MonthlyEntry,
   MonthlySaving,
@@ -8,6 +9,7 @@ import type {
   SyncedMonthSavings,
 } from '../types';
 import { categorySpend, entryKind, purchasePlanIds, type YearMonth } from './categorySpend';
+import { itemisedFaturas } from './caixinhaSelectors';
 import { walletRemainders } from './walletSelectors';
 import { walletMonthActual } from './goalProgressSelectors';
 import { quickExpenseEntries } from './quickExpenseSelectors';
@@ -146,6 +148,7 @@ export interface MoneyFlowInput {
   syncedMonths: Record<string, SyncedMonthSavings>;
   categories: Category[];
   subcategories: Subcategory[];
+  cards?: CreditCard[];
   /** "Não rastreado" per finished month (`ymKey` → centavos, monthSelectors.untrackedOf). Real basis only. */
   untrackedByMonth?: Map<string, number>;
 }
@@ -264,18 +267,19 @@ export function buildCategoryNodes(
 }
 
 /** What each lançamento contributes to its category's spend, for this basis. */
-function spendLines(entries: MonthlyEntry[], period: FlowPeriod, basis: FlowBasis, today: YearMonth): SpendLine[] {
+function spendLines(entries: MonthlyEntry[], period: FlowPeriod, basis: FlowBasis, today: YearMonth, cards: CreditCard[]): SpendLine[] {
   const plans = purchasePlanIds(entries);
   const walletLeft = walletRemainders(entries);
+  const itemised = itemisedFaturas(entries, cards);
   const lines: SpendLine[] = [];
   for (const e of entries) {
     if (!inPeriod(e.year, e.month, period)) continue;
     let amount: number;
     if (basis === 'real') {
-      amount = categorySpend(e, plans, today, walletLeft);
+      amount = categorySpend(e, plans, today, walletLeft, itemised);
     } else {
       const kind = entryKind(e, plans);
-      amount = kind === 'planejado' || kind === 'cartao' ? e.plannedAmount : 0;
+      amount = kind === 'planejado' || kind === 'cartao' ? Math.max(0, e.plannedAmount - (itemised.get(e.id) ?? 0)) : 0;
     }
     if (amount > 0) lines.push({ categoryId: e.categoryId, subcategoryId: e.subcategoryId, name: e.name, amount });
   }
@@ -314,7 +318,7 @@ export function moneyFlow(input: MoneyFlowInput, period: FlowPeriod, basis: Flow
 
   // Spending
   const categoryNodes = buildCategoryNodes(
-    spendLines(input.entries, period, basis, today),
+    spendLines(input.entries, period, basis, today, input.cards ?? []),
     input.categories,
     input.subcategories,
     'root/spending',

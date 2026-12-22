@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ArrowDown, ArrowLeft, ArrowUp, ChevronDown, ChevronLeft, ChevronRight, Lightbulb, Minus, TrendingDown, TrendingUp } from 'lucide-react';
 import { useFinancialStore } from '../store/financialStore';
+import { useCreditCardStore } from '../store/creditCardStore';
 import { useCategoryStore } from '../store/categoryStore';
 import { categoryPeriodStats } from '../selectors/insightSelectors';
 import {
@@ -42,6 +43,7 @@ function CategoryInsightsView({ categoryId }: { categoryId: string }) {
 
   const entries = useFinancialStore((s) => s.entries);
   const { categories, subcategories } = useCategoryStore();
+  const cards = useCreditCardStore((s) => s.cards);
   const [subFilter, setSubFilter] = useState<string | null>(null);
   const [nameFilter, setNameFilter] = useState<string | null>(null);
   const [focus, setFocus] = useState<{ slot: number; nonce: number } | null>(null);
@@ -70,11 +72,11 @@ function CategoryInsightsView({ categoryId }: { categoryId: string }) {
   // was being tracked there yet. Counting them as zeros dragged the average
   // down and invented a rising trend, so the window starts at the first one.
   const fullWindow = windowMonths(year, month, monthsBack);
-  const fullTxns = categoryTxns(entries, categoryId, fullWindow, today);
+  const fullTxns = categoryTxns(entries, categoryId, fullWindow, today, cards);
   const firstSlot = fullTxns.length > 0 ? Math.min(...fullTxns.map((t) => t.slot)) : 0;
   const months = fullWindow.slice(firstSlot);
   const isTrimmed = firstSlot > 0;
-  const allTxns = isTrimmed ? categoryTxns(entries, categoryId, months, today) : fullTxns;
+  const allTxns = isTrimmed ? categoryTxns(entries, categoryId, months, today, cards) : fullTxns;
   const subTxns = subFilter === null ? allTxns : allTxns.filter((t) => t.subKey === subFilter);
   const txns = nameFilter === null ? subTxns : subTxns.filter((t) => t.nameKey === nameFilter);
 
@@ -97,7 +99,7 @@ function CategoryInsightsView({ categoryId }: { categoryId: string }) {
   const chartStacks = stacks.length === 1 && stacks[0].subKey === '' ? [{ subKey: '', label: t('flow.kpiSpent') }] : stacks;
 
   // Ranked like the grid, then everything never used in the window.
-  const ranked = categoryPeriodStats(entries, year, month, monthsBack);
+  const ranked = categoryPeriodStats(entries, year, month, monthsBack, today, cards);
   const rankedIds = new Set(ranked.map((r) => r.categoryId));
   const switcher = [
     ...ranked.map((r) => ({ id: r.categoryId, total: r.windowTotal })),
