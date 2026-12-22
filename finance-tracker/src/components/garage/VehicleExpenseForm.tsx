@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import type { Vehicle, VehicleExpense, VehicleExpenseType } from '../../types';
+import type { FuelKind, Vehicle, VehicleExpense, VehicleExpenseType } from '../../types';
 import { Modal } from '../shared/Modal';
 import { AmountInput } from '../shared/AmountInput';
 import { useCategoryStore } from '../../store/categoryStore';
@@ -7,6 +7,7 @@ import { useVehicleStore } from '../../store/vehicleStore';
 import { useFinancialStore } from '../../store/financialStore';
 import { defaultBudgetTarget, saveVehicleExpense } from '../../store/vehicleBudgetLink';
 import { EXPENSE_TYPES, EXPENSE_TYPE_ORDER } from '../../utils/vehicleExpenseTypes';
+import { FUEL_KINDS, FUEL_KIND_ORDER, isAutoFuelTitle } from '../../utils/fuelKinds';
 import { getTodayISO } from '../../utils/dateUtils';
 import { formatBRL } from '../../utils/formatters';
 import { field, label, smallLabel, btnCancel, btnPrimary } from './styles';
@@ -30,32 +31,37 @@ export function VehicleExpenseForm({ vehicle, expense, initial, completing, onCl
   const linkedEntry = expense?.linkedEntryId ? entries.find((e) => e.id === expense.linkedEntryId) : undefined;
 
   const [type, setType] = useState<VehicleExpenseType>(expense?.type ?? initial?.type ?? 'revisao');
-  const [title, setTitle] = useState(expense?.title ?? '');
+  const [title, setTitle] = useState(expense && !(expense.type === 'combustivel' && isAutoFuelTitle(expense.title)) ? expense.title : '');
   const [date, setDate] = useState(completing ? getTodayISO() : (expense?.date ?? getTodayISO()));
   const [amount, setAmount] = useState(expense?.amount ?? 0);
   const [odometer, setOdometer] = useState(expense?.odometer ? String(expense.odometer) : '');
   const [liters, setLiters] = useState(expense?.liters ? String(expense.liters).replace('.', ',') : '');
   const [fullTank, setFullTank] = useState(expense?.fullTank ?? true);
+  const [fuelKind, setFuelKind] = useState<FuelKind | undefined>(expense?.fuelKind);
   const [note, setNote] = useState(expense?.note ?? '');
   const [status, setStatus] = useState<'done' | 'planned'>(completing ? 'done' : (expense?.status ?? initial?.status ?? 'done'));
-  const [link, setLink] = useState(!!linkedEntry);
+  // Fuel of a vehicle fed by a budget category is budget money: ticked by default there.
+  const linksByDefault = (ty?: VehicleExpenseType) => !expense && ty === 'combustivel' && !!vehicle.budgetCategoryId;
+  const [link, setLink] = useState(!!linkedEntry || linksByDefault(initial?.type));
+  const [linkTouched, setLinkTouched] = useState(false);
   const [target, setTarget] = useState(() =>
     linkedEntry
       ? { categoryId: linkedEntry.categoryId, subcategoryId: linkedEntry.subcategoryId }
-      : defaultBudgetTarget(expense?.type ?? initial?.type ?? 'revisao', categories, subcategories)
+      : defaultBudgetTarget(expense?.type ?? initial?.type ?? 'revisao', categories, subcategories, vehicle)
   );
   const [targetTouched, setTargetTouched] = useState(!!linkedEntry);
 
   const subs = useMemo(() => subcategories.filter((s) => s.categoryId === target?.categoryId), [subcategories, target?.categoryId]);
   const meta = EXPENSE_TYPES[type];
   const isFuel = type === 'combustivel';
-  const effectiveTitle = title.trim() || meta.label;
+  const effectiveTitle = title.trim() || (isFuel && fuelKind ? FUEL_KINDS[fuelKind].label : meta.label);
   const parsedLiters = Number(liters.replace(',', '.'));
   const canSave = !!date && (status === 'planned' || amount >= 0) && (!link || status === 'planned' || (!!target && amount > 0));
 
   function pickType(t: VehicleExpenseType) {
     setType(t);
-    if (!targetTouched) setTarget(defaultBudgetTarget(t, categories, subcategories));
+    if (!targetTouched) setTarget(defaultBudgetTarget(t, categories, subcategories, vehicle));
+    if (!expense && !linkTouched) setLink(linksByDefault(t));
   }
 
   const fromBudget = expense?.source === 'budget';
@@ -71,6 +77,7 @@ export function VehicleExpenseForm({ vehicle, expense, initial, completing, onCl
         odometer: km > 0 ? km : undefined,
         liters: isFuel && parsedLiters > 0 ? parsedLiters : undefined,
         fullTank: isFuel ? fullTank : undefined,
+        fuelKind: isFuel ? fuelKind : undefined,
       };
       useVehicleStore.getState().updateVehicle(vehicle.id, { budgetExtras: extras });
       onClose();
@@ -87,6 +94,7 @@ export function VehicleExpenseForm({ vehicle, expense, initial, completing, onCl
         odometer: km > 0 ? km : undefined,
         liters: isFuel && parsedLiters > 0 ? parsedLiters : undefined,
         fullTank: isFuel ? fullTank : undefined,
+        fuelKind: isFuel ? fuelKind : undefined,
         note: note.trim() || undefined,
         status,
       },
@@ -147,10 +155,34 @@ export function VehicleExpenseForm({ vehicle, expense, initial, completing, onCl
           ))}
         </div>
 
+        {isFuel && (
+          <div>
+            <span className={label}>{t('garage.form.fuelKind')}</span>
+            <div className="flex flex-wrap gap-1.5">
+              {FUEL_KIND_ORDER.map((k) => (
+                <button
+                  key={k}
+                  type="button"
+                  aria-pressed={fuelKind === k}
+                  onClick={() => setFuelKind(fuelKind === k ? undefined : k)}
+                  className={`rounded-full border px-3 py-1.5 text-xs font-medium transition ${
+                    fuelKind === k
+                      ? 'border-transparent text-white shadow'
+                      : 'border-slate-200 text-slate-600 hover:border-slate-300 dark:border-slate-700 dark:text-slate-300 hover:dark:border-slate-600'
+                  }`}
+                  style={fuelKind === k ? { backgroundColor: FUEL_KINDS[k].color } : undefined}
+                >
+                  {FUEL_KINDS[k].label}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
         <div className="grid grid-cols-2 gap-3">
           <div className={`col-span-2 ${fromBudget ? 'hidden' : ''}`}>
             <label className={label}>{t('garage.form.description')}</label>
-            <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder={meta.label} className={field} />
+            <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder={isFuel && fuelKind ? FUEL_KINDS[fuelKind].label : meta.label} className={field} />
           </div>
           <div className={fromBudget ? 'hidden' : ''}>
             <label className={label}>{status === 'planned' ? t('garage.form.dueOn') : t('savings.date')}</label>
@@ -173,13 +205,16 @@ export function VehicleExpenseForm({ vehicle, expense, initial, completing, onCl
           {isFuel && (
             <div>
               <label className={label}>{t('garage.form.liters')}</label>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
                 <input inputMode="decimal" value={liters} onChange={(e) => setLiters(e.target.value.replace(/[^\d,.]/g, ''))} placeholder="40,5" className={field} />
                 <label className="flex items-center gap-1.5 whitespace-nowrap text-xs text-slate-600 dark:text-slate-300">
                   <input type="checkbox" checked={fullTank} onChange={(e) => setFullTank(e.target.checked)} className="rounded border-slate-300 dark:border-slate-600" />
                   {t('garage.form.fullTank')}
                 </label>
               </div>
+              {parsedLiters > 0 && amount > 0 && (
+                <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">{t('garage.form.perLiter', { price: formatBRL(Math.round(amount / parsedLiters)) })}</p>
+              )}
             </div>
           )}
           <div className={`${isFuel ? 'col-span-2' : ''} ${fromBudget ? 'hidden' : ''}`}>
@@ -191,7 +226,7 @@ export function VehicleExpenseForm({ vehicle, expense, initial, completing, onCl
         {status === 'done' && !fromBudget && (
           <div className="space-y-3 rounded-xl bg-slate-50 p-3 dark:bg-slate-800/50">
             <label className="flex items-start gap-2.5 text-sm text-slate-700 dark:text-slate-200">
-              <input type="checkbox" checked={link} onChange={(e) => setLink(e.target.checked)} className="mt-0.5 rounded border-slate-300 dark:border-slate-600" />
+              <input type="checkbox" checked={link} onChange={(e) => { setLinkTouched(true); setLink(e.target.checked); }} className="mt-0.5 rounded border-slate-300 dark:border-slate-600" />
               <span>
                 <span className="font-medium">{t('garage.form.alsoBudget')}</span>
                 <span className="block text-[11px] text-slate-400 dark:text-slate-500">

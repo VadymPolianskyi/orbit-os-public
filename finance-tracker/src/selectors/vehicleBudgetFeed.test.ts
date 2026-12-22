@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import type { MonthlyEntry, Vehicle } from '../types';
 import { allVehicleExpenses, budgetExpenseType, budgetVehicleExpenses, litersFromText } from './vehicleBudgetFeed';
+import { fuelKindFromText } from '../utils/fuelKinds';
 import { costSummary, fuelEconomy, nextRevision } from './vehicleSelectors';
 
 const car: Vehicle = {
@@ -37,6 +38,13 @@ describe('type from the lançamento', () => {
     expect(litersFromText('posto 40,5 litros')).toBe(40.5);
     expect(litersFromText('Gasolina')).toBeUndefined();
   });
+
+  it('reads the fuel kind from the name, and none from a bare "Gasolina"', () => {
+    expect(fuelKindFromText('Gasolina aditivada 44L')).toBe('aditivada');
+    expect(fuelKindFromText('Gasolina Comum')).toBe('comum');
+    expect(fuelKindFromText('Álcool')).toBe('etanol');
+    expect(fuelKindFromText('Gasolina')).toBeUndefined();
+  });
 });
 
 describe('budgetVehicleExpenses', () => {
@@ -53,7 +61,7 @@ describe('budgetVehicleExpenses', () => {
     const rows = budgetVehicleExpenses(car, entries, subs, new Set());
     expect(rows.map((r) => r.type)).toEqual(['combustivel', 'ipva', 'licenciamento', 'revisao']);
     expect(rows.every((r) => r.source === 'budget' && r.id === `budget:${r.linkedEntryId}`)).toBe(true);
-    expect(rows[0]).toMatchObject({ amount: 30100, date: '2026-09-02', liters: 44, status: 'done' });
+    expect(rows[0]).toMatchObject({ amount: 30100, date: '2026-09-02', liters: 44, fuelKind: 'aditivada', status: 'done' });
     expect(rows[3]).toMatchObject({ status: 'planned', amount: 300000, date: '2027-01-01' });
   });
 

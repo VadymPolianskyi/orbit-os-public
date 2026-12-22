@@ -17,12 +17,21 @@ export interface BudgetTarget {
   subcategoryId?: string;
 }
 
-/** The type's default budget category, resolved by id first and then by name; null if neither exists. */
+/**
+ * The type's default budget category, resolved by id first and then by name; null if neither exists.
+ * Fuel of a vehicle connected to a budget category ("Carro") goes there, under its fuel subcategory.
+ */
 export function defaultBudgetTarget(
   type: VehicleExpenseType,
   categories: Category[],
-  subcategories: Subcategory[]
+  subcategories: Subcategory[],
+  vehicle?: Vehicle
 ): BudgetTarget | null {
+  const own = type === 'combustivel' ? categories.find((c) => c.id === vehicle?.budgetCategoryId) : undefined;
+  if (own) {
+    const sub = subcategories.find((s) => s.categoryId === own.id && /gasolin|combust/i.test(s.name));
+    return { categoryId: own.id, subcategoryId: sub?.id };
+  }
   const want = EXPENSE_TYPES[type].budget;
   const lower = (s: string) => s.trim().toLowerCase();
   const cat =
