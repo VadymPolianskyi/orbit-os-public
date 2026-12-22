@@ -804,6 +804,10 @@ that month, and a holding's `quantity` is the fraction owned.
    summed over exactly the same set — counting a skipped asset's value while
    dropping its cost would swap one wrong number for another.
 
+`monthlySavingsContributions` turns an instalment back into reais as `amount × LAND_TOTAL_BRL`,
+not through its USD rate, so a savings wallet in Finança linked to the land's wallet shows
+exactly what was paid.
+
 The per-row holdings table already showed "—" for these positions ("P&L shows —
 for positions without a current price"); the class total now agrees with it.
 

@@ -1,5 +1,6 @@
 import type { AssetDef, Transaction, Wallet } from '../types';
 import { CURRENCY_SYMBOLS } from './portfolioSelectors';
+import { LAND_TOTAL_BRL } from '../utils/land';
 
 export interface SavingsDestination {
   walletId: string;
@@ -84,8 +85,8 @@ function rateOn(series: [string, number][], date: string, fallback: number): num
  *
  * Reported in both currencies: USD because that's this app's unit of account,
  * and BRL because the finance app plans in reais. A deposit already made in
- * BRL contributes its own `amount` verbatim (exact, no conversion); anything
- * else is converted at the BRL rate recorded around that date, not today's, so
+ * BRL contributes its own `amount` verbatim (exact, no conversion), a land
+ * instalment the reais its share of the plot cost; anything else is converted at the BRL rate recorded around that date, not today's, so
  * a past month doesn't drift as the exchange rate moves.
  *
  * Salary relayed in from the finance app is excluded — `SalaryReceiptListener`
@@ -125,9 +126,13 @@ export function monthlySavingsContributions(
     // A BRL-denominated deposit already carries its real-world amount in
     // `amount` — using it directly avoids a needless round-trip through USD.
     const asset = assetById.get(t.assetId);
+    // A land instalment is booked as a fraction of a plot priced in reais, so that
+    // fraction gives back the exact reais paid (see utils/land.ts); its USD rate would not.
     const brl = asset && asset.symbol === 'BRL' && CURRENCY_SYMBOLS.has(asset.symbol)
       ? t.amount
-      : usd / rateOn(series, t.date, fallbackRate);
+      : t.assetClass === 'Land'
+        ? t.amount * LAND_TOTAL_BRL
+        : usd / rateOn(series, t.date, fallbackRate);
 
     const month = t.date.slice(0, 7);
     if (!months.has(month)) {
