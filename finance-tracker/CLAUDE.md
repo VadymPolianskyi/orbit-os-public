@@ -51,7 +51,7 @@ No backend — localStorage via Zustand `persist`. Currency: BRL (R$), all amoun
 | `/spending` | Gastos avulsos | Ad-hoc ("Registrar gasto") spending, one `(year, month)` navigator for the whole page — "Transações" (day-grouped log, default tab) and "Análise" (by month, by day, by category/subcategory, by name) (see § Ad-hoc spending analysis below) |
 | `/extrato` | Extrato | Every money movement in one list (`selectors/ledgerSelectors.ts` → `buildLedger`): gastos avulsos, planned lançamentos (paid, and what is still to pay on its due day), caixinha movements and Poupança movements. A parcelado purchase is listed once (its parcelas are left out). Mês/Ano/Tudo + navigator, search across every month, type chips, Pagos/A pagar, Pago com (conta or a card), category. Totals count money leaving the **account**: a card charge counts through its fatura. Clicking a row opens its editor (a pending one the PayModal), a caixinha row the caixinha detail, a Poupança row `/savings` |
 | `/shopping` | Lista de compras | What the household still needs to buy: quick-add with estimate/category/priority, "Onde está a necessidade" stats per category, a "Montar compra" budget planner, and a bought-flow that links each item to the lançamento that paid for it (see § Lista de compras below) |
-| `/budget` | Orçamento | Year summary table + 12 month accordions, entries grouped by category with sort controls + filter chips |
+| `/budget` | Orçamento | "Para onde vai o dinheiro" panel + one expandable list of the year's months (see § Orçamento page below) |
 | `/payments` | Pagamentos | Everything that comes back every month, four subtabs — **Cartões** (faturas, how much of each is itemised, that card's parcelamentos), **Parcelamentos** (grouped by what to do about them), **Recorrentes** (contas fixas vs. assinaturas), **Caixinhas** (temporary pots that set money aside for next month's fatura — see § Caixinhas de fatura). See § Pagamentos below |
 | `/debts` | Dívidas | Per-debt total/paid/remaining, payoff ETA, and the lançamentos paying it down (see § Dívidas below) |
 | `/savings` | Poupança | Two levels: **savings wallets** (the grid's columns — where money is planned/logged month by month, each optionally connected to Investment-app wallets) and **goals** (a target amount funded by one or more wallets, with progress + ETA). See § Savings wallets vs. goals |
@@ -90,7 +90,7 @@ MonthConfig       plannedSalary/actualSalary/receipts?: SalaryReceipt[]  (per ye
                   // actualSalary is a DERIVED sum of `receipts` once any exist — kept
                   // in sync by addSalaryReceipt/deleteSalaryReceipt so every older
                   // consumer of actualSalary (selectors, DashboardSummary,
-                  // YearSummaryTable, ParentBridge) keeps working unchanged. A
+                  // MonthList, ParentBridge) keeps working unchanged. A
                   // pre-existing actualSalary from before receipts existed gets
                   // folded into a synthetic first receipt the first time one is added.
 
@@ -541,7 +541,7 @@ The tested invariant is that the money is counted exactly once over all months
 (`caixinhaSelectors.test.ts`). **Every Resto reader passes the net** through
 `hooks/useCaixinhaFlow.ts`:
 - `useCaixinhaFlow()` returns `(y, m) => flow`, and `useCaixinhaPlan()` returns `{plan, flow}`;
-- the readers are Dashboard, MonthDetail, YearSummaryTable, Insights, ReportModal and
+- the readers are Dashboard, MonthDetail, MonthList, Insights, ReportModal and
   ParentBridge;
 - a new `monthResto` caller must pass the net too.
 
@@ -1125,6 +1125,26 @@ on top, and the tooltip says "Dia 8 · dom · semana 2". When the chart shows th
 partial first/last week still counts. The X axis is numeric (`domain [0.5, days+0.5]`)
 so a band covers whole days — on a category axis it would start and end at day centres.
 
+## Orçamento page (`/budget`)
+
+Two parts, one selection. `Budget.tsx` holds the year and the picked categories.
+
+- **"Para onde vai o dinheiro"** (`WhereMoneyGoes.tsx`, data from `spendingYear()` in
+  `selectors/spendingYear.ts`): the biggest category, the most expensive month and what drove it,
+  the category growing most (last 3 finished months against the 3 before), the year month by month,
+  and the categories ranked. One colour: length is the amount, the name is the category. Picking a
+  category redraws the month bars for it **and** filters the months below (it replaced the filter
+  chips); picking a month ranks that month against each category's average. Averages use finished
+  months only. A year with nothing spent shows the plan. Folded behind a button on phones.
+- **The months** (`MonthList.tsx`): one row per month, opened in place into `MonthDetail`, with the
+  whole year first. Totals come from `budgetYearTotals()` (`selectors/budgetYear.ts`): a month with
+  no salary set has no Resto and stays out of the year's Resto too. With a filter on, "Gasto" and
+  "Pago" are those categories; the dimmed columns are still the whole month.
+
+The panel counts by purpose (`categorySpend`), the months by cash out, so their totals differ when
+cards are used. The panel also counts a fatura payment (`faturaCardOf`) only for the part its logged
+charges don't explain. Insights → Categorias still counts that payment in full.
+
 ## Monthly insights (`/insights` → "Mensal" tab, default)
 
 The Insights page's primary view is month-scoped, not year-scoped — it exists to answer
@@ -1137,7 +1157,7 @@ header (independent of the Anual tab's year selector, though they share the same
 
 - **"Para onde foi o salário"** (`SalaryFlowBar.tsx`) — a single proportional bar
   fed straight from `monthResto()` (`src/selectors/monthSelectors.ts`, the same
-  function the Dashboard and YearSummaryTable use), so it never re-derives salary
+  function the Dashboard and MonthList use), so it never re-derives salary
   math. Segment values are picked to always sum exactly to `effectiveSalary`: once
   actual salary has landed, segments use the "paid so far + still due" figures
   (`paidOrPlanned`/`paidOrPlannedSavings`, matching how `realResto` itself is
@@ -1450,11 +1470,12 @@ To recover by hand: copy a file from `~/.financa-backups` and use Insights → I
 | `src/components/insights/ReportModal.tsx` | Year + multi-month picker that triggers the CSV report download |
 | `src/components/insights/DailySpendingChart.tsx` | Day-by-day stacked spending chart for one month, custom per-entry tooltip — see § Ad-hoc spending analysis above |
 | `src/selectors/quickExpenseSelectors.ts` | Ad-hoc spending groupings — by name, category, subcategory, day |
-| `src/components/budget/MonthDetail.tsx` | Main budget month view — category grouping, sort, filter |
+| `src/components/budget/MonthDetail.tsx` | What an open month row shows: the Resto sum, category grouping, sort, filter |
 | `src/components/budget/EntryTableRow.tsx` | `<tr>` row inside MonthDetail table |
 | `src/components/budget/EntryRow.tsx` | Card row used in Dashboard "A pagar" list |
 | `src/components/budget/PayModal.tsx` | Confirm-payment modal — full or partial, single dynamic-label button |
-| `src/components/budget/YearSummaryTable.tsx` | Year overview table with Poupança + Resto columns |
+| `src/components/budget/MonthList.tsx` | Orçamento's list of months: year line + one expandable row per month |
+| `src/components/budget/WhereMoneyGoes.tsx` | Orçamento's top panel: three insights, month bars, ranked categories |
 | `src/components/dashboard/DashboardSummary.tsx` | 4-card summary: salário / gastos / poupança / Resto |
 | `src/components/dashboard/SalaryModal.tsx` | Itemized salary receipts + optional Investment sync; `utils/salarySync.ts` blocks a synced receipt with no real USD amount (e.g. rate fetch failed) and shows an inline message instead of saving/posting |
 | `src/components/savings/GoalProgressCard.tsx` | One goal's all-time progress, pace and ETA — see § Savings goal progress above |

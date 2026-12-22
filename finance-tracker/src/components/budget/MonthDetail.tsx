@@ -10,10 +10,9 @@ import { useCaixinhaPlan } from '../../hooks/useCaixinhaFlow';
 import { EntryTableRow } from './EntryTableRow';
 import { EntryForm } from './EntryForm';
 import { SalaryModal } from '../dashboard/SalaryModal';
-import { formatBRL, monthNameFull } from '../../utils/formatters';
+import { formatBRL } from '../../utils/formatters';
 import { totalPlanned, totalPaid, monthResto } from '../../selectors/monthSelectors';
 import { categoryTrend, hasPastTrend } from '../../selectors/entryTrendSelectors';
-import { getCurrentYearMonth } from '../../utils/dateUtils';
 import { TrendModal } from './TrendModal';
 import type { MonthlyEntry, Category } from '../../types';
 import { t, locale } from '../../i18n';
@@ -23,12 +22,11 @@ type SortKey = 'dueDay' | 'amount' | 'name' | 'status';
 interface Props {
   year: number;
   month: number;
-  defaultOpen?: boolean;
   filterCategoryIds?: string[];
 }
 
-export function MonthDetail({ year, month, defaultOpen = false, filterCategoryIds = [] }: Props) {
-  const [open, setOpen] = useState(defaultOpen);
+/** What a month row of the Orçamento list opens into (MonthList.tsx); mounted only while open. */
+export function MonthDetail({ year, month, filterCategoryIds = [] }: Props) {
   const [showForm, setShowForm] = useState(false);
   const [showSalary, setShowSalary] = useState(false);
   const [sortKey, setSortKey] = useState<SortKey>('dueDay');
@@ -51,7 +49,6 @@ export function MonthDetail({ year, month, defaultOpen = false, filterCategoryId
   const { categories } = useCategoryStore();
   const resolvedSavings = useResolvedSavings();
   const { getCardById } = useCreditCardStore();
-  const { year: cy, month: cm } = getCurrentYearMonth();
   const [trendCategory, setTrendCategory] = useState<Category | null>(null);
 
   const allEntries = getEntriesForMonth(year, month);
@@ -70,11 +67,9 @@ export function MonthDetail({ year, month, defaultOpen = false, filterCategoryId
   const r = monthResto(config, allEntries, monthlySavings, caixinhaFlow(year, month).net);
 
   useEffect(() => {
-    if (open) {
-      generateFromTemplates(year, month, getTemplatesForMonth(year, month));
-      generateTaxEntries(year, month);
-    }
-  }, [open, year, month, generateFromTemplates, generateTaxEntries, getTemplatesForMonth]);
+    generateFromTemplates(year, month, getTemplatesForMonth(year, month));
+    generateTaxEntries(year, month);
+  }, [year, month, generateFromTemplates, generateTaxEntries, getTemplatesForMonth]);
 
   const plannedSalary = config?.plannedSalary ?? 0;
   const actualSalary = config?.actualSalary;
@@ -85,16 +80,6 @@ export function MonthDetail({ year, month, defaultOpen = false, filterCategoryId
   const planned = totalPlanned(entries);
   const paid = totalPaid(entries);
   const paidCount = entries.filter((e) => e.isPaid).length;
-
-  const isFuture = year > cy || (year === cy && month > cm);
-  const isCurrent = year === cy && month === cm;
-  const statusBadge = isFuture
-    ? { label: t('budgetA.md.planned'), cls: 'bg-violet-50 dark:bg-violet-400/10 text-violet-500 dark:text-violet-400 border-violet-100 dark:border-violet-400/20' }
-    : isCurrent
-    ? { label: t('budgetA.md.inProgress'), cls: 'bg-blue-50 dark:bg-blue-400/10 text-blue-600 dark:text-blue-400 border-blue-100' }
-    : paidCount === entries.length && entries.length > 0
-    ? { label: t('budgetA.md.done'), cls: 'bg-emerald-50 dark:bg-emerald-400/10 text-emerald-600 dark:text-emerald-400 border-emerald-100 dark:border-emerald-400/20' }
-    : { label: t('budgetA.md.past'), cls: 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-700' };
 
   // Sort comparator applied within each group
   function sortEntries(list: MonthlyEntry[]): MonthlyEntry[] {
@@ -191,47 +176,10 @@ export function MonthDetail({ year, month, defaultOpen = false, filterCategoryId
     .filter((x) => x.planned > 0);
 
   return (
-    <div className={`border rounded-2xl overflow-hidden ${isCurrent ? 'border-blue-200 dark:border-blue-500/30 shadow-sm' : 'border-slate-200 dark:border-slate-700'}`}>
-      {/* Accordion header */}
-      <button
-        onClick={() => setOpen(!open)}
-        className={`w-full flex items-center justify-between gap-2 px-3 sm:px-5 py-3.5 transition-colors ${isCurrent ? 'bg-blue-50/50 dark:bg-blue-400/10 hover:bg-blue-50 hover:dark:bg-blue-400/20' : 'bg-white dark:bg-slate-900 hover:bg-slate-50 hover:dark:bg-slate-800/50'}`}
-      >
-        <div className="flex items-center gap-3">
-          <span className="font-semibold text-slate-800 dark:text-slate-100 text-sm sm:w-28 text-left">{monthNameFull(month)}</span>
-          <span className={`text-xs font-medium px-2 py-0.5 rounded-full border ${statusBadge.cls}`}>{statusBadge.label}</span>
-          {filterCategoryIds.length > 0 && <span className="text-xs text-slate-400 dark:text-slate-500">{t('budgetA.md.filtered')}</span>}
-        </div>
-        <div className="flex items-center gap-4 text-sm">
-          {plannedSalary > 0 && (
-            <span className="text-slate-500 dark:text-slate-400 hidden sm:inline">
-              <span className="text-slate-400 dark:text-slate-500">{t('budgetA.md.salShort')}</span>{' '}
-              <span className={actualSalary ? 'text-emerald-600 dark:text-emerald-400 font-medium' : 'text-slate-600 dark:text-slate-300'}>
-                {formatBRL(actualSalary ?? plannedSalary)}
-              </span>
-              {!actualSalary && <span className="text-xs text-slate-400 dark:text-slate-500 ml-0.5">{t('budgetA.md.expShort')}</span>}
-            </span>
-          )}
-          {allEntries.length > 0 && (
-            <span className="text-slate-500 dark:text-slate-400 hidden md:inline">
-              <span className="text-emerald-600 dark:text-emerald-400 font-medium">{formatBRL(paid)}</span>
-              <span className="text-slate-400 dark:text-slate-500"> / </span>
-              <span className="font-medium text-slate-700 dark:text-slate-200">{formatBRL(planned)}</span>
-              <span className="text-xs text-slate-400 dark:text-slate-500 ml-1.5">{paidCount}/{entries.length}</span>
-            </span>
-          )}
-          {plannedSalary > 0 && allEntries.length > 0 && (
-            <span className={`font-semibold ${r.resto >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-500 dark:text-red-400'}`}>
-              {r.resto >= 0 ? '+' : ''}{formatBRL(r.resto)}
-            </span>
-          )}
-          {open ? <ChevronUp size={15} className="text-slate-400 dark:text-slate-500" /> : <ChevronDown size={15} className="text-slate-400 dark:text-slate-500" />}
-        </div>
-      </button>
-
-      {open && (
-        <div className="border-t border-slate-100 dark:border-slate-800 bg-slate-50/20 dark:bg-slate-800/20">
-          {/* 4-number summary bar: Salário − Gastos − Poupança = Resto */}
+    <div>
+        <div className="bg-slate-50/20 dark:bg-slate-800/20">
+          {/* Salário − Gastos − Poupança = Resto. The four boxes are for phones, where the month
+              row has no room for these columns; wider, the row itself shows them. */}
           {(() => {
             const salaryReceived = actualSalary !== undefined;
             const spendingPaid = r.paid;
@@ -240,10 +188,14 @@ export function MonthDetail({ year, month, defaultOpen = false, filterCategoryId
             const resto = r.resto;
             const isProjected = !salaryReceived;
             const paidCount = boardEntries.filter((e) => e.isPaid).length;
+            // Money put into caixinhas (−) or a fatura they paid (+): without it the sum below doesn't add up.
+            const caixinhaTerm = r.caixinhaNet !== 0 && (
+              <><span>{r.caixinhaNet > 0 ? '−' : '+'}</span><span>{t('budgetA.md.caixinhas', { amount: formatBRL(Math.abs(r.caixinhaNet)) })}</span></>
+            );
 
             return (
               <div className="bg-white dark:bg-slate-900 border-b border-slate-100 dark:border-slate-800">
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-y-3 md:gap-y-0 md:divide-x divide-slate-100 dark:divide-slate-800">
+                <div className="grid grid-cols-2 gap-y-3 sm:hidden">
                   {/* Salário */}
                   <div
                     className="px-4 py-3 cursor-pointer hover:bg-slate-50 hover:dark:bg-slate-800/50 transition-colors group"
@@ -327,12 +279,13 @@ export function MonthDetail({ year, month, defaultOpen = false, filterCategoryId
                     registered, planned otherwise); the stat boxes above already show
                     both planned and paid, so a second equation row here would just
                     repeat the same numbers in a different format */}
-                <div className="px-4 py-1.5 border-t border-slate-50 dark:border-slate-800/60 text-xs text-slate-400 dark:text-slate-500 space-y-0.5">
+                <div className="px-4 py-2 border-t border-slate-50 dark:border-slate-800/60 text-xs text-slate-400 dark:text-slate-500 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
                   {effectiveSalary > 0 && allEntries.length > 0 ? (
                     salaryReceived ? (
                       <div className="flex items-center gap-1 flex-wrap">
                         <span className="text-emerald-500 dark:text-emerald-400 font-medium">{t('budgetA.md.realColon')}</span>
                         <span className="text-emerald-600 dark:text-emerald-400 font-medium">{formatBRL(actualSalary!)}</span>
+                        {r.salaryStillExpected > 0 && <><span>+</span><span>{t('budgetA.md.stillExpected', { amount: formatBRL(r.salaryStillExpected) })}</span></>}
                         <span>−</span>
                         {/* r.paidOrPlanned/r.paidOrPlannedSavings (not the stat boxes'
                             paid-only spendingPaid/paidSavingsTotal) so this breakdown
@@ -343,6 +296,7 @@ export function MonthDetail({ year, month, defaultOpen = false, filterCategoryId
                         <span className="text-red-500 dark:text-red-400 font-medium">{formatBRL(r.paidOrPlanned)}</span>
                         {r.quickSpent > 0 && <><span>−</span><span className="text-amber-500 dark:text-amber-400 font-medium">{formatBRL(r.quickSpent)}</span></>}
                         {r.paidOrPlannedSavings > 0 && <><span>−</span><span className="text-blue-500 dark:text-blue-400 font-medium">{formatBRL(r.paidOrPlannedSavings)}</span></>}
+                        {caixinhaTerm}
                         <span>=</span>
                         <span className={`font-medium ${resto >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-500 dark:text-red-400'}`}>
                           {resto >= 0 ? '+' : ''}{formatBRL(resto)}
@@ -356,6 +310,7 @@ export function MonthDetail({ year, month, defaultOpen = false, filterCategoryId
                         <span className="text-slate-600 dark:text-slate-300">{formatBRL(spendingPlanned)}</span>
                         {r.quickSpent > 0 && <><span>−</span><span className="text-amber-500 dark:text-amber-400 font-medium">{formatBRL(r.quickSpent)}</span></>}
                         {plannedSavingsTotal > 0 && <><span>−</span><span className="text-slate-600 dark:text-slate-300">{formatBRL(plannedSavingsTotal)}</span></>}
+                        {caixinhaTerm}
                         <span>=</span>
                         <span className={`font-medium ${resto >= 0 ? 'text-violet-600 dark:text-violet-400' : 'text-red-500 dark:text-red-400'}`}>
                           {resto >= 0 ? '+' : ''}{formatBRL(resto)}
@@ -363,6 +318,11 @@ export function MonthDetail({ year, month, defaultOpen = false, filterCategoryId
                       </div>
                     )
                   ) : <span />}
+                  {salaryReceived && (
+                    <button onClick={() => setShowSalary(true)} className="hidden sm:flex text-blue-500 dark:text-blue-400 items-center gap-1 hover:underline">
+                      <Pencil size={10} /> {t('budgetA.md.salaryButton')}
+                    </button>
+                  )}
                   {!salaryReceived && plannedSalary > 0 && (
                     <button onClick={() => setShowSalary(true)} className="text-blue-400 hover:text-blue-600 hover:dark:text-blue-400 flex items-center gap-1 hover:underline mt-0.5">
                       <Pencil size={10} /> {t('budgetA.md.logReceipt')}
@@ -579,7 +539,6 @@ export function MonthDetail({ year, month, defaultOpen = false, filterCategoryId
             </button>
           </div>
         </div>
-      )}
 
       {showForm && (
         <EntryForm
