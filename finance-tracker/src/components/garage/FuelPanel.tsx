@@ -96,7 +96,7 @@ export function FuelPanel({ fuel, onAdd }: { fuel: FuelEconomy; onAdd: () => voi
                   <tbody className="divide-y divide-slate-100 text-slate-700 dark:divide-slate-800 dark:text-slate-200">
                     {fuel.byKind.map((k) => (
                       <tr key={k.kind}>
-                        <td className="py-1.5 pr-3">
+                        <td className="whitespace-normal py-1.5 pr-3 sm:whitespace-nowrap">
                           <span className="mr-1.5 inline-block h-2 w-2 rounded-full" style={{ backgroundColor: FUEL_KINDS[k.kind].color }} />
                           {FUEL_KINDS[k.kind].label}
                           <span className="text-slate-400 dark:text-slate-500"> · {k.fillUps}×</span>
