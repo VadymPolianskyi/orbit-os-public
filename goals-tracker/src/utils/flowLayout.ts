@@ -39,6 +39,10 @@ export interface FlowLayout {
   height: number;
   bubbleSize: number;
   finalSize: number;
+  layerOf: Map<string, number>; // sub-goal id → which layer (column, or row when vertical) it's in
+  layerGap: number; // px between two layers
+  rowGap: number; // least px between two bubbles of one layer
+  bottomPad: number; // room kept under the lowest bubble for its label
 }
 
 const NARROW_BREAKPOINT = 520; // measured container width, not viewport
@@ -189,6 +193,10 @@ export function computeFlowLayout(items: FlowItem[], containerWidth: number, opt
     height,
     bubbleSize: g.bubble,
     finalSize: g.final,
+    layerOf,
+    layerGap,
+    rowGap: gap,
+    bottomPad,
   };
 }
 
@@ -229,4 +237,14 @@ export function clampToStage(p: Point, layout: Pick<FlowLayout, 'width' | 'heigh
     x: Math.min(layout.width - r, Math.max(r, p.x)),
     y: Math.min(layout.height - r - 70, Math.max(r, p.y)),
   };
+}
+
+/** The stage grows when bubbles were placed past its automatic size, so nothing is ever cut off. */
+export function stageSize(layout: FlowLayout, positions: Iterable<Point>): { width: number; height: number } {
+  let { width, height } = layout;
+  for (const p of positions) {
+    width = Math.max(width, p.x + PAD_X);
+    height = Math.max(height, p.y + layout.bottomPad);
+  }
+  return { width, height };
 }

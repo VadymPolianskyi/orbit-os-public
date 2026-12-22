@@ -12,7 +12,7 @@ export function AddGoalGhostNode({ x, y, onClick }: Props) {
     <button
       onClick={onClick}
       className="absolute flex flex-col items-center rounded-full"
-      style={{ left: x, top: y, transform: 'translate(-50%, -50%)', transitionProperty: 'top', transitionDuration: '300ms', transitionTimingFunction: 'ease-in-out' }}
+      style={{ left: x, top: y, transform: 'translate(-50%, -50%)' }}
     >
       <div className="w-14 h-14 rounded-full border-2 border-dashed border-slate-300 dark:border-slate-600 text-slate-500 dark:text-slate-450 flex items-center justify-center hover:border-violet-400 hover:text-violet-500 dark:hover:border-violet-500 dark:hover:text-violet-400 transition-colors">
         <Plus size={20} />

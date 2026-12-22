@@ -3,7 +3,7 @@ import { Check, X } from 'lucide-react';
 import { useToastStore } from '../../store/toastStore';
 import { t as tr } from '../../i18n';
 
-/** Transient messages, bottom-centre (above the tab bar on phones). Undo lives here. */
+/** Transient messages, top-centre: the bottom belongs to the roadmap panel and the phone tab bar. Undo lives here. */
 export function ToastHost() {
   const toasts = useToastStore((s) => s.toasts);
   const dismiss = useToastStore((s) => s.dismiss);
@@ -12,7 +12,7 @@ export function ToastHost() {
     <div
       role="status"
       aria-live="polite"
-      className="fixed inset-x-0 bottom-20 md:bottom-6 z-[60] flex flex-col items-center gap-2 px-4 pointer-events-none"
+      className="fixed inset-x-0 top-16 md:top-4 z-[60] flex flex-col items-center gap-2 px-4 pointer-events-none"
     >
       {toasts.map((t) => (
         <div

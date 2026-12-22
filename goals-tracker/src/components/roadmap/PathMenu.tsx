@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, ChevronDown, Plus, Unlink } from 'lucide-react';
 import { PathFormModal } from './PathFormModal';
+import { useVisiblePaths } from '../../hooks/useVisiblePaths';
 import { useGoalStore } from '../../store/goalStore';
 import { toast } from '../../store/toastStore';
 import type { RoadmapGoal } from '../../hooks/useRoadmapData';
@@ -29,10 +30,9 @@ const TRIGGER = {
  * take it off, or start a new path from here). Shows the current path once placed.
  */
 export function PathMenu({ goal, variant, onPlaced }: Props) {
-  const storePaths = useGoalStore((s) => s.paths);
+  const paths = useVisiblePaths();
   const placeOnPath = useGoalStore((s) => s.placeOnPath);
   const removeFromPath = useGoalStore((s) => s.removeFromPath);
-  const paths = useMemo(() => [...storePaths].sort((a, b) => a.order - b.order), [storePaths]);
   const [open, setOpen] = useState(false);
   const [creating, setCreating] = useState(false);
   // Where the menu goes, in viewport coordinates (it's position: fixed — see below).

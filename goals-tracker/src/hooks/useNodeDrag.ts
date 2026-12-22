@@ -33,8 +33,8 @@ interface Options {
   scale?: number;
   /** Where the node currently is, in stage pixels. */
   positionOf: (id: string) => Point;
-  /** Keep a dragged position on the stage. */
-  clamp: (p: Point) => Point;
+  /** Adjust a dragged position: keep it on the stage, pull it onto a line. */
+  clamp: (p: Point, id: string) => Point;
   /** The node was let go at `at`. Not called for a cancelled drag. */
   onDrop: (id: string, at: Point) => void;
 }
@@ -92,7 +92,7 @@ export function useNodeDrag({ scale = 1, positionOf, clamp, onDrop }: Options) {
           }
           if (!p.active) return;
         }
-        const at = clamp({ x: p.base.x + dx, y: p.base.y + dy });
+        const at = clamp({ x: p.base.x + dx, y: p.base.y + dy }, id);
         lastAt.current = at;
         setLive({ id, at });
       },

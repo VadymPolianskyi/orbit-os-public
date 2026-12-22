@@ -2,7 +2,7 @@ import { NavLink } from 'react-router-dom';
 import { Milestone, Moon, Sun, ArrowLeft, Search } from 'lucide-react';
 import { useTheme } from '../../hooks/useTheme';
 import { useNavStore } from '../../store/navStore';
-import { NAV, goToOrbit, isEmbedded, SEARCH_SHORTCUT } from './nav';
+import { NAV, goToOrbit, isEmbedded, leaveOpenGoal, SEARCH_SHORTCUT } from './nav';
 import { SyncStatusBadge } from '../../sync/SyncStatusBadge';
 import { goalsSync, SYNC_ENABLED } from '../../sync/appSync';
 import { t } from '../../i18n';
@@ -52,6 +52,7 @@ export function Sidebar() {
             key={to}
             to={to}
             end={to === '/'}
+            onClick={() => leaveOpenGoal(to)}
             title={label}
             className={({ isActive }) =>
               `relative flex items-center justify-center nav:justify-start gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors ${
@@ -83,7 +84,7 @@ export function Sidebar() {
       <div className="px-3 nav:px-5 py-3 border-t border-slate-100 dark:border-slate-800 flex flex-col nav:flex-row items-center justify-center nav:justify-between gap-2">
         <span className="hidden nav:inline text-xs text-slate-500 dark:text-slate-450">© 2026 {t('layout.appName')}</span>
         <div className="flex flex-col nav:flex-row items-center gap-1.5">
-        <LangSwitch />
+        <LangSwitch className="flex-col nav:flex-row" />
         <button
           onClick={toggle}
           title={theme === 'dark' ? t('layout.lightTheme') : t('layout.darkTheme')}

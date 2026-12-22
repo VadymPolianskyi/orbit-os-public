@@ -91,3 +91,27 @@ export function orderByDependencies<T extends { id: string; dependsOn?: string[]
   }
   return out;
 }
+
+/** `id` itself, everything it waits on and everything that waits on it, near or far: its chain of connections. */
+export function connectedIds(items: Dep[], id: string): Set<string> {
+  const byId = new Map(items.map((i) => [i.id, i]));
+  const out = dependentsClosure(items, id);
+  out.add(id);
+  const seen = new Set([id]);
+  const stack = [id];
+  while (stack.length > 0) {
+    for (const dep of byId.get(stack.pop()!)?.dependsOn ?? []) {
+      if (!byId.has(dep) || seen.has(dep)) continue;
+      seen.add(dep);
+      out.add(dep);
+      stack.push(dep);
+    }
+  }
+  return out;
+}
+
+/** The step to work on next: the first one that isn't done and isn't waiting — a started one before the rest. */
+export function nextUp<T extends { status: Status; waitingOn: unknown[] }>(steps: T[]): T | undefined {
+  const ready = steps.filter((s) => s.status !== 'completed' && s.waitingOn.length === 0);
+  return ready.find((s) => s.status === 'in-progress') ?? ready[0];
+}
