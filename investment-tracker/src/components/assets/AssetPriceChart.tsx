@@ -98,7 +98,7 @@ export function AssetPriceChart({ points, livePrice, avgCost }: Props) {
           />
         </LineChart>
       </ResponsiveContainer>
-      <div className="flex items-center gap-4 text-xs text-slate-500 dark:text-slate-400 mt-1 px-2">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500 dark:text-slate-400 mt-1 px-2">
         <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block" /> {t('assets.chart.buyDeposit')}</span>
         <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-red-500 inline-block" /> {t('assets.chart.sellWithdraw')}</span>
         <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-slate-400 inline-block" /> {t('assets.chart.other')}</span>

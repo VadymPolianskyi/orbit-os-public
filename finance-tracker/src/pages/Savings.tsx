@@ -442,7 +442,7 @@ export function Savings() {
                 ))}
               </div>
             )}
-            <div className="overflow-auto max-h-[70vh]">
+            <div className="isolate overflow-auto max-h-[70vh]">
               <table className="w-full text-sm border-separate border-spacing-0">
                 <thead>
                   <tr>
@@ -681,7 +681,7 @@ export function Savings() {
                                   />
                                   <button
                                     onClick={openLog}
-                                    className={`w-full h-4 mb-1 px-1 flex items-center justify-center gap-1 text-[10px] tabular-nums whitespace-nowrap overflow-hidden ${tone.text}`}
+                                    className={`w-full h-4 [@media(pointer:coarse)]:h-7 mb-1 px-1 flex items-center justify-center gap-1 text-[10px] tabular-nums whitespace-nowrap overflow-hidden ${tone.text}`}
                                   >
                                     {resultLabel !== null ? (
                                       <>

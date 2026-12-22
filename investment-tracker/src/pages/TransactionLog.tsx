@@ -78,9 +78,13 @@ export function TransactionLog() {
   function renderRow(t: Transaction) {
     return (
       <tr key={t.id} className="border-b border-slate-50 dark:border-slate-800/60 hover:bg-slate-50/60 hover:dark:bg-slate-800/60 transition-colors group">
-        <td className="px-4 py-2 text-slate-500 dark:text-slate-400">{formatDateShort(t.date)}</td>
-        <td className="px-3 py-2 text-slate-700 dark:text-slate-200">{txTypeLabel(t.transactionType)}</td>
-        <td className="px-3 py-2">
+        {/* On phones: type under the date, wallet under the asset, quantity under the value. */}
+        <td className="px-4 py-2 text-slate-500 dark:text-slate-400 whitespace-nowrap">
+          {formatDateShort(t.date)}
+          <span className="sm:hidden block text-[11px] font-normal text-slate-400 dark:text-slate-500">{txTypeLabel(t.transactionType)}</span>
+        </td>
+        <td className="max-sm:hidden px-3 py-2 text-slate-700 dark:text-slate-200">{txTypeLabel(t.transactionType)}</td>
+        <td className="max-sm:hidden px-3 py-2">
           <span
             className="text-[10px] px-1.5 py-0.5 rounded-full font-medium"
             style={{ backgroundColor: CLASS_COLORS[t.assetClass] + '1a', color: CLASS_COLORS[t.assetClass] }}
@@ -88,7 +92,7 @@ export function TransactionLog() {
             {assetClassLabel(t.assetClass)}
           </span>
         </td>
-        <td className="px-3 py-2 text-slate-500 dark:text-slate-400 whitespace-nowrap">
+        <td className="max-sm:hidden px-3 py-2 text-slate-500 dark:text-slate-400 whitespace-nowrap">
           <span className="inline-flex items-center gap-1.5">
             <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: walletColor(t.walletId) }} />
             {walletName(t.walletId)}
@@ -110,11 +114,15 @@ export function TransactionLog() {
               <Link2 size={11} />
             </span>
           )}
+          <span className="sm:hidden block text-[11px] font-normal text-slate-400 dark:text-slate-500">{walletName(t.walletId)}</span>
         </td>
-        <td className="px-3 py-2 text-right text-slate-700 dark:text-slate-200">{formatQuantity(t.amount)}</td>
-        <td className="px-3 py-2 text-right text-slate-500 dark:text-slate-400">{formatUSD(t.rate)}</td>
-        <td className="px-3 py-2 text-right font-medium text-slate-700 dark:text-slate-200">{formatUSD(transactionValue(t))}</td>
-        <td className="px-3 py-2 text-slate-400 dark:text-slate-500 max-w-[160px] truncate" title={t.note}>
+        <td className="max-sm:hidden px-3 py-2 text-right text-slate-700 dark:text-slate-200">{formatQuantity(t.amount)}</td>
+        <td className="max-sm:hidden px-3 py-2 text-right text-slate-500 dark:text-slate-400">{formatUSD(t.rate)}</td>
+        <td className="px-3 py-2 text-right font-medium text-slate-700 dark:text-slate-200">
+          {formatUSD(transactionValue(t))}
+          <span className="sm:hidden block text-[11px] font-normal text-slate-400 dark:text-slate-500">{formatQuantity(t.amount)}</span>
+        </td>
+        <td className="max-sm:hidden px-3 py-2 text-slate-400 dark:text-slate-500 max-w-[160px] truncate" title={t.note}>
           {t.note ?? ''}
         </td>
         <td className="px-3 py-2">
@@ -146,14 +154,14 @@ export function TransactionLog() {
       </div>
 
       {/* Filters */}
-      <div className="flex flex-wrap gap-2 mb-4">
+      <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2 mb-4 [&>*]:min-w-0">
         <input
           type="search"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder={tr('log.searchPlaceholder')}
           aria-label={tr('log.searchLabel')}
-          className="border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-1.5 text-xs bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-100 min-w-[200px]"
+          className="border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-1.5 text-xs bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-100 max-sm:col-span-2 sm:!min-w-[200px]"
         />
         <input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} aria-label={tr('log.fromDate')} className="border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-1.5 text-xs bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-100" />
         <input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} aria-label={tr('log.toDate')} className="border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-1.5 text-xs bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-100" />
@@ -198,18 +206,18 @@ export function TransactionLog() {
                 <th className="text-left px-4 py-2.5 text-xs text-slate-400 dark:text-slate-500 font-medium cursor-pointer" onClick={() => toggleSort('date')}>
                   <span className="inline-flex items-center gap-1">{tr('log.col.date')} <ArrowUpDown size={11} /></span>
                 </th>
-                <th className="text-left px-3 py-2.5 text-xs text-slate-400 dark:text-slate-500 font-medium">{tr('log.col.type')}</th>
-                <th className="text-left px-3 py-2.5 text-xs text-slate-400 dark:text-slate-500 font-medium">{tr('log.col.class')}</th>
-                <th className="text-left px-3 py-2.5 text-xs text-slate-400 dark:text-slate-500 font-medium">{tr('log.col.wallet')}</th>
+                <th className="max-sm:hidden text-left px-3 py-2.5 text-xs text-slate-400 dark:text-slate-500 font-medium">{tr('log.col.type')}</th>
+                <th className="max-sm:hidden text-left px-3 py-2.5 text-xs text-slate-400 dark:text-slate-500 font-medium">{tr('log.col.class')}</th>
+                <th className="max-sm:hidden text-left px-3 py-2.5 text-xs text-slate-400 dark:text-slate-500 font-medium">{tr('log.col.wallet')}</th>
                 <th className="text-left px-3 py-2.5 text-xs text-slate-400 dark:text-slate-500 font-medium">{tr('log.col.asset')}</th>
-                <th className="text-right px-3 py-2.5 text-xs text-slate-400 dark:text-slate-500 font-medium cursor-pointer" onClick={() => toggleSort('amount')}>
+                <th className="max-sm:hidden text-right px-3 py-2.5 text-xs text-slate-400 dark:text-slate-500 font-medium cursor-pointer" onClick={() => toggleSort('amount')}>
                   <span className="inline-flex items-center gap-1 justify-end">{tr('log.col.amount')} <ArrowUpDown size={11} /></span>
                 </th>
-                <th className="text-right px-3 py-2.5 text-xs text-slate-400 dark:text-slate-500 font-medium">{tr('log.col.rate')}</th>
+                <th className="max-sm:hidden text-right px-3 py-2.5 text-xs text-slate-400 dark:text-slate-500 font-medium">{tr('log.col.rate')}</th>
                 <th className="text-right px-3 py-2.5 text-xs text-slate-400 dark:text-slate-500 font-medium cursor-pointer" onClick={() => toggleSort('value')}>
                   <span className="inline-flex items-center gap-1 justify-end">{tr('log.col.value')} <ArrowUpDown size={11} /></span>
                 </th>
-                <th className="text-left px-3 py-2.5 text-xs text-slate-400 dark:text-slate-500 font-medium">{tr('log.col.note')}</th>
+                <th className="max-sm:hidden text-left px-3 py-2.5 text-xs text-slate-400 dark:text-slate-500 font-medium">{tr('log.col.note')}</th>
                 <th className="px-3 py-2.5" />
               </tr>
             </thead>

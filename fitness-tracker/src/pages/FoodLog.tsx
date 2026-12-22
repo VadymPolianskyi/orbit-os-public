@@ -104,9 +104,10 @@ export function FoodLog() {
       </div>
 
       {entries.length > 0 && (
-        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 p-5">
-          <MacroRecommendation consumed={macros} />
-        </div>
+        <MacroRecommendation
+          consumed={macros}
+          className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 p-5"
+        />
       )}
 
       {entries.length > 0 && (

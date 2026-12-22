@@ -103,7 +103,7 @@ export function CategoryPlannedVsActual({ entries, categories, subcategories, ye
                   {isOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
                 </button>
                 <div className="flex-1 min-w-0">
-                  <div className="flex items-center justify-between gap-2 mb-1">
+                  <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-x-2 mb-1">
                     <span
                       onClick={() => setEntriesTarget({ categoryId: r.categoryId, label: r.cat?.name ?? t('insights.other'), year, month })}
                       title={t('insights.viewEntries')}
@@ -112,7 +112,7 @@ export function CategoryPlannedVsActual({ entries, categories, subcategories, ye
                       <span>{r.cat?.icon}</span>
                       <span className="truncate">{r.cat?.name ?? t('insights.other')}</span>
                     </span>
-                    <span className="text-xs flex-shrink-0 text-right">
+                    <span className="text-xs flex-shrink-0 ml-auto text-right">
                       <span className={`font-medium ${overBudget ? 'text-red-500 dark:text-red-400' : 'text-slate-700 dark:text-slate-200'}`}>
                         {formatBRL(r.total)}
                       </span>
@@ -130,7 +130,7 @@ export function CategoryPlannedVsActual({ entries, categories, subcategories, ye
                     const subOverBudget = s.planned > 0 && s.total > s.planned;
                     return (
                       <div key={s.subcategoryId ?? 'none'}>
-                        <div className="flex items-center justify-between gap-2 mb-1">
+                        <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-x-2 mb-1">
                           <span
                             onClick={() =>
                               setEntriesTarget({
@@ -146,7 +146,7 @@ export function CategoryPlannedVsActual({ entries, categories, subcategories, ye
                           >
                             {subName(s.subcategoryId)}
                           </span>
-                          <span className="text-[11px] flex-shrink-0 text-right">
+                          <span className="text-[11px] flex-shrink-0 ml-auto text-right">
                             <span className={`font-medium ${subOverBudget ? 'text-red-500 dark:text-red-400' : 'text-slate-600 dark:text-slate-300'}`}>
                               {formatBRL(s.total)}
                             </span>

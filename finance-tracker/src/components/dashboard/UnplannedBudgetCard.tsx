@@ -25,7 +25,7 @@ export function UnplannedBudgetCard({ plan, hasSalary }: Props) {
 
   return (
     <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 shadow-sm overflow-hidden">
-      <div className="px-5 pt-4 flex items-center justify-between">
+      <div className="px-5 pt-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5">
         <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
           <CalendarClock size={15} className="text-amber-500 dark:text-amber-400" />
           {t('dash.unplannedTitle')}
