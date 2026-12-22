@@ -4,7 +4,7 @@
 //                may read and write; it trusts this server's address (TRUSTED_PROXIES).
 //                Writes go through its rev check and shrink guard, never `force`.
 //   saude-api    GET /api/state (Saúde is common to the household, like in the app).
-//   events-api   GET /api/events, /api/my-events.
+//   events-api   its own API: events, saved events, manual events, taste profile, cities.
 const { createMarket } = require('./market');
 
 class BackendError extends Error {
@@ -66,6 +66,14 @@ function createBackends({ syncUrl, saudeUrl, eventsUrl, fetchImpl = fetch }) {
     return json;
   }
 
+  /** One request to an app's own API; its refusal becomes the tool's answer. */
+  async function send(base, what, method, path, body) {
+    if (!base) throw new BackendError(`${what} is not configured on this server`, 503);
+    const { status, json } = await call(`${base}${path}`, { method, body });
+    if (status >= 200 && status < 300) return json ?? { ok: true };
+    throw new BackendError(json?.error || `${what} answered ${status}`, status === 404 || status === 400 ? 400 : status);
+  }
+
   /** Public market data (Banco Central, Yahoo): no person, a timeout, JSON only. */
   async function external(url, { headers } = {}) {
     const res = await fetchImpl(url, { headers: { Accept: 'application/json', ...headers }, signal: AbortSignal.timeout(10000) });
@@ -84,12 +92,9 @@ function createBackends({ syncUrl, saudeUrl, eventsUrl, fetchImpl = fetch }) {
     updateDoc,
     saudeState: () => getJson(saudeUrl, '/api/state', 'Saúde'),
     /** A change through Saúde's own API (it validates and keeps its backups and guards). */
-    saude: async (method, path, body) => {
-      if (!saudeUrl) throw new BackendError('Saúde is not configured on this server', 503);
-      const { status, json } = await call(`${saudeUrl}${path}`, { method, body });
-      if (status >= 200 && status < 300) return json ?? { ok: true };
-      throw new BackendError(json?.error || `Saúde answered ${status}`, status === 404 || status === 400 ? 400 : status);
-    },
+    saude: (method, path, body) => send(saudeUrl, 'Saúde', method, path, body),
+    /** Reads and changes through Event Scout's own API. Never its paid Gemini research. */
+    eventsApi: (method, path, body) => send(eventsUrl, 'Event Scout', method, path, body),
     events: () => getJson(eventsUrl, '/api/events', 'Event Scout'),
     myEvents: () => getJson(eventsUrl, '/api/my-events', 'Event Scout'),
   };

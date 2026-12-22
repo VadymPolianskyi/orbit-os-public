@@ -1,7 +1,7 @@
 // Investments (shared document): holdings, and the changes ChatGPT may make, mirroring
 // investment-tracker's assetStore / transactionStore. Values are USD, like the app.
 
-const { InputError } = require('./data');
+const { InputError } = require('./lib');
 
 const st = (doc, key) => doc?.[key]?.state || {};
 const compact = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && v !== null && v !== ''));
@@ -165,17 +165,8 @@ function addTransaction(data, { date, transactionType, assetId, walletId, amount
   txState(data).transactions.push(t);
   return {
     added: compact({ ...t, asset: asset.symbol, wallet: wallet.name, valueUSD: round(amount * rateUSD) }),
-    note: transactionType === 'Buy' || transactionType === 'Sell' ? 'Only this leg was booked: the app\'s form also books the cash leg (and a commission) when auto-settle is on; add those too if the money moved inside the portfolio.' : undefined,
+    note: transactionType === 'Buy' || transactionType === 'Sell' ? 'Only the trade was booked, not the money that paid for it.' : undefined,
   };
 }
 
-function deleteTransaction(data, { transactionId }) {
-  const s = txState(data);
-  const t = s.transactions.find((x) => x.id === transactionId);
-  if (!t) throw new InputError(`no transaction with id "${transactionId}"`);
-  if (t.linkGroupId) throw new InputError('this transaction is linked to its cash/commission legs: delete it in the app, which keeps them together');
-  s.transactions = s.transactions.filter((x) => x !== t);
-  return { deleted: t };
-}
-
-module.exports = { CLASSES, INSTRUMENTS, TYPES, investmentAssets, investmentHoldings, addAsset, updateAsset, addTransaction, deleteTransaction };
+module.exports = { CLASSES, INSTRUMENTS, TYPES, SIGN, investmentAssets, investmentHoldings, addAsset, updateAsset, addTransaction };

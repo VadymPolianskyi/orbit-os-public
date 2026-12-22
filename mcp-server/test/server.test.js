@@ -24,7 +24,7 @@ const financeDoc = () => ({
       entries: [
         { id: 'a', year: 2026, month: 11, categoryId: 'food', name: 'Mercado', plannedAmount: 50000, actualAmount: 45000, isPaid: true },
         { id: 'b', year: 2026, month: 11, categoryId: 'food', name: 'iFood', plannedAmount: 3000, isPaid: true, creditCardId: 'nu' },
-        { id: 'c', year: 2026, month: 11, categoryId: 'car', name: 'Fatura', plannedAmount: 3000, isPaid: true, linkedCreditCardId: 'nu' },
+        { id: 'c', year: 2026, month: 11, categoryId: 'car', name: 'Fatura Nubank', plannedAmount: 3000, isPaid: true, paysCardId: 'nu' },
         { id: 'd', year: 2026, month: 12, categoryId: 'car', name: 'IPVA', plannedAmount: 80000, isPaid: false },
       ],
     },
@@ -335,6 +335,55 @@ describe('tools', () => {
     expect(backends.docs.get('finance/shared').data['finance-entries'].state.entries.at(-1).addedBy).toBe('joyce');
     const bad = await rpc(app, t, 'tools/call', { name: 'goals_habits', arguments: { forPerson: 'someone' } });
     expect(JSON.stringify(bad)).toMatch(/error|invalid/i);
+  });
+
+  test('money sent to a wallet is added by whoever sent it, not by the wallet\'s owner', async () => {
+    const { app, backends } = setup();
+    const c = await connect(app);
+    await callTool(app, c.token.access_token, 'finance_send_to_wallet', { person: 'joyce', amountBRL: 100 });
+    expect(backends.docs.get('finance/shared').data['finance-entries'].state.entries.at(-1)).toMatchObject({ walletTransferTo: 'joyce', addedBy: 'vadym' });
+  });
+
+  test('a salary receipt also reaches Investments; if that fails the receipt is still reported saved', async () => {
+    const { app, backends } = setup();
+    const c = await connect(app);
+    const ok = await callTool(app, c.token.access_token, 'finance_add_salary_receipt', { amountBRL: 5000, amountUSD: 1000, toInvestments: true });
+    expect(ok.json.investments.added).toBe(true);
+    const update = backends.updateDoc;
+    backends.updateDoc = (p, appName, ...rest) => {
+      if (appName === 'investment') throw Object.assign(new Error('down'), { status: 503 });
+      return update(p, appName, ...rest);
+    };
+    const half = await callTool(app, c.token.access_token, 'finance_add_salary_receipt', { amountBRL: 1, amountUSD: 1, toInvestments: true });
+    expect(half.json).toMatchObject({ investments: { added: false } });
+    expect(half.json.added).toBeTruthy();
+  });
+
+  test('events: a found one is saved whole, a saved one only changes status, unknown ids are refused', async () => {
+    const { app, backends } = setup();
+    const c = await connect(app);
+    const t = (name, args) => callTool(app, c.token.access_token, name, args);
+    await t('events_set_status', { id: 'e1', status: 'going' });
+    await t('events_set_status', { id: 's1', status: 'dismissed', reason: 'too_far' });
+    expect(backends.calls.events).toEqual([
+      { method: 'POST', path: '/api/my-events', body: expect.objectContaining({ id: 'e1', title: 'Jazz', status: 'going' }) },
+      { method: 'PATCH', path: '/api/my-events/s1/status', body: { status: 'dismissed', reason: 'too_far' } },
+    ]);
+    expect((await t('events_set_status', { id: 'zz', status: 'going' })).isError).toBe(true);
+    expect((await t('events_remove', { id: 'e1' })).isError).toBe(true);
+    // Nothing the connector can do starts Event Scout's paid research.
+    expect(backends.calls.events.some((x) => /research|reflect/.test(x.path))).toBe(false);
+  });
+
+  test('every tool that only reads says so, and a read-only connection has no other', async () => {
+    const { app } = setup();
+    const readOnly = await connect(app, { write: false });
+    const tools = (await rpc(app, readOnly.token.access_token, 'tools/list')).result.tools;
+    expect(tools.every((x) => x.annotations.readOnlyHint)).toBe(true);
+    expect(tools.map((x) => x.name)).toEqual(expect.arrayContaining(['finance_month', 'finance_wallet', 'finance_cards', 'finance_shopping', 'finance_garage', 'events_profile']));
+    const full = await connect(app);
+    const all = (await rpc(app, full.token.access_token, 'tools/list')).result.tools;
+    expect(all.filter((x) => /_delete|_remove|_move_category|_convert/.test(x.name)).every((x) => x.annotations.destructiveHint)).toBe(true);
   });
 
   test('fitness_set_plan writes the plan and the targets into the person\'s fitness document', async () => {

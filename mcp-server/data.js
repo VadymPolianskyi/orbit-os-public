@@ -7,9 +7,9 @@
 // - Months are "YYYY-MM", days "YYYY-MM-DD"; `from` / `to` are inclusive and either form.
 // - Ids are returned so a follow-up call (or a change) can name the exact item.
 
-const st = (doc, key) => doc?.[key]?.state || {};
-const reais = (centavos) => (Number.isFinite(centavos) ? Math.round(centavos) / 100 : undefined);
-const ym = (year, month) => `${year}-${String(month).padStart(2, '0')}`;
+const { InputError, st, reais, compact, newId, ymKey: ym } = require('./lib');
+const { isCountable, amountOf, faturaCardOf } = require('./financeRules');
+
 const round = (n, d = 2) => (Number.isFinite(n) ? Math.round(n * 10 ** d) / 10 ** d : n);
 
 /** Inclusive range test for "YYYY-MM" or "YYYY-MM-DD" values; a bound may be either form. */
@@ -32,10 +32,6 @@ function page(rows, { limit = 500, offset = 0 } = {}) {
   };
 }
 
-const compact = (obj) => Object.fromEntries(Object.entries(obj).filter(([, v]) => v !== undefined && v !== null && v !== ''));
-
-class InputError extends Error {}
-
 // ── Finança ────────────────────────────────────────────────────────────────
 
 function financeNames(doc) {
@@ -44,6 +40,7 @@ function financeNames(doc) {
   return {
     category: new Map(categories.map((c) => [c.id, c.name])),
     subcategory: new Map(subcategories.map((s) => [s.id, s.name])),
+    cards,
     card: new Map(cards.map((c) => [c.id, c.name])),
   };
 }
@@ -52,25 +49,28 @@ function financeReference(doc) {
   const { categories = [], subcategories = [] } = st(doc, 'finance-categories');
   const savings = st(doc, 'finance-savings');
   return {
-    note: 'Amounts in reais (BRL). Category and subcategory ids are what finance_add_spending takes.',
+    note: 'Amounts in reais (BRL). Category, subcategory, card, caixinha and savings ids are what the finance_* change tools take. Closed caixinhas are marked.',
     categories: categories.map((c) => ({
       id: c.id,
       name: c.name,
+      icon: c.icon,
       subcategories: subcategories.filter((s) => s.categoryId === c.id).map((s) => ({ id: s.id, name: s.name })),
     })),
     creditCards: (st(doc, 'finance-credit-cards').cards || []).map((c) =>
-      compact({ id: c.id, name: c.name, dueDay: c.dueDay, closingDay: c.closingDay, creditLimitBRL: reais(c.creditLimit) })
+      compact({ id: c.id, name: c.name, lastFour: c.lastFour, dueDay: c.dueDay, closingDay: c.closingDay, creditLimitBRL: reais(c.creditLimit) })
     ),
-    caixinhas: (st(doc, 'finance-caixinhas').caixinhas || []).map((c) => compact({ id: c.id, name: c.name, cardId: c.cardId })),
-    savingsGoals: (savings.goals || []).map((g) => ({ id: g.id, name: g.name })),
-    savingsTargets: (savings.targets || []).map((t) => compact({ id: t.id, name: t.name, targetBRL: reais(t.targetAmount) })),
+    caixinhas: (st(doc, 'finance-caixinhas').caixinhas || []).map((c) => compact({ id: c.id, name: c.name, cardId: c.cardId, closed: c.closedAt })),
+    savingsWallets: (savings.goals || []).map((g) => ({ id: g.id, name: g.name })),
+    savingsGoals: (savings.targets || []).map((t) => compact({ id: t.id, name: t.name, targetBRL: reais(t.targetAmount) })),
     recurringTemplates: (st(doc, 'finance-templates').templates || []).map((t) =>
       compact({
         id: t.id,
         name: t.name,
         categoryId: t.categoryId,
         plannedBRL: reais(t.plannedAmount),
-        recurring: t.isRecurring,
+        perLesson: t.lessons ? true : undefined,
+        chargedToCardId: t.creditCardId,
+        paysCardId: t.paysCardId,
         dueDay: t.dueDayOfMonth,
       })
     ),
@@ -102,6 +102,8 @@ function entryRow(e, names) {
     id: e.id,
     month: ym(e.year, e.month),
     category: names.category.get(e.categoryId) || e.categoryId,
+    categoryId: e.categoryId,
+    subcategoryId: e.subcategoryId,
     subcategory: e.subcategoryId ? names.subcategory.get(e.subcategoryId) || e.subcategoryId : undefined,
     name: e.name,
     plannedBRL: reais(e.plannedAmount),
@@ -111,7 +113,7 @@ function entryRow(e, names) {
     dueDay: e.dueDayOfMonth,
     kind: e.isQuickExpense
       ? 'quick-spending'
-      : e.linkedCreditCardId
+      : e.linkedCreditCardId || faturaCardOf(e, names.cards)
         ? 'card-bill'
         : e.creditCardId
           ? 'card-charge'
@@ -120,19 +122,33 @@ function entryRow(e, names) {
             : e.templateId
               ? 'recurring'
               : 'planned',
-    creditCard: names.card.get(e.creditCardId || e.linkedCreditCardId),
+    creditCard: names.card.get(e.creditCardId || e.linkedCreditCardId || faturaCardOf(e, names.cards)),
+    creditCardId: e.creditCardId,
+    paidOnCard: e.paidOnCard,
+    installmentPlanId: e.purchaseInstallmentPlanId || e.installmentPlanId,
+    recurringId: e.templateId,
+    paidFromWallet: e.paidFromWallet,
+    sentToWallet: e.walletTransferTo,
+    currency: e.currency,
+    nativePlanned: e.currency ? reais(e.nativePlannedAmount) : undefined,
+    nativePaid: reais(e.nativePaidAmount),
+    paidAheadForLaterBRL: e.advancedTo?.length ? reais(e.advancedTo.reduce((a, x) => a + x.amount, 0)) : undefined,
     addedBy: e.addedBy,
     comment: typeof e.comment === 'string' ? e.comment : undefined,
   });
 }
 
-function financeEntries(doc, { from, to, categoryId, subcategoryId, search, kind, limit, offset } = {}) {
+function financeEntries(doc, { from, to, categoryId, subcategoryId, creditCardId, wallet, paid, addedBy, search, kind, limit, offset } = {}) {
   const names = financeNames(doc);
   const needle = search?.toLowerCase();
   const rows = (st(doc, 'finance-entries').entries || [])
     .filter((e) => inRange(ym(e.year, e.month), from, to))
     .filter((e) => !categoryId || e.categoryId === categoryId)
     .filter((e) => !subcategoryId || e.subcategoryId === subcategoryId)
+    .filter((e) => !creditCardId || e.creditCardId === creditCardId)
+    .filter((e) => !wallet || e.paidFromWallet === wallet || e.walletTransferTo === wallet)
+    .filter((e) => paid === undefined || !!e.isPaid === paid)
+    .filter((e) => !addedBy || e.addedBy === addedBy)
     .map((e) => entryRow(e, names))
     .filter((r) => !kind || r.kind === kind)
     .filter((r) => !needle || `${r.name} ${r.comment || ''} ${r.category} ${r.subcategory || ''}`.toLowerCase().includes(needle))
@@ -140,7 +156,8 @@ function financeEntries(doc, { from, to, categoryId, subcategoryId, search, kind
   return {
     note:
       'kind: card-charge = a purchase on a credit card, already counted inside that card\'s card-bill; ' +
-      'never add both or the money is counted twice. quick-spending = logged ad-hoc, outside the planned board.',
+      'never add both or the money is counted twice. quick-spending = logged ad-hoc, outside the planned board. ' +
+      'paidFromWallet = spent from that person\'s wallet (the money already left the account when it was sent there: sentToWallet), so never add those two either.',
     ...page(rows, { limit, offset }),
   };
 }
@@ -162,9 +179,9 @@ function financeMonths(doc, { from, to } = {}) {
   for (const e of entries) {
     const key = ym(e.year, e.month);
     if (!inRange(key, from, to)) continue;
-    if (e.creditCardId) continue; // counted through its card's bill (linkedCreditCardId)
+    if (!isCountable(e)) continue; // a card charge or a wallet spend: its money left with the fatura / the transfer
     const m = get(key);
-    const amount = e.actualAmount ?? e.plannedAmount ?? 0;
+    const amount = amountOf(e);
     if (!e.isQuickExpense) m.planned = (m.planned || 0) + (e.plannedAmount || 0);
     if (e.isPaid) {
       m.spent = (m.spent || 0) + amount;
@@ -172,7 +189,14 @@ function financeMonths(doc, { from, to } = {}) {
       m.byCategory[cat] = (m.byCategory[cat] || 0) + amount;
       if (e.isQuickExpense) m.quick = (m.quick || 0) + amount;
     } else {
-      m.unpaid = (m.unpaid || 0) + (e.plannedAmount || 0);
+      // A partial payment already left the account.
+      const paid = e.actualAmount || 0;
+      if (paid) {
+        const cat = names.category.get(e.categoryId) || e.categoryId;
+        m.spent = (m.spent || 0) + paid;
+        m.byCategory[cat] = (m.byCategory[cat] || 0) + paid;
+      }
+      m.unpaid = (m.unpaid || 0) + Math.max(0, (e.plannedAmount || 0) - paid);
     }
   }
   const rows = [...months.values()]
@@ -194,70 +218,9 @@ function financeMonths(doc, { from, to } = {}) {
     )
     .sort((a, b) => a.month.localeCompare(b.month));
   return {
-    note: 'spentBRL counts paid entries; card charges are left out because their card bill already holds them. Savings are not spending (see finance_savings).',
+    note: 'spentBRL is what left the account: card charges are left out (their fatura holds them), and so are spends from someone\'s wallet (the transfer to it counts). Savings are not spending (see finance_savings).',
     months: rows,
   };
-}
-
-function financeSavings(doc, { from, to } = {}) {
-  const savings = st(doc, 'finance-savings');
-  const goal = new Map((savings.goals || []).map((g) => [g.id, g.name]));
-  const monthly = (savings.monthlySavings || [])
-    .filter((s) => inRange(ym(s.year, s.month), from, to))
-    .map((s) =>
-      compact({
-        id: s.id,
-        month: ym(s.year, s.month),
-        goal: goal.get(s.goalId) || s.goalId,
-        plannedBRL: reais(s.plannedAmount),
-        actualBRL: reais(s.actualAmount),
-        paid: s.isPaid,
-      })
-    )
-    .sort((a, b) => a.month.localeCompare(b.month));
-  const invested = Object.values(st(doc, 'finance-investment-savings').months || {})
-    .filter((m) => inRange(m.month, from, to))
-    .map((m) => ({
-      month: m.month,
-      depositsBRL: round(m.depositsBRL),
-      withdrawalsBRL: round(m.withdrawalsBRL),
-      netBRL: round(m.netBRL),
-      netUSD: round(m.netUSD),
-    }))
-    .sort((a, b) => a.month.localeCompare(b.month));
-  return { plannedSavings: monthly, actuallyInvested: invested };
-}
-
-function addSpending(data, input, personId) {
-  const cats = st(data, 'finance-categories');
-  const category = (cats.categories || []).find((c) => c.id === input.categoryId);
-  if (!category) throw new InputError(`unknown categoryId "${input.categoryId}" (finance_reference lists them)`);
-  if (input.subcategoryId) {
-    const sub = (cats.subcategories || []).find((s) => s.id === input.subcategoryId);
-    if (!sub || sub.categoryId !== category.id) throw new InputError(`subcategory "${input.subcategoryId}" is not in ${category.name}`);
-  }
-  const centavos = Math.round(Number(input.amountBRL) * 100);
-  if (!(centavos > 0)) throw new InputError('amountBRL must be more than zero');
-  const date = input.date;
-  const entry = compact({
-    id: newId(),
-    addedBy: personId,
-    year: Number(date.slice(0, 4)),
-    month: Number(date.slice(5, 7)),
-    categoryId: category.id,
-    subcategoryId: input.subcategoryId,
-    name: input.name.trim(),
-    plannedAmount: centavos,
-    actualAmount: centavos,
-    isPaid: true,
-    paidDate: date,
-    isQuickExpense: true,
-    comment: input.comment,
-  });
-  data['finance-entries'] ||= { state: { entries: [], monthConfigs: [] }, version: 2 };
-  const state = data['finance-entries'].state;
-  state.entries = [...(state.entries || []), entry];
-  return { added: entryRow(entry, financeNames(data)) };
 }
 
 // ── Investments ────────────────────────────────────────────────────────────
@@ -267,16 +230,17 @@ function investmentReference(doc) {
   const assets = st(doc, 'investment-assets').assets || [];
   return {
     note: 'Values are in USD (the app\'s unit of account). `rate` on a transaction is the price per unit in USD.',
-    wallets: wallets.map((w) => compact({ id: w.id, name: w.name, kind: w.kind, currency: w.currency })),
+    wallets: wallets.map((w) => compact({ id: w.id, name: w.name, defaultCurrency: w.defaultCurrency, hidden: w.hidden || undefined, caixinhas: w.caixinhas?.length ? w.caixinhas : undefined })),
     assets: assets.map((a) => compact({ id: a.id, symbol: a.symbol, assetClass: a.assetClass, description: a.descriptionEn })),
     staking: (st(doc, 'investment-staking').positions || []).map((p) =>
-      compact({ assetId: p.assetId, walletId: p.walletId, stakedAmount: p.stakedAmount, unlockDays: p.unlockDays, updatedAt: p.updatedAt })
+      compact({ ...p, symbol: assets.find((a) => a.id === p.assetId)?.symbol })
     ),
   };
 }
 
 function investmentTransactions(doc, { from, to, assetClass, walletId, assetId, type, limit, offset } = {}) {
   const wallets = new Map((st(doc, 'investment-wallets').wallets || []).map((w) => [w.id, w.name]));
+  const boxes = new Map((st(doc, 'investment-wallets').wallets || []).flatMap((w) => (w.caixinhas || []).map((c) => [c.id, c.name])));
   const assets = new Map((st(doc, 'investment-assets').assets || []).map((a) => [a.id, a.symbol]));
   const rows = (st(doc, 'investment-transactions').transactions || [])
     .filter((t) => inRange(t.date?.slice(0, 10), from, to))
@@ -290,7 +254,13 @@ function investmentTransactions(doc, { from, to, assetClass, walletId, assetId, 
         type: t.transactionType,
         assetClass: t.assetClass,
         asset: assets.get(t.assetId) || t.assetId,
+        assetId: t.assetId,
         wallet: wallets.get(t.walletId) || t.walletId,
+        walletId: t.walletId,
+        caixinha: t.caixinhaId ? boxes.get(t.caixinhaId) || t.caixinhaId : undefined,
+        caixinhaId: t.caixinhaId,
+        paidBy: t.sourceAssetId ? assets.get(t.sourceAssetId) || t.sourceAssetId : undefined,
+        linkGroupId: t.linkGroupId,
         amount: t.amount,
         rateUSD: t.rate,
         valueUSD: Number.isFinite(t.amount) && Number.isFinite(t.rate) ? round(t.amount * t.rate) : undefined,
@@ -305,7 +275,7 @@ function investmentIncome(doc, { from, to } = {}) {
   return (st(doc, 'investment-income').records || [])
     .filter((r) => inRange(r.month, from, to))
     .sort((a, b) => a.month.localeCompare(b.month))
-    .map((r) => compact({ month: r.month, amountUSD: round(r.amountUSD), note: r.note }));
+    .map((r) => compact({ id: r.id, month: r.month, amountUSD: round(r.amountUSD), note: r.note }));
 }
 
 /** Portfolio value per asset class over time: the last snapshot of each month (or day/week). */
@@ -484,13 +454,13 @@ function setTaskStatus(data, { taskId, status }, now = new Date()) {
 function saudeView(state) {
   const data = state?.data || {};
   const { settings, ...rest } = data;
-  return rest;
+  return settings?.expiringWithinDays === undefined ? rest : { ...rest, expiringWithinDays: settings.expiringWithinDays };
 }
 
-function eventsView(events, myEvents, { from, to, savedOnly } = {}) {
-  const saved = (Array.isArray(myEvents) ? myEvents : []).filter((e) => e.status !== 'dismissed');
+function eventsView(events, myEvents, { from, to, savedOnly, includeDismissed } = {}) {
+  const saved = (Array.isArray(myEvents) ? myEvents : []).filter((e) => includeDismissed || e.status !== 'dismissed');
   const pick = ({ image, imageUrl, illustration, raw, ...e }) => e;
-  const found = savedOnly ? [] : (events?.events || []).filter((e) => !e.date || inRange(String(e.date).slice(0, 10), from, to));
+  const found = savedOnly ? [] : (events?.events || []).filter((e) => { const date = e.startDate ?? e.date; return !date || inRange(String(date).slice(0, 10), from, to); });
   return {
     lastResearch: events?.lastResearch,
     saved: saved.map(pick),
@@ -498,20 +468,16 @@ function eventsView(events, myEvents, { from, to, savedOnly } = {}) {
   };
 }
 
-let counter = 0;
-function newId() {
-  return `${Date.now()}-${Math.random().toString(36).slice(2)}-mcp${counter++}`;
-}
 
 module.exports = {
   InputError,
   inRange,
   page,
+  financeNames,
+  entryRow,
   financeReference,
   financeEntries,
   financeMonths,
-  financeSavings,
-  addSpending,
   investmentReference,
   investmentTransactions,
   investmentIncome,

@@ -3,7 +3,9 @@
 // and a read of the Impostos page (taxSelectors.ts). Amounts come in reais (or the debt's own
 // currency) and are stored as integer minor units. Store versions are kept as they are.
 
-const { InputError } = require('./data');
+const { InputError } = require('./lib');
+const { templateMonthAmount } = require('./financeRules');
+const C = require('./financeCards');
 
 const st = (doc, key) => doc?.[key]?.state || {};
 const cents = (n) => Math.round(Number(n) * 100);
@@ -133,6 +135,9 @@ function templateView(t) {
       ? Object.entries(t.skippedMonths).flatMap(([y, ms]) => ms.map((m) => ym(y, m)))
       : undefined,
     dueDay: t.dueDayOfMonth,
+    chargedToCardId: t.creditCardId,
+    paysCardId: t.paysCardId,
+    perLesson: t.lessons ? true : undefined,
     currency: t.currency,
     nativeAmount: t.currency ? units(t.nativePlannedAmount) : undefined,
     comment: t.comment,
@@ -144,8 +149,6 @@ const findTemplate = (data, id) => {
   if (!t) throw new InputError(`no recurring bill with id "${id}" (finance_plans lists them)`);
   return t;
 };
-
-const appOnly = (t) => t.creditCardId || t.linkedCreditCardId || t.paysCardId;
 
 function inMonths(t, y, m) {
   const months = t.recurringMonthsByYear?.[y] ?? t.recurringMonths;
@@ -178,17 +181,25 @@ function syncFuture(data, t, fromKey) {
       categoryId: t.categoryId,
       subcategoryId: t.subcategoryId,
       dueDayOfMonth: t.dueDayOfMonth,
-      plannedAmount: Math.max(0, (t.monthlyAmounts?.[e.year]?.[e.month] ?? t.plannedAmount) - credit),
+      plannedAmount: Math.max(0, templateMonthAmount(t, e.year, e.month) - credit),
       nativePlannedAmount: t.currency ? t.nativePlannedAmount : undefined,
+      creditCardId: t.creditCardId,
+      paysCardId: t.paysCardId,
     });
-    for (const k of ['subcategoryId', 'dueDayOfMonth', 'nativePlannedAmount']) if (e[k] === undefined) delete e[k];
+    for (const k of ['creditCardId', 'paysCardId', 'subcategoryId', 'dueDayOfMonth', 'nativePlannedAmount']) if (e[k] === undefined) delete e[k];
     changed++;
     return true;
   });
   return { entriesUpdated: changed, entriesRemoved: removed };
 }
 
-function addRecurring(data, { name, amountBRL, categoryId, subcategoryId, months, years, dueDay, comment, currency, nativeAmount }) {
+function checkCards(data, chargedToCardId, paysCardId) {
+  for (const id of [chargedToCardId, paysCardId]) if (id) C.findCard(data, id);
+  if (chargedToCardId && paysCardId) throw new InputError('a bill is either charged to a card or pays a card\'s fatura, not both');
+}
+
+function addRecurring(data, { name, amountBRL, categoryId, subcategoryId, months, years, dueDay, comment, currency, nativeAmount, chargedToCardId, paysCardId }) {
+  checkCards(data, chargedToCardId, paysCardId);
   checkCategory(data, categoryId, subcategoryId);
   if (!(amountBRL > 0)) throw new InputError('amountBRL must be more than zero');
   if (currency && !(nativeAmount > 0)) throw new InputError(`a ${currency} bill needs nativeAmount, the ${currency} per month`);
@@ -203,6 +214,8 @@ function addRecurring(data, { name, amountBRL, categoryId, subcategoryId, months
     recurringYears: years || [],
     dueDayOfMonth: dueDay,
     comment: comment?.trim(),
+    creditCardId: chargedToCardId,
+    paysCardId,
     currency,
     nativePlannedAmount: currency ? cents(nativeAmount) : undefined,
   });
@@ -214,7 +227,6 @@ function addRecurring(data, { name, amountBRL, categoryId, subcategoryId, months
 
 function updateRecurring(data, input, today) {
   const t = findTemplate(data, input.templateId);
-  if (appOnly(t)) throw new InputError(`"${t.name}" is tied to a credit card: change it in the app`);
   const [ty, tm] = parseYm(today);
   const nowKey = ty * 12 + tm;
   if (input.categoryId !== undefined || input.subcategoryId !== undefined) {
@@ -234,10 +246,23 @@ function updateRecurring(data, input, today) {
     if (input.comment) t.comment = input.comment.trim();
     else delete t.comment;
   }
+  if (input.chargedToCardId !== undefined || input.paysCardId !== undefined) {
+    const card = input.chargedToCardId === undefined ? t.creditCardId : input.chargedToCardId;
+    const pays = input.paysCardId === undefined ? t.paysCardId : input.paysCardId;
+    checkCards(data, card, pays);
+    for (const [k, v] of [['creditCardId', card], ['paysCardId', pays]]) {
+      if (v) t[k] = v;
+      else delete t[k];
+    }
+  }
+  if (input.months) t.recurringMonths = [...input.months].sort((a, b) => a - b);
+  if (input.months) delete t.recurringMonthsByYear;
+  if (input.years) t.recurringYears = [...input.years].sort();
   if (input.nativeAmount !== undefined) {
     if (!t.currency) throw new InputError(`"${t.name}" is in reais; nativeAmount is only for a bill in another currency`);
     t.nativePlannedAmount = cents(input.nativeAmount);
   }
+  if (input.amountBRL !== undefined && t.lessons) throw new InputError(`"${t.name}" is paid per lesson: change it with finance_set_lessons`);
   let fromKey = nowKey;
   if (input.amountBRL !== undefined) {
     if (!(input.amountBRL > 0)) throw new InputError('amountBRL must be more than zero');
@@ -282,6 +307,7 @@ function updateRecurring(data, input, today) {
     }
   }
   const synced = syncFuture(data, t, Math.min(fromKey, nowKey));
+  C.followFaturas(data, { year: ty, month: tm });
   return { updated: templateView(t), ...synced, note: 'Paid entries and months before the change keep their amounts.' };
 }
 
