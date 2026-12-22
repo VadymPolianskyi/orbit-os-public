@@ -1330,6 +1330,14 @@ selection, excluding credit-card-linked entries — same `countableEntries` rule
 the rest of the app, to avoid double-counting a card's bill against its own
 tracked charges).
 
+## Advisor (`/advisor`)
+
+`selectors/advisorSelectors.ts` (pure, tested) computes the findings for free: where the month is
+heading (`monthForecast`), the plan against the last three finished months (`planChecks`), spikes,
+creeping categories and repeated small spends. The Dashboard shows the two most urgent
+(`AdvisorStrip`). `financeFacts()` packs the same figures in reais for the AI review and questions
+(`src/ai/`, `ai-server/CLAUDE.md`): totals by category and month, never banks or debts.
+
 ## Backup (`/insights` → "Exportar"/"Importar")
 
 A full backup of **every** persisted store (table above), `version: 2`.

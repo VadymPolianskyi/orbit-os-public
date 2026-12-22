@@ -4,7 +4,7 @@ import { defineDict } from '../lang';
 export default defineDict(
   {
     "adv.profile": "Health profile",
-    "adv.profileHint": "Used only here, to recommend medicines. Never sent to the AI.",
+    "adv.profileHint": "Used to recommend medicines. It goes to an AI only from the Ask page, and only if you allow it there.",
     "adv.conditions": "Conditions",
     "adv.allergies": "Medicine allergies",
     "adv.allergyPh": "e.g. metamizole, anti-inflammatory",
@@ -53,7 +53,7 @@ export default defineDict(
   },
   {
     "adv.profile": "Perfil de saúde",
-    "adv.profileHint": "Usado só aqui, para recomendar remédios. Nunca é enviado à IA.",
+    "adv.profileHint": "Usado para recomendar remédios. Só vai para uma IA pela página Perguntar, e só se você permitir lá.",
     "adv.conditions": "Condições",
     "adv.allergies": "Alergias a remédios",
     "adv.allergyPh": "ex.: dipirona, anti-inflamatório",

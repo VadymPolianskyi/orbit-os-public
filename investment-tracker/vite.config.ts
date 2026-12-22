@@ -11,7 +11,7 @@ export default defineConfig({
     proxy: {
       // The household's shared data lives in sync-server (port 8749); Caddy routes /__sync
       // the same way in production. See src/sync/syncClient.ts.
-      '/__sync': `http://127.0.0.1:${process.env.SYNC_PORT || 8749}`,
+      '/__sync': `http://127.0.0.1:${process.env.SYNC_PORT || 8749}`, '/__ai': `http://127.0.0.1:${process.env.AI_PORT || 8752}`,
       // Yahoo Finance sends no CORS headers, so the browser can't call it
       // directly. This used to go through free public CORS proxies, whose
       // shared egress IPs are permanently rate-limited by Yahoo (and which
@@ -71,6 +71,6 @@ export default defineConfig({
     },
   },
   preview: {
-    proxy: { '/__sync': `http://127.0.0.1:${process.env.SYNC_PORT || 8749}` },
+    proxy: { '/__sync': `http://127.0.0.1:${process.env.SYNC_PORT || 8749}`, '/__ai': `http://127.0.0.1:${process.env.AI_PORT || 8752}` },
   },
 })

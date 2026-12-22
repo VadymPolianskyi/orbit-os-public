@@ -25,6 +25,13 @@
 	}
 }
 
+# The AI features (ai-server/): only its public part, never /internal.
+(ai) {
+	handle /__ai/* {
+		reverse_proxy ai-server:8752
+	}
+}
+
 (common) {
 	encode zstd gzip
 	header {
@@ -126,6 +133,7 @@ finance.{$DOMAIN} {
 	import auth
 	import embeddable
 	import sync
+	import ai
 	handle /__backups* {
 		reverse_proxy backup-server:8750
 	}
@@ -139,6 +147,7 @@ investments.{$DOMAIN} {
 	import auth
 	import embeddable
 	import sync
+	import ai
 	handle /__backup* {
 		reverse_proxy backup-server:8750
 	}
@@ -168,6 +177,7 @@ saude.{$DOMAIN} {
 	import auth
 	import embeddable
 	import sync
+	import ai
 	request_body {
 		max_size 50MB
 	}
@@ -203,6 +213,7 @@ fitness.{$DOMAIN} {
 	handle {
 		import auth
 		import sync
+		import ai
 		handle /api/* {
 			reverse_proxy fitness-sync:8747
 		}

@@ -34,6 +34,7 @@ jobs:
           - { package: backup-server,      dir: deploy/backup-server }
           - { package: sync-server,        dir: sync-server }
           - { package: mcp-server,         dir: mcp-server }
+          - { package: ai-server,          dir: ai-server }
           - { package: login-page,         dir: login-page }
     defaults:
       run:

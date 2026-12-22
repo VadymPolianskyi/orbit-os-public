@@ -33,7 +33,7 @@ export function MobileTabs() {
   const { t } = useT();
   return (
     <nav aria-label={t('nav.main')} className="md:hidden fixed bottom-0 inset-x-0 z-30 flex bg-white/95 dark:bg-slate-900/95 backdrop-blur border-t border-slate-100 dark:border-slate-800">
-      {NAV.filter((n) => n.to !== '/ajustes').map(({ to, icon: Icon, label }) => (
+      {NAV.filter((n) => n.to !== '/ajustes' && n.to !== '/perguntar').map(({ to, icon: Icon, label }) => (
         <NavLink
           key={to}
           to={to}

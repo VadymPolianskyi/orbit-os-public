@@ -15,6 +15,7 @@ import { Goals } from './pages/Goals';
 import { Progress } from './pages/Progress';
 import { Settings } from './pages/Settings';
 import { Recipes } from './pages/Recipes';
+import { Coach } from './pages/Coach';
 
 /** Only the person whose iPhone feeds the queue imports Apple Health workouts. */
 function WorkoutSync() {
@@ -37,6 +38,7 @@ export default function App() {
         <Route element={<Layout />}>
           <Route index element={<Today />} />
           <Route path="food" element={<FoodLog />} />
+          <Route path="coach" element={<Coach />} />
           <Route path="recipes" element={<Recipes />} />
           <Route path="workouts" element={<Workouts />} />
           <Route path="body" element={<Body />} />

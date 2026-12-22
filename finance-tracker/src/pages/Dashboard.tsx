@@ -20,6 +20,7 @@ import { monthResto, unplannedBudgetPlan, dailyExpectedVsActual } from '../selec
 import type { MonthlyEntry } from '../types';
 import { useCaixinhaFlow } from '../hooks/useCaixinhaFlow';
 import { CaixinhasStrip } from '../components/caixinhas/CaixinhasStrip';
+import { AdvisorStrip } from '../components/advisor/AdvisorStrip';
 import { t } from '../i18n';
 
 export function Dashboard() {
@@ -156,6 +157,8 @@ export function Dashboard() {
           <UnplannedBudgetCard plan={unplannedPlan} hasSalary={resto.hasSalary} />
         </div>
       )}
+
+      {isCurrentMonth && <AdvisorStrip />}
 
       <CaixinhasStrip />
 

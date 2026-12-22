@@ -1,9 +1,10 @@
-import { Banknote, Bitcoin, CalendarClock, CircleDollarSign, Gem, HandCoins, Landmark, LayoutDashboard, Mountain, ScrollText, Settings, TrendingUp, Wallet } from 'lucide-react';
+import { Banknote, Bitcoin, CalendarClock, CircleDollarSign, Gem, HandCoins, Landmark, LayoutDashboard, Mountain, ScrollText, Settings, Sparkles, TrendingUp, Wallet } from 'lucide-react';
 import type { TKey } from '../../i18n';
 
 /** Sidebar entries; also names the page in the menu bar. `labelKey` is read with t() when shown. */
 export const NAV: { to: string; icon: typeof LayoutDashboard; labelKey: TKey }[] = [
   { to: '/', icon: LayoutDashboard, labelKey: 'layout.nav.dashboard' },
+  { to: '/advisor', icon: Sparkles, labelKey: 'layout.nav.advisor' },
   { to: '/log', icon: ScrollText, labelKey: 'layout.nav.log' },
   { to: '/crypto', icon: Bitcoin, labelKey: 'layout.nav.crypto' },
   { to: '/stocks', icon: TrendingUp, labelKey: 'layout.nav.stocks' },

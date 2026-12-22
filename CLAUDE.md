@@ -51,6 +51,7 @@ one needs the owner's OK first and a check against the backups afterwards.
 | `saude` ("Saúde") | Household medicine cabinet (expiry, symptom finder, dose log) + medical records (exams, documents, follow-ups) — teal accent | 5180 (frontend) + 8748 (`saude/server`, its Express API — polled only by this app itself, not by `hub`) | Vite + React + TS + Tailwind + Zustand + Express server | Server-owned: `saude/server/data.json` + photo/document files on disk (all gitignored) | `saude/CLAUDE.md` |
 | `sync-server` | Stores the household's data for the four apps above: one JSON document per app and scope | 8749 | Express | `sync-server/data/` (gitignored); `/opt/orbit/data/sync` in production | `sync-server/CLAUDE.md` |
 | `mcp-server` | The ChatGPT connector: MCP endpoint + its own OAuth 2.1 server. Reads all apps' data and makes a few limited changes as the person who connected it | 8751 | Express + `@modelcontextprotocol/sdk` | OAuth clients and token hashes only (`mcp-server/data/`, gitignored; `/opt/orbit/data/mcp`). The data stays with sync-server, saude-api, events-api | `mcp-server/CLAUDE.md` |
+| `ai-server` | The apps' AI helpers: the only code that calls OpenAI, with a monthly spending cap | 8752 | Express | Spending totals and saved reviews (`ai-server/data/`, gitignored; `/opt/orbit/data/ai`). Never health questions | `ai-server/CLAUDE.md` |
 | `event-scout` | Finds/saves local events | 5175 (frontend) + 8745 (`event-scout/server`, its Express API) | Vite + React + TS frontend; separate Express backend | Backend-owned (ask in `event-scout/CLAUDE.md`) | `event-scout/CLAUDE.md` |
 
 `finance-tracker`, `investment-tracker`, `fitness-tracker`, `goals-tracker`, and `saude`
@@ -164,6 +165,15 @@ How it works:
 - Fitness: the Apple Health workout queue and the Saúde body profile are Vadym's only
   (`WORKOUT_SYNC_PERSON`; fitness-sync's `WORKOUT_SYNC_USERS` in production).
 
+## AI helpers (`ai-server`, port 8752)
+
+Finança (`/advisor`), Investments (`/advisor`), Fitness (`/coach`) and Saúde (`/perguntar`) call
+`/__ai` on their own origin (Vite proxy in dev, Caddy in production); Event Scout's server calls
+`ai-server` directly for its second search engine. Free rules computed in the browser come first and
+work without a key; OpenAI is called only on a click, under a monthly budget (default US$3).
+`src/ai/` and `src/i18n/dict/ai.ts` are copied between the apps like `src/sync/`. Design, costs and
+what is sent: `ai-server/CLAUDE.md`.
+
 ## Language (English / Português)
 
 Every app speaks English and Brazilian Portuguese. The language belongs to the **person**:
@@ -200,7 +210,7 @@ next to the theme toggle); the choice is saved for them and follows them to ever
 ./run-all.sh
 ```
 
-Kills whatever is *listening* on the twelve service ports (seven frontends + the five
+Kills whatever is *listening* on the thirteen service ports (seven frontends + the six
 Express servers, `sync-server` first; `lsof -sTCP:LISTEN`, so a browser tab connected to the hub is never
 killed), starts all of them in the background, and waits until each responds. Every
 `vite.config.ts` uses `strictPort: true`, so a busy port fails loudly instead of
@@ -507,6 +517,7 @@ it with a postMessage-pushed `GoalsSummary`, same as finance/investment/fitness.
 | Change habit tracking | `goals-tracker/src/pages/Habits.tsx` + `src/store/habitStore.ts` |
 | Change the medicine cabinet, expiry, doses or medical records | `saude/` (frontend) and `saude/server/` (backend) — see its own CLAUDE.md |
 | Change what ChatGPT can read or do (MCP tools, OAuth) | `mcp-server/` — see its own CLAUDE.md |
+| Change an AI helper: prompt, model, budget | `ai-server/`; the figures it gets are each app's `*Facts()` function |
 | Change event discovery/saving | `event-scout/` (frontend) and `event-scout/server/` (backend) |
 
 ## Tablets and phones

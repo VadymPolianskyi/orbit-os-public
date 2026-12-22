@@ -1,5 +1,5 @@
 import { t } from '../i18n';
-import type { AiNote, CitySourceStatus, DismissReason, EventItem, EventPreferences, EventStatus, GeminiSettings, GeminiSettingsWithTest, ManualEventInput, MyEvent, PinnedCity, Profile, Tag } from '../types';
+import type { AiNote, CitySourceStatus, DismissReason, EventItem, EventPreferences, SearchEngine, EventStatus, GeminiSettings, GeminiSettingsWithTest, ManualEventInput, MyEvent, PinnedCity, Profile, Tag } from '../types';
 
 async function json<T>(res: Response): Promise<T> {
   if (!res.ok) {
@@ -83,7 +83,7 @@ export const api = {
 
   getSettings: () => fetch('/api/settings').then((r) => json<GeminiSettings>(r)),
 
-  saveGeminiSettings: (input: { geminiApiKey?: string; geminiProjectId?: string | null; preferences?: EventPreferences }) =>
+  saveGeminiSettings: (input: { geminiApiKey?: string; geminiProjectId?: string | null; preferences?: EventPreferences; searchEngine?: SearchEngine }) =>
     fetch('/api/settings', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

@@ -10,6 +10,7 @@ import { buildSummary } from '../utils/summary';
 import { PersonSwitcher, Empty, SectionTitle } from '../components/shared/ui';
 import { input, btnPrimary } from '../components/shared/styles';
 import { formEmoji } from '../components/shared/uiHelpers';
+import { AskLink } from '../components/advice/AskLink';
 import type { Symptom } from '../types';
 import { useNow } from '../hooks/useNow';
 
@@ -91,6 +92,8 @@ export function Feel() {
         <Search size={17} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('feel.search')} className={`${input} pl-10 py-3 text-base rounded-2xl`} aria-label={t('feel.search')} />
       </div>
+
+      {!query && <AskLink />}
 
       {empty && !query && (
         <Empty

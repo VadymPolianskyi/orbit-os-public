@@ -351,6 +351,14 @@ non-Muay-Thai readings) — and backfills their calories. Retyping happens for a
 sessions *before* any estimation, so a session still typed `gym` can't pollute the gym
 calibration it's about to be measured against.
 
+## Coach (`/coach`)
+
+`utils/plateAdvice.ts` (pure, tested) turns the last two weeks of the food log, today left out, into
+"bigger / smaller" portions: WHO's 400 g of vegetables and fruit, free sugars under 10% of energy,
+and the person's own calorie and protein goals. Today shows the top of it (`CoachStrip`). The AI
+review and questions (`src/ai/`) get `coachFacts()`: averages, no name or photos. They are hidden
+when viewing the other person's data.
+
 ## Pages/routes (`src/App.tsx`)
 
 | Route | Page (`src/pages/`) | What it shows |

@@ -17,6 +17,7 @@ import { Expiry } from './pages/Expiry';
 import { Records } from './pages/Records';
 import { DocumentView } from './pages/DocumentView';
 import { Settings } from './pages/Settings';
+import { Ask } from './pages/Ask';
 
 function Boot() {
   useEffect(() => {
@@ -43,6 +44,7 @@ export default function App() {
           <Route path="armario" element={<Cabinet />} />
           <Route path="adicionar" element={<Add />} />
           <Route path="validade" element={<Expiry />} />
+          <Route path="perguntar" element={<Ask />} />
           <Route path="exames" element={<Records />} />
           <Route path="exames/:id" element={<DocumentView />} />
           <Route path="ajustes" element={<Settings />} />

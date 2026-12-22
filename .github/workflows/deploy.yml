@@ -84,6 +84,9 @@ jobs:
           AUTH_USERS: ${{ secrets.AUTH_USERS }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          OPENAI_MODEL: ${{ vars.OPENAI_MODEL }}
+          AI_MONTHLY_BUDGET_USD: ${{ vars.AI_MONTHLY_BUDGET_USD }}
           WEBHOOK_SECRET: ${{ secrets.WEBHOOK_SECRET }}
           GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
           GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
@@ -103,6 +106,9 @@ jobs:
             echo "AUTH_USERS='${AUTH_USERS}'"
             echo "GEMINI_API_KEY=${GEMINI_API_KEY}"
             echo "ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY}"
+            echo "OPENAI_API_KEY=${OPENAI_API_KEY}"
+            echo "OPENAI_MODEL=${OPENAI_MODEL}"
+            echo "AI_MONTHLY_BUDGET_USD=${AI_MONTHLY_BUDGET_USD}"
             echo "WEBHOOK_SECRET=${WEBHOOK_SECRET}"
             echo "GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID}"
             echo "GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET}"
@@ -126,6 +132,10 @@ jobs:
 
       - name: Build and restart the stack
         run: |
+          # A bind-mount folder Docker creates itself belongs to root, and ai-server runs as uid
+          # 1000. setup-server.sh makes it on a new server; this covers the one already running.
+          ssh orbit "[ -d /opt/orbit/data/ai ] || docker run --rm -v /opt/orbit/data:/data alpine:3 \
+            install -d -o 1000 -g 1000 -m 750 /data/ai"
           # The Caddyfile is bind-mounted as a single file, and rsync replaces it with a new
           # one, so a running Caddy keeps reading the old copy: restart it when they differ.
           # A Caddyfile that doesn't load would take every site down on that restart: check the

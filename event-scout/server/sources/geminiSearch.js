@@ -46,13 +46,14 @@ function resolveStartDate(raw, now) {
 const sameCity = (a, b) => normalizeForId(a || '') === normalizeForId(b || '');
 
 // area: { primary: {nome, uf}, cities: [{nome, uf}] } — see sources/areas.js.
-function mapItem(raw, area, now = new Date(), facet) {
+// Shared with the OpenAI search, which has its own source name and id prefix.
+function mapItem(raw, area, now = new Date(), facet, { source = 'gemini-search', idPrefix = 'gemini-' } = {}) {
   if (!raw || typeof raw.title !== 'string' || !raw.title.trim()) return null;
   const title = raw.title.trim();
   const startDate = resolveStartDate(raw, now);
   // Deterministic (not random) so myEvents/aiNotes — both keyed by event id —
   // stay stable across repeated research runs instead of orphaning on every click.
-  const id = 'gemini-' + crypto.createHash('sha1')
+  const id = idPrefix + crypto.createHash('sha1')
     .update(`${normalizeForId(title)}|${startDate || 'no-date'}`)
     .digest('hex').slice(0, 16);
 
@@ -73,7 +74,7 @@ function mapItem(raw, area, now = new Date(), facet) {
 
   return {
     id,
-    source: 'gemini-search',
+    source,
     kind: KIND_ENUM.has(raw.kind) ? raw.kind : 'event',
     title,
     // EventItem.url is required and the frontend links on it — never leave it

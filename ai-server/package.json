@@ -1,0 +1,19 @@
+{
+  "name": "orbit-ai-server",
+  "version": "1.0.0",
+  "private": true,
+  "type": "commonjs",
+  "description": "The suite's one door to OpenAI: prompts, monthly budget, saved answers",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "DEV_USER=vadym node --env-file-if-exists=.env server.js",
+    "test": "TZ=America/Sao_Paulo vitest run"
+  },
+  "dependencies": {
+    "express": "^4.19.2"
+  },
+  "devDependencies": {
+    "supertest": "^7.3.0",
+    "vitest": "^3.2.7"
+  }
+}

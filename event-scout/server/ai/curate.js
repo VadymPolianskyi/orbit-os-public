@@ -60,9 +60,10 @@ function toFit(v) {
 }
 
 // Returns { byId: Map<eventId, {fit, fitReason, vibe, tags}>, batches, failedBatches }.
-async function curateEvents(events, { apiKey, tasteBrief } = {}) {
+// callJson: another model's JSON call, used instead of Gemini (OpenAI through ai-server).
+async function curateEvents(events, { apiKey, tasteBrief, callJson } = {}) {
   const byId = new Map();
-  if (!apiKey || events.length === 0) return { byId, batches: 0, failedBatches: 0 };
+  if ((!apiKey && !callJson) || events.length === 0) return { byId, batches: 0, failedBatches: 0 };
 
   const batches = [];
   for (let i = 0; i < events.length; i += BATCH_SIZE) batches.push(events.slice(i, i + BATCH_SIZE));
@@ -71,10 +72,8 @@ async function curateEvents(events, { apiKey, tasteBrief } = {}) {
     batches.map(async (batch) => {
       const keyToId = new Map(batch.map((e, i) => [`e${i + 1}`, e.id]));
       try {
-        const out = await gemini.callGeminiJson(apiKey, {
-          prompt: buildCurationPrompt(batch.map((e, i) => compactEvent(e, `e${i + 1}`)), tasteBrief || ''),
-          temperature: 0.3,
-        });
+        const prompt = buildCurationPrompt(batch.map((e, i) => compactEvent(e, `e${i + 1}`)), tasteBrief || '');
+        const out = callJson ? await callJson(prompt) : await gemini.callGeminiJson(apiKey, { prompt, temperature: 0.3 });
         for (const item of Array.isArray(out) ? out : []) {
           const id = keyToId.get(String(item?.id));
           if (!id) continue;

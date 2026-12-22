@@ -32,6 +32,8 @@ describe('SettingsModal', () => {
         geminiApiKeySource: 'env',
         geminiApiKeyPreview: '••••abcd',
         geminiProjectId: null,
+        searchEngine: 'both',
+        openaiConfigured: false,
         preferences: { likes: '', dislikes: '' },
       }),
     })));
@@ -39,6 +41,7 @@ describe('SettingsModal', () => {
     await flush();
     expect(container.textContent).toContain('••••abcd');
     expect(container.textContent).toContain('server/.env');
+    expect(container.textContent).toContain('O ChatGPT ainda não está configurado');
     // Removing only clears the in-app key, which an .env key overrides anyway.
     expect(Array.from(container.querySelectorAll('button')).some((b) => b.textContent === 'Remover')).toBe(false);
   });

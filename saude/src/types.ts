@@ -144,7 +144,8 @@ export type ConditionId =
   | 'stomach' | 'liver' | 'kidney' | 'hypertension' | 'heart' | 'asthma' | 'diabetes'
   | 'bleeding' | 'epilepsy' | 'glaucoma' | 'prostate' | 'pregnancy' | 'breastfeeding';
 
-/** What Saúde knows about a person's health. Stays on Saúde's server: never sent to Gemini. */
+/** What Saúde knows about a person's health. Stays on Saúde's server: never sent to Gemini,
+ * and to OpenAI only from the Ask page, if the person allows it there (utils/askFacts.ts). */
 export interface HealthProfile {
   conditions: ConditionId[];
   /** Active ingredients or groups, lowercase, as typed ("dipirona", "anti-inflamatório"). */

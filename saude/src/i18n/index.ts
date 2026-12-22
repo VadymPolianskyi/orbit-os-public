@@ -3,6 +3,8 @@
 // To add an area: create dict/<area>.ts with defineDict(...) and register it below.
 import { makeT } from './lang';
 import common from './dict/common';
+import ai from './dict/ai';
+import ask from './dict/ask';
 import nav from './dict/nav';
 import feel from './dict/feel';
 import alert from './dict/alert';
@@ -23,7 +25,7 @@ import notif from './dict/notif';
 import err from './dict/err';
 import adv from './dict/adv';
 
-export const DICT_PARTS = { common, nav, feel, alert, sym, chip, det, st, cab, add, exp, rev, rec, hist, doc, set, general, notif, err, adv };
+export const DICT_PARTS = { common, ai, ask, nav, feel, alert, sym, chip, det, st, cab, add, exp, rev, rec, hist, doc, set, general, notif, err, adv };
 
 const parts = Object.values(DICT_PARTS);
 type Parts = (typeof DICT_PARTS)[keyof typeof DICT_PARTS];

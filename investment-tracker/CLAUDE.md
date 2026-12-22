@@ -139,6 +139,16 @@ by older builds still validate and import; nothing reads `salarySyncTarget` any 
 
 ---
 
+## Advisor (`/advisor`)
+
+- `selectors/advisorSelectors.ts` (pure, tested): concentration, balance, losers, contribution pace,
+  income. Rules describe the portfolio; they never say buy or sell. `investFacts()` is what the AI
+  gets: weights and results, no wallets.
+- `utils/marketMood.ts`: fear & greed, no AI. Crypto is the alternative.me index. **Stocks are
+  Orbit's own estimate** (S&P 500 against its 125-day average, and the VIX, ranked over a year),
+  because CNN's index has no free feed; the page says so. Cached for an hour.
+- `hooks/usePricedHoldings.ts` is shared with the Dashboard, so both show the same prices.
+
 ## Backup (export / import)
 
 Settings page (`/settings`) → "Backup" card (`src/components/settings/BackupSection.tsx`).

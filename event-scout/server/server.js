@@ -8,6 +8,8 @@ const cors = require('cors');
 const crypto = require('crypto');
 const fs = require('fs');
 const { researchArea } = require('./sources');
+const { callsFor } = require('./sources/openaiSearch');
+const aiServer = require('./ai/aiServer');
 const { ensureRegionInfo, groupIntoAreas } = require('./sources/areas');
 const { SEARCH_FACETS, FACETS_BY_ID } = require('./sources/facets');
 const { generateEventAiNote } = require('./ai/eventNote');
@@ -63,7 +65,7 @@ const DEFAULT_DATA = {
   // never sent to Gemini), and the user's own stated event preferences
   // (folded into every gemini-search prompt — see geminiClient.js's
   // buildUserPrompt).
-  settings: { geminiApiKey: null, geminiProjectId: null, preferences: { likes: '', dislikes: '' } },
+  settings: { geminiApiKey: null, geminiProjectId: null, searchEngine: 'both', preferences: { likes: '', dislikes: '' } },
   // The self-improvement log: one snapshot entry per save / vou / fui / rating /
   // dismiss (see ranking/learning.js). All taste knowledge is derived from it.
   feedback: [],
@@ -89,9 +91,10 @@ const VALID_CATEGORIES = [
 // as one when they're on the same Brazilian calendar day (or < 12 h apart
 // across midnight) and either the titles agree or they're at the same venue
 // with the same specific act. Undated events only match by exact title.
+// The two AI searches rank the same, so between them the one with a real link wins.
 const SOURCE_PRIORITY = ['gemini-search', 'curated', 'manual'];
 function sourcePriority(source) {
-  const idx = SOURCE_PRIORITY.indexOf(source);
+  const idx = SOURCE_PRIORITY.indexOf(source === 'openai-search' ? 'gemini-search' : source);
   return idx === -1 ? SOURCE_PRIORITY.length : idx;
 }
 // Within a duplicate group: preferred source first, then an event with a real
@@ -348,6 +351,11 @@ function facetPlanFor(areaIndex, learning) {
 
 async function runResearch() {
   const geminiApiKey = resolveGeminiKey().key;
+  // OpenAI only joins in when ai-server is up and has a key; picking it alone without one
+  // falls back to Gemini instead of finding nothing.
+  const engine = data.settings.searchEngine;
+  const openai = engine !== 'gemini' && (await aiServer.status()).configured;
+  const useGemini = engine !== 'openai' || !openai;
   if (await ensureRegionInfo(data.pinnedCities)) saveData(data);
   const areas = groupIntoAreas(data.pinnedCities);
   const learning = currentLearning();
@@ -356,7 +364,7 @@ async function runResearch() {
   const perArea = await Promise.all(
     areas.map(async (area, i) => {
       const facets = facetPlanFor(i, learning);
-      const { events, sourceStatus } = await researchArea(area, { geminiApiKey, tasteBrief, memory: learning.memory, facets });
+      const { events, sourceStatus } = await researchArea(area, { geminiApiKey, tasteBrief, memory: learning.memory, facets, useGemini, openaiCalls: openai ? callsFor(i, areas.length, !useGemini || !geminiApiKey) : 0 });
       const tagged = events.map((e) => ({ ...e, cityId: area.primary.id, areaCityIds: area.cityIds, cityLabel: `${e.city}, ${e.uf}` }));
       return { area, events: tagged, sourceStatus };
     })
@@ -398,7 +406,11 @@ async function runResearch() {
   // Photos and curation are independent — run them side by side.
   const [, curation] = await Promise.all([
     images.enrichWithImages(fresh),
-    curate.curateEvents(fresh, { apiKey: geminiApiKey, tasteBrief }),
+    curate.curateEvents(fresh, {
+      apiKey: geminiApiKey,
+      tasteBrief,
+      callJson: openai && (!useGemini || !geminiApiKey) ? (input) => aiServer.completeJson({ label: 'events.curate', input, maxOutputTokens: 12000 }) : undefined,
+    }),
   ]);
   fresh = curate.applyCuration(fresh, curation.byId);
 
@@ -668,6 +680,7 @@ function settingsResponse() {
     geminiApiKeySource: source,
     geminiApiKeyPreview: maskApiKey(key),
     geminiProjectId: data.settings?.geminiProjectId || null,
+    searchEngine: data.settings?.searchEngine || 'both',
     preferences: data.settings?.preferences || { likes: '', dislikes: '' },
   };
 }
@@ -691,16 +704,21 @@ async function runGeminiTest() {
   }
 }
 
-app.get('/api/settings', (req, res) => {
-  res.json(settingsResponse());
+const SEARCH_ENGINES = ['both', 'gemini', 'openai'];
+
+app.get('/api/settings', async (req, res) => {
+  res.json({ ...settingsResponse(), openaiConfigured: (await aiServer.status()).configured });
 });
 
 app.post('/api/settings', async (req, res) => {
-  const { geminiApiKey, geminiProjectId, preferences } = req.body || {};
+  const { geminiApiKey, geminiProjectId, preferences, searchEngine } = req.body || {};
   // Validate before touching anything: a throw inside this async handler is
   // not caught by Express 4 and would leave the request hanging.
   if (preferences !== undefined && (typeof preferences !== 'object' || preferences === null || Array.isArray(preferences))) {
     return res.status(400).json({ error: 'preferences deve ser um objeto { likes, dislikes }' });
+  }
+  if (searchEngine !== undefined && !SEARCH_ENGINES.includes(searchEngine)) {
+    return res.status(400).json({ error: `searchEngine deve ser ${SEARCH_ENGINES.join(', ')}` });
   }
   // Only re-test when the key itself changed — testing on every save (e.g.
   // just tweaking preferences or the project id, neither of which affects
@@ -713,6 +731,7 @@ app.post('/api/settings', async (req, res) => {
     data.settings.geminiApiKey = geminiApiKey.trim();
     shouldTest = true;
   }
+  if (searchEngine !== undefined) data.settings.searchEngine = searchEngine;
   if (geminiProjectId !== undefined) {
     data.settings.geminiProjectId = typeof geminiProjectId === 'string' && geminiProjectId.trim() ? geminiProjectId.trim() : null;
   }

@@ -25,7 +25,7 @@ export function makeTempDataFile(data) {
   return file;
 }
 
-export function loadApp({ dataFile, callGeminiSearch, testGeminiAccess, callClaude, callGeminiJson, generateImage } = {}) {
+export function loadApp({ dataFile, callGeminiSearch, testGeminiAccess, callClaude, callGeminiJson, generateImage, openai } = {}) {
   process.env.DATA_FILE = dataFile ?? makeTempDataFile();
   clearServerModules();
   const gemini = require('../ai/geminiClient.js');
@@ -34,6 +34,10 @@ export function loadApp({ dataFile, callGeminiSearch, testGeminiAccess, callClau
   // Curation / reflection (callGeminiJson) and illustrations (generateImage).
   if (callGeminiJson) gemini.callGeminiJson = callGeminiJson;
   if (generateImage) gemini.generateImage = generateImage;
+  // OpenAI (through ai-server) is off unless a fake is given: no test may reach a real one.
+  const aiServer = require('../ai/aiServer.js');
+  aiServer.status = async () => ({ configured: Boolean(openai) });
+  aiServer.completeJson = openai ?? (async () => { throw new Error('no OpenAI in tests'); });
   const claude = require('../ai/client.js');
   if (callClaude) claude.callClaude = callClaude;
   const app = require('../server.js');

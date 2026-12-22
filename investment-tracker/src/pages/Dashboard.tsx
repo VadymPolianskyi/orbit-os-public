@@ -1,14 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
-import { landPlotValueUSD } from '../utils/land';
 import { useTransactionStore } from '../store/transactionStore';
 import { useAssetStore } from '../store/assetStore';
 import { useSnapshotStore } from '../store/snapshotStore';
 import { useWalletStore } from '../store/walletStore';
 import { useIncomeStore } from '../store/incomeStore';
-import { useCryptoPrices, hasFetchedPrice } from '../hooks/useCryptoPrices';
-import { useFxRates } from '../hooks/useFxRates';
-import { useMetalPrices } from '../hooks/useMetalPrices';
-import { useStockPrices } from '../hooks/useStockPrices';
+import { usePricedHoldings } from '../hooks/usePricedHoldings';
 import { usePerformanceComparison } from '../hooks/usePerformanceComparison';
 import { EmptyState } from '../components/shared/EmptyState';
 import { FxRatesStrip } from '../components/dashboard/FxRatesStrip';
@@ -22,10 +18,6 @@ import { MonthlyInvestedChart } from '../components/dashboard/MonthlyInvestedCha
 import { DividendsChart } from '../components/dashboard/DividendsChart';
 import { BenchmarkChart, SeriesToggles, BenchmarkStatusBadge, BaseSwitch } from '../components/dashboard/BenchmarkChart';
 import {
-  assetHoldings,
-  applyLiveFxRates,
-  applyLandValuation,
-  applyLiveMarketPrices,
   allocationByClass,
   totalPortfolioValue,
   longestRecordingGap,
@@ -39,7 +31,6 @@ import {
   stackedValueOverTime,
   monthlyInvestedByClass,
   monthlyDividends,
-  CURRENCY_SYMBOLS,
 } from '../selectors/portfolioSelectors';
 import { ALL_CLASSES } from '../utils/classColors';
 import type { AssetClass } from '../types';
@@ -105,40 +96,7 @@ export function Dashboard() {
   const wallets = useWalletStore((s) => s.wallets);
   const incomeRecords = useIncomeStore((s) => s.records);
 
-  const cryptoSymbols = useMemo(
-    () => assets.filter((a) => a.assetClass === 'Crypto').map((a) => a.symbol),
-    [assets]
-  );
-  const { prices: livePrices, lastUpdated: cryptoPricedAt } = useCryptoPrices(cryptoSymbols);
-  const { rates: fxRates } = useFxRates();
-  const { prices: metalPrices } = useMetalPrices(useMemo(() => assets.map((a) => a.symbol), [assets]));
-  // Currency symbols are excluded: a cash sweep inside the Stock class is not
-  // a ticker, and several currency codes collide with real, unrelated ones
-  // (see applyLiveMarketPrices) — so looking them up is both wasted and wrong.
-  const stockSymbols = useMemo(
-    () => assets.filter((a) => a.assetClass === 'Stock' && !CURRENCY_SYMBOLS.has(a.symbol)).map((a) => a.symbol),
-    [assets]
-  );
-  const { prices: stockPrices } = useStockPrices(stockSymbols, fxRates);
-
-  const holdings = useMemo(() => {
-    const base = assetHoldings(transactions, assets);
-    const withCrypto = Object.keys(livePrices).length === 0 ? base : base.map((h) => {
-      if (h.assetClass !== 'Crypto') return h;
-      const live = livePrices[h.symbol];
-      if (!live) return h;
-      const currentValue = h.quantity * live;
-      const gainLoss = currentValue - h.costBasis;
-      const gainLossPct = h.costBasis > 0 ? gainLoss / h.costBasis : 0;
-      return { ...h, currentPrice: live, currentValue, gainLoss, gainLossPct, hasPriceData: true };
-    });
-    // Land last: it reprices off the same live BRL rate, so the plot counts
-    // toward the portfolio total and allocation instead of sitting at $0.
-    return applyLandValuation(
-      applyLiveMarketPrices(applyLiveMarketPrices(applyLiveFxRates(withCrypto, fxRates), metalPrices), stockPrices),
-      landPlotValueUSD(fxRates)
-    );
-  }, [transactions, assets, livePrices, fxRates, metalPrices, stockPrices]);
+  const { holdings, fxRates, priced } = usePricedHoldings();
   const overrides = useDashboardConfigStore((s) => s.overrides);
   const [configCard, setConfigCard] = useState<DashboardCardId | null>(null);
   // Each figure is re-scoped by the user's per-card include/exclude choices.
@@ -153,11 +111,6 @@ export function Dashboard() {
   const topAllocation = [...allocationByClass(holdings)].sort((a, b) => b.value - a.value)[0] ?? null;
   const topClass = topAllocation?.assetClass;
   const topValue = topAllocation?.value;
-  // Until a real crypto price response arrives, `total` is still the
-  // cost-based estimate (stablecoins are filled in instantly, so a non-empty
-  // `livePrices` isn't enough) — publishing it would overwrite the last real
-  // figure the hub has.
-  const priced = cryptoPricedAt !== null || !cryptoSymbols.some(hasFetchedPrice);
   useEffect(() => {
     if (!priced) return;
     setLiveValuation({
