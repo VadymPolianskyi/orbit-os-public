@@ -36,25 +36,49 @@ afterEach(() => {
 });
 
 describe('plan page', () => {
-  it('sets a plan for next month in the form, and shows what the planned bills leave of it', async () => {
+  it('a limit is typed in the line itself, and shows what the planned bills leave of it', async () => {
     await render(<CategoryPlan />, '/plan?ym=2027-01');
-    await act(async () => button('Set a plan')!.click());
-    const input = document.querySelector<HTMLInputElement>('[role=dialog] input:not([type=radio])')!;
+    await act(async () => button('Set the limit of Groceries')!.click());
+    const input = document.querySelector<HTMLInputElement>('input[aria-label="Limit of Groceries"]')!;
     await act(async () => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, '5000');
       input.dispatchEvent(new Event('input', { bubbles: true }));
     });
-    await act(async () => button('Save')!.click());
+    await act(async () => input.form!.requestSubmit());
     expect(useCategoryStore.getState().categoryLimits).toEqual([expect.objectContaining({ categoryId: 'food', from: '2027-01', amount: 500000 })]);
-    expect(text()).toContain('R$ 3.000,00 left');
+    expect(text()).toContain('R$ 3.000,00 left'); // all limits together
+    expect(text()).toContain('R$ 3.000 left'); // the category's line
+  });
+
+  it('changing the amount in the line keeps "only this month" and the note', async () => {
+    useCategoryStore.getState().setCategoryLimit({ categoryId: 'food', month: '2026-12', amount: 100, onlyMonth: true, note: 'party' });
+    await render(<CategoryPlan />);
+    await act(async () => button('Change the limit of Groceries')!.click());
+    const input = document.querySelector<HTMLInputElement>('input[aria-label="Limit of Groceries"]')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, '700');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => input.blur());
+    expect(useCategoryStore.getState().categoryLimits).toEqual([expect.objectContaining({ amount: 70000, onlyMonth: true, note: 'party' })]);
+  });
+
+  it('subcategories stay folded until their category is opened', async () => {
+    useCategoryStore.setState({ subcategories: [{ id: 'market', categoryId: 'food', name: 'Market' }] });
+    useCategoryStore.getState().setCategoryLimit({ categoryId: 'food', subcategoryId: 'market', month: '2026-12', amount: 500000 });
+    await render(<CategoryPlan />);
+    expect(text()).not.toContain('Market');
+    expect(text()).toContain('R$ 5.000 left'); // the category stands for its subcategories
+    await act(async () => button('Subcategories of Groceries')!.click());
+    expect(text()).toContain('Market');
   });
 
   it('a finished month cannot be changed', async () => {
     useCategoryStore.getState().setCategoryLimit({ categoryId: 'food', month: '2026-10', amount: 500000 });
     await render(<CategoryPlan />, '/plan?ym=2026-11');
     expect(text()).toContain('This month is over');
-    expect(button('New plan')).toBeUndefined();
-    expect(button('Change the plan of Groceries')).toBeUndefined();
+    expect(button('Change the limit of Groceries')).toBeUndefined();
+    expect(button('Options for the limit of Groceries')).toBeUndefined();
   });
 
   it('the form hint warns when a spending passes the plan', async () => {

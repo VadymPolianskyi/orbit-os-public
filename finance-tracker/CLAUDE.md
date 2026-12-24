@@ -834,8 +834,13 @@ shows R$ 3.000 left. It never blocks a spending and is not counted in Resto or a
   red above 100%. "Usually" is the average of the last three finished months that have data.
 - A category and its subcategories can both have a plan; the page totals never add the two together.
 - Past months are read-only.
-- UI (`components/plan/`): the page (`?ym=YYYY-MM`), `PlanStrip` on the Dashboard and in each open month
-  of the Orçamento, `LimitHint` in both spending forms (what the plan has left after this one).
+- UI (`components/plan/`): the page (`?ym=YYYY-MM`) is for seeing and setting limits, not for reading.
+  `PlanOverview` = all limits together in one bar. `PlanTable` = one line per category (bar, %, used / limit,
+  left), folded; opening it shows the subcategories the same way, and only there the usual month and the
+  shopping list. A category without its own limit stands for its subcategories' limits (`categorySummary`).
+  The limit is typed in the line (`LimitCell`; keeps "only this month" and the note); `LimitForm` has the
+  rest (only this month, note, remove). The order is fixed while the month is open. Elsewhere: `PlanStrip`
+  on the Dashboard and in each open month of the Orçamento, `LimitHint` in both spending forms.
 - ChatGPT does the same through `mcp-server/financePlan.js`, a port of the selector: keep them in step.
 
 ## Garagem (`/garage`)

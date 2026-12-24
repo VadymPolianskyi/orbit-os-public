@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CategoryLimit, MonthlyEntry, ShoppingItem } from '../types';
-import { categoryPlan, limitFor, limitImpact, limitedLines, nextLimitChange, withLimit, type LimitChange } from './categoryPlan';
+import { categoryPlan, categorySummary, limitFor, limitImpact, limitedLines, nextLimitChange, withLimit, type LimitChange } from './categoryPlan';
 
 const today = { year: 2026, month: 12 };
 const set = (...changes: LimitChange[]) => changes.reduce<CategoryLimit[]>(withLimit, []);
@@ -78,6 +78,9 @@ describe('the month against the plan', () => {
     const only = set({ categoryId: 'food', subcategoryId: 'market', month: '2026-12', amount: 100000 });
     const p = plan(only, [quick('a', 120000, { subcategoryId: 'market' }), quick('b', 5000, { subcategoryId: 'bakery' }), quick('c', 7000, { categoryId: 'fun' }), quick('d', 1000, { categoryId: 'gone' })]);
     expect(p).toMatchObject({ limit: 100000, used: 120000, outside: 13000, ifAllUsed: 133000 });
+    expect(p).toMatchObject({ spent: 120000, toPay: 0 });
+    // Its own line says the same as the totals.
+    expect(categorySummary(p.rows[0])).toMatchObject({ limit: 100000, used: 120000, left: -20000, status: 'over' });
   });
 
   it('the average skips months with nothing logged; the shopping list is shown, never counted', () => {
