@@ -5,6 +5,7 @@ import { useTransactionStore, linkedRowsNote } from '../store/transactionStore';
 import { useWalletStore } from '../store/walletStore';
 import { useAssetStore } from '../store/assetStore';
 import { TransactionForm } from '../components/transactions/TransactionForm';
+import { TransactionAssetLabel } from '../components/transactions/TransactionAssetLabel';
 import { EmptyState } from '../components/shared/EmptyState';
 import { ASSET_CLASSES, TRANSACTION_TYPES } from '../types';
 import type { Transaction, AssetClass } from '../types';
@@ -49,7 +50,7 @@ export function TransactionLog() {
     query: query || undefined,
     dateFrom: dateFrom || undefined,
     dateTo: dateTo || undefined,
-  }, (t) => `${assetSymbol(t.assetId)} ${walletLabel(t, wallets)} ${t.transactionType} ${t.currency} ${t.note ?? ''}`);
+  }, (t) => `${assetSymbol(t.assetId)} ${t.sourceAssetId ? assetSymbol(t.sourceAssetId) : ''} ${walletLabel(t, wallets)} ${t.transactionType} ${t.currency} ${t.note ?? ''}`);
   const anyFilter = !!(assetClassFilter || walletFilter || assetFilter || typeFilter || query || dateFrom || dateTo);
   function clearFilters() {
     setAssetClassFilter(''); setWalletFilter(''); setAssetFilter(''); setTypeFilter('');
@@ -102,7 +103,7 @@ export function TransactionLog() {
           </span>
         </td>
         <td className="px-3 py-2 font-medium text-slate-700 dark:text-slate-200">
-          {assetSymbol(t.assetId)}
+          <TransactionAssetLabel transaction={t} assets={assets} />
           {t.linkGroupId && (
             <span
               className="inline-block ml-1.5 -mt-0.5 align-middle text-emerald-500 dark:text-emerald-400"

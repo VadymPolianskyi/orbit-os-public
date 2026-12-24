@@ -351,6 +351,13 @@ everything-else-red pair, and both this table and the single-wallet view's own
 per-view `recentCount` state with a "Show more" button, instead of a hard `.slice()`
 cutoff with no way to see further back.
 
+### A dividend row names the asset that paid it
+
+A `Dividend` is stored on the cash it landed in, with the payer in `sourceAssetId`, so the Asset column read "BRL"
+on every one. `transactionAsset()` (`selectors/transactionAsset.ts`, tested) puts the payer there, with "received in
+BRL" under it; `TransactionAssetLabel` draws it in both recent-transactions tables and the Log, whose search also
+matches the payer. A dividend with no payer keeps the cash and says "payer not set": edit the row to fill it in.
+
 ### Cost/unit and Total cost for every priced row
 
 Both recent-transactions tables take these columns from `transactionCost()` (`selectors/transactionCost.ts`, tested).
