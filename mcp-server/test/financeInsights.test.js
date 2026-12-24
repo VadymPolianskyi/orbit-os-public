@@ -124,6 +124,27 @@ describe('finance_budget card bills', () => {
   });
 });
 
+describe('finance_budget card purchases in installments', () => {
+  const p = (month, over = {}) => ({ id: `p${month}`, year: 2026, month, categoryId: 'subs', name: 'Finclass', plannedAmount: 10000, isPaid: false, creditCardId: 'nu', installmentPlanId: 'plan', ...over });
+  const buy = { id: 'buy', year: 2026, month: 9, categoryId: 'subs', name: 'Finclass', plannedAmount: 30000, actualAmount: 30000, isPaid: true, isQuickExpense: true, creditCardId: 'nu', paidDate: '2026-09-10', purchaseInstallmentPlanId: 'plan' };
+  const budget = (entries) => fin.financeBudget(doc({
+    'finance-categories': { categories: [{ id: 'subs', name: 'Assinaturas' }], subcategories: [] },
+    'finance-credit-cards': { cards: [{ id: 'nu', name: 'Nubank' }] },
+    'finance-entries': { monthConfigs: [], entries },
+  }), { from: '2026-09', to: '2026-12' }, today).months.map((m) => m.spentBRL);
+
+  test('count one installment per month, not the whole purchase when it was bought', () => {
+    expect(budget([buy, p(10), p(11), p(12)])).toEqual([0, 100, 100, 100]);
+  });
+
+  test('a refund cancels the installments still to come; only the rest is money back', () => {
+    const refund = { id: 'r', year: 2026, month: 11, categoryId: 'subs', name: 'Finclass', plannedAmount: -30000, actualAmount: -30000, isPaid: true, isQuickExpense: true, creditCardId: 'nu', paidDate: '2026-11-05', refundOf: 'buy' };
+    const spent = budget([buy, p(10), p(11), p(12), refund]);
+    expect(spent.reduce((a, b) => a + b, 0)).toBe(0);
+    expect(spent[1]).toBe(100);
+  });
+});
+
 describe('finance_plans', () => {
   test('recurring templates month by month and installment progress', () => {
     const d = usdDebtDoc();

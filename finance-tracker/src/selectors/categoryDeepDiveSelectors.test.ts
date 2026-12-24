@@ -35,7 +35,7 @@ describe('categoryTxns', () => {
     expect(txns.map((t) => t.entry.name)).toEqual(['B', 'A']);
   });
 
-  it('lists faturas and purchase parcelas but never counts them', () => {
+  it('lists a fatura and a parcelado purchase but never counts them; its parcela counts', () => {
     const entries = [
       avulso(2026, 3, 'TV', 1200, { creditCardId: 'c', purchaseInstallmentPlanId: 'p' }),
       entry({ year: 2026, month: 3, name: 'TV 1/6', plannedAmount: R(200), creditCardId: 'c', installmentPlanId: 'p' }),
@@ -45,15 +45,14 @@ describe('categoryTxns', () => {
     ];
     const { txns, series } = build(entries, 2026, 3, 1);
     const byName = Object.fromEntries(txns.map((t) => [t.entry.name, t]));
-    expect(byName['TV'].spend).toBe(R(1200));
-    expect(byName['TV 1/6'].kind).toBe('parcela');
-    expect(byName['TV 1/6'].counted).toBe(false);
+    expect(byName['TV']).toMatchObject({ kind: 'parcelado', counted: false, spend: 0 });
+    expect(byName['TV 1/6']).toMatchObject({ kind: 'parcela', counted: true, spend: R(200) });
     expect(byName['Fatura'].kind).toBe('fatura');
     expect(byName['Fatura'].spend).toBe(0);
     expect(byName['Assinatura'].spend).toBe(R(50));
     expect(byName['Plano'].spend).toBe(R(100));
-    expect(series[0].total).toBe(R(1350));
-    expect(series[0].planned).toBe(R(450)); // Assinatura + Plano, not avulsos/faturas/parcelas
+    expect(series[0].total).toBe(R(350));
+    expect(series[0].planned).toBe(R(650)); // parcela + Assinatura + Plano, not avulsos/faturas
   });
 });
 

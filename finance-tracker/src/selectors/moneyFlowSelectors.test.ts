@@ -72,7 +72,7 @@ describe('moneyFlow (real)', () => {
     expect(findNode(flow.root, 'root/spending/c:casa/s:aluguel')?.label).toBe('Aluguel');
   });
 
-  it('counts a card purchase in its category and never the fatura or parcela', () => {
+  it('counts a card purchase in its category, a parcelado one by its parcela, and never the fatura', () => {
     const flow = moneyFlow(input({
       monthConfigs: [cfg(11, R(5000), R(5000))],
       entries: [
@@ -82,7 +82,7 @@ describe('moneyFlow (real)', () => {
         entry({ month: 11, categoryId: 'casa', installmentPlanId: 'p1', plannedAmount: R(100), creditCardId: 'nu' }),
       ],
     }), nov, 'real', TODAY);
-    expect(flow.totals.spent).toBe(R(800));
+    expect(flow.totals.spent).toBe(R(300));
     expect(findNode(flow.root, 'root/spending/c:cartao')).toBeNull();
   });
 

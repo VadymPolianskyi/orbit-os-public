@@ -243,7 +243,7 @@ function canPayForItem(e: MonthlyEntry, kind: EntryKind, recurring: Set<string>)
   if (e.templateId || e.isTaxPrediction || e.refundOf) return false;
   // A planned entry typed by hand every month (no template) is still a bill.
   // Avulsos stay eligible even when they repeat: a Mercado trip can pay for list items.
-  return kind === 'avulso' || !recurring.has(recurringKey(e));
+  return !!e.isQuickExpense || !recurring.has(recurringKey(e));
 }
 
 /** Planned entries are a recurring bill when the same name+category sits in this many months. */

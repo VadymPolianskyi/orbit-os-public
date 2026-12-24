@@ -159,9 +159,11 @@ export interface CardRefunds {
   credits: Map<number, FaturaCharge[]>;
   /** Parcela / à-vista purchase id → how much of it its own estorno cancels, in its own fatura. */
   covered: Map<string, number>;
+  /** Estorno id → how much of it cancelled parcelas still to come. */
+  cancelled: Map<string, number>;
 }
 
-const NO_REFUNDS: CardRefunds = { credits: new Map(), covered: new Map() };
+const NO_REFUNDS: CardRefunds = { credits: new Map(), covered: new Map(), cancelled: new Map() };
 
 /**
  * Which faturas a card's estornos are credited in. The first is the one open on the day
@@ -195,6 +197,7 @@ export function cardRefunds(cardId: string, entries: MonthlyEntry[], cards: Cred
 
   const credits: CardRefunds['credits'] = new Map();
   const covered: CardRefunds['covered'] = new Map();
+  const cancelled: CardRefunds['cancelled'] = new Map();
   for (const r of refunds) {
     let left = -r.plannedAmount;
     const first = monthOf(r);
@@ -217,13 +220,29 @@ export function cardRefunds(cardId: string, entries: MonthlyEntry[], cards: Cred
     const purchase = byId.get(r.refundOf!);
     if (purchase?.purchaseInstallmentPlanId) {
       for (const p of byPlan.get(purchase.purchaseInstallmentPlanId) ?? []) if (monthOf(p) >= first) cancel(p);
+      cancelled.set(r.id, -r.plannedAmount - left);
     } else if (purchase?.creditCardId === cardId && monthOf(purchase) === first) {
       cancel(purchase);
     }
     for (const i of [...room.keys()].filter((x) => x >= first).sort((a, b) => a - b)) credit(i, Math.min(left, room.get(i)!));
     credit(first, left);
   }
-  return { credits, covered };
+  return { credits, covered, cancelled };
+}
+
+/**
+ * By purpose (`spendCounter`): parcela id → how much of it an estorno cancelled, and
+ * estorno id → how much of it went into cancelling parcelas. The two sides are equal.
+ */
+export function cancelledByRefunds(entries: MonthlyEntry[], cards: CreditCard[]): Map<string, number> {
+  const out = new Map<string, number>();
+  const parcelas = new Set(entries.filter((e) => e.installmentPlanId).map((e) => e.id));
+  for (const c of cards) {
+    const { covered, cancelled } = cardRefunds(c.id, entries, cards);
+    for (const [id, amount] of covered) if (parcelas.has(id)) out.set(id, amount);
+    for (const [id, amount] of cancelled) out.set(id, amount);
+  }
+  return out;
 }
 
 /** cardRefunds' `covered` for every card at once. */
@@ -259,7 +278,7 @@ export const faturaKnownTotal = (charges: FaturaCharge[]) => charges.reduce((s, 
 
 /**
  * Fatura payment id → how much of it the card's logged charges explain. By purpose
- * (`categorySpend`) those charges already count in their own categories, so the payment
+ * (`spendCounter`) those charges already count in their own categories, so the payment
  * counts only the rest. Two payments of one fatura share its charges, in list order.
  */
 export function itemisedFaturas(entries: MonthlyEntry[], cards: CreditCard[]): Map<string, number> {
