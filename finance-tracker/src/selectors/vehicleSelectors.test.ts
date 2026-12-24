@@ -203,6 +203,12 @@ describe('fuelEconomy', () => {
     expect(f.segments.map((s) => s.distance)).toEqual([400]);
   });
 
+  it('km/L belongs to the tank that was burned; the newest fill-up has none yet', () => {
+    const fills = [fuel('2026-12-21', 69931, 41.6, true), fuel('2026-12-23', 70255, 24.8, true), fuel('2026-12-23', 70704, 31.4, true), fuel('2026-12-23', 71008, 26.9, true)];
+    const byFill = new Map(fuelEconomy('car', fills).segments.map((s) => [s.fillId, s.kmPerL]));
+    expect(fills.map((f) => byFill.get(f.id)?.toFixed(1))).toEqual(['13.1', '14.3', '11.3', undefined]);
+  });
+
   it('compares fuels: a stretch belongs to the fuel it was driven on; mixed ones to none', () => {
     const k = (e: VehicleExpense, fuelKind: VehicleExpense['fuelKind']) => ({ ...e, fuelKind });
     const f = fuelEconomy('car', [

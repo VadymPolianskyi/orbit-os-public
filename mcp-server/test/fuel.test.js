@@ -32,7 +32,8 @@ describe('log a fill-up', () => {
     const d = doc();
     fuel.logFuel(d, fill({ date: '2026-12-02', fuel: 'comum', totalBRL: 240 }), 'vadym');
     const r = fuel.logFuel(d, fill({ date: '2026-12-10', odometerKm: 70000 }), 'vadym');
-    expect(r.logged).toMatchObject({ kmPerLSinceLastFullTank: 10, kmSinceLastFullTank: 400 });
+    expect(r.previousTank).toMatchObject({ date: '2026-12-02', fuel: 'comum', kmPerL: 10, kmDrivenOnThisTank: 400 });
+    expect(r.logged.kmPerL).toBeUndefined(); // not known until the next fill-up
     const last = fuel.logFuel(d, fill({ date: '2026-12-20', odometerKm: 70500 }), 'vadym');
     expect(last.vehicle.byFuel).toEqual([
       { fuel: 'comum', fillUps: 1, averagePricePerLiterBRL: 6, kmPerL: 10, measuredOverKm: 400, costPerKmBRL: 0.6 },

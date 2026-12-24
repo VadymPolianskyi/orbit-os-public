@@ -113,7 +113,7 @@ function fuelEconomy(fills) {
     if (f.fullTank && f.odometer > 0) {
       if (anchor && !unknown && f.odometer > anchor.odometer) {
         const distance = f.odometer - anchor.odometer;
-        segments.push({ fillId: f.id, distance, liters, kmPerL: distance / liters, kind: kinds.size === 1 ? [...kinds][0] ?? null : null });
+        segments.push({ fillId: anchor.id, measuredBy: f.id, distance, liters, kmPerL: distance / liters, kind: kinds.size === 1 ? [...kinds][0] ?? null : null });
       }
       anchor = f;
       liters = 0;
@@ -170,8 +170,8 @@ function fillView(f, economy) {
     totalBRL: round(f.amount / 100),
     pricePerLiterBRL: f.liters > 0 && f.amount > 0 ? round(f.amount / 100 / f.liters, 3) : undefined,
     fullTank: f.fullTank,
-    kmPerLSinceLastFullTank: round(seg?.kmPerL),
-    kmSinceLastFullTank: seg?.distance,
+    kmPerL: round(seg?.kmPerL),
+    kmDrivenOnThisTank: seg?.distance,
     note: f.note,
     inBudget: f.inBudget,
     missing: missing.length ? missing : undefined,
@@ -205,7 +205,7 @@ function fuelLog(doc, { vehicleId, limit = 50 } = {}) {
   if (vehicleId && !vehicles.length) throw new InputError(`no vehicle "${vehicleId}" (finance_fuel without vehicleId lists them)`);
   return {
     note:
-      'km/L is measured from one full tank to the next (partial fills between them count) and credited to the fuel already in the tank, so it needs two full tanks with km and litres. ' +
+      'km/L is measured from one full tank to the next (partial fills between them count) and shown on the fill-up whose fuel was burned, so a full tank has no kmPerL until the next full tank is logged (the newest one never has it). ' +
       'costPerKmBRL compares fuels fairly: a dearer litre can be cheaper per km. `missing` lists what a fill-up lacks; finance_update_fuel completes it. Few measured km = weak evidence, say so.',
     vehicles: vehicles.map((v) => {
       const fills = fillUps(doc, v);
@@ -265,7 +265,10 @@ function result(data, vehicle, id, key) {
   const fills = fillUps(data, vehicle);
   const eco = fuelEconomy(fills);
   const fill = fills.find((f) => f.id === id);
-  return { [key]: fill && fillView(fill, eco), vehicle: summary(vehicle, data, eco) };
+  // The tank this fill-up closed: only now is it known how far it went.
+  const used = eco.segments.find((s) => s.measuredBy === id);
+  const previousTank = used && fillView(fills.find((f) => f.id === used.fillId), eco);
+  return { [key]: fill && fillView(fill, eco), ...(previousTank ? { previousTank } : {}), vehicle: summary(vehicle, data, eco) };
 }
 
 function logFuel(data, input, personId) {

@@ -901,7 +901,7 @@ function buildServer({ backends, person, scopes, people }) {
       description:
         'Logs filling up the car: odometer km, fuel, litres and price (two of liters, totalBRL, pricePerLiterBRL). Also adds the spending to the shared budget, so do not call finance_add_spending too. ' +
         'Ask which gasoline (comum or aditivada) and whether the tank was filled up if not said: km/L is measured between full tanks. ' +
-        'Answers with the km/L since the last full tank and the comparison between fuels.',
+        'previousTank in the answer is how far the previous tank went (km/L), now measured; the new fill-up has no km/L until the next one.',
       inputSchema: {
         odometerKm: km.describe('What the odometer shows now, e.g. 69600'),
         fuel: fuelKind,

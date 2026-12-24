@@ -834,7 +834,8 @@ vehicle-only, so it never double-counts budget months.
 - `fuelEconomy` measures full tank to full tank, partial fills included (also those without km; one
   without litres makes the stretch unmeasurable). `byKind` compares fuels (`fuelKind`: comum, aditivada,
   premium, etanol; `utils/fuelKinds.ts`) by R$/L, km/L and R$/km. A stretch is credited to the fuel
-  already in the tank (the full tank that **opened** it), and to none when mixed. Ported to
+  already in the tank (the full tank that **opened** it), and to none when mixed.
+  Its km/L is shown on that same opening fill-up; the newest one has none until the next full tank. Ported to
   `mcp-server/fuel.js`: keep in step.
 
 **Budget feed (the main link since Dec 2026).** `Vehicle.budgetCategoryId` points at a
