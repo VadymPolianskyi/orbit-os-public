@@ -1,11 +1,9 @@
 import type { CreditCard, MonthlyEntry } from '../types';
-import { categorySpend, entryKind, purchasePlanIds, type YearMonth } from './categorySpend';
-import { walletRemainders } from './walletSelectors';
-import { itemisedFaturas } from './caixinhaSelectors';
+import { spendCounter, type YearMonth } from './categorySpend';
 
 /**
  * The data behind Orçamento's "Para onde vai o dinheiro": each category's spending month by
- * month, by what the money was for (`categorySpend`, the same rule as Insights → Categorias:
+ * month, by what the money was for (`spendCounter`, the same rule as Insights → Categorias:
  * a card purchase counts in its own category, a fatura only for its un-itemised part).
  */
 
@@ -39,19 +37,15 @@ const sum = (list: number[]) => list.reduce((a, b) => a + b, 0);
 const meanOver = (monthly: number[], idx: number[]) => (idx.length ? sum(idx.map((i) => monthly[i])) / idx.length : 0);
 
 export function spendingYear(entries: MonthlyEntry[], year: number, today: YearMonth, cards: CreditCard[] = []): SpendingYear {
-  const plans = purchasePlanIds(entries);
-  const walletLeft = walletRemainders(entries);
-  const itemised = itemisedFaturas(entries, cards);
+  const counter = spendCounter(entries, today, cards);
   const byCat = new Map<string, { real: number[]; planned: number[] }>();
   for (const e of entries) {
     if (e.year !== year) continue;
     const cur = byCat.get(e.categoryId) ?? { real: zeros(), planned: zeros() };
     byCat.set(e.categoryId, cur);
-    const kind = entryKind(e, plans);
-    const real = categorySpend(e, plans, today, walletLeft, itemised);
+    const real = counter.spend(e);
     cur.real[e.month - 1] += real;
-    if (kind === 'avulso') cur.planned[e.month - 1] += real;
-    else if (kind !== 'fatura' && kind !== 'parcela') cur.planned[e.month - 1] += Math.max(0, e.plannedAmount - (itemised.get(e.id) ?? 0));
+    cur.planned[e.month - 1] += counter.kind(e) === 'avulso' ? real : counter.plan(e);
   }
 
   const cats = [...byCat.entries()];

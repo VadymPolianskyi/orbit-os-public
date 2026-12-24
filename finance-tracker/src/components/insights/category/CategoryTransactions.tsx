@@ -234,7 +234,7 @@ export function CategoryTransactions({ txns, months, average, subName, filters, 
                               </span>
                             )}
                             {e.templateId && <span className="flex-shrink-0 text-xs" title={t('insights.tx.recurring')}>🔁</span>}
-                            {e.installmentPlanId && tx.kind !== 'parcela' && <span className="flex-shrink-0 text-xs" title={t('insights.tx.installment')}>📊</span>}
+                            {e.installmentPlanId && <span className="flex-shrink-0 text-xs" title={t('insights.tx.installment')}>📊</span>}
                             <RefundBadge entry={e} />
                             {tx.kind === 'avulso' && !e.refundOf && !isWalletReturn(e) && <span className={`${chip} bg-amber-50 text-amber-600 dark:bg-amber-400/10 dark:text-amber-400`}>{t('insights.tx.avulsoChip')}</span>}
                             {card && <span className={`${chip} bg-violet-50 text-violet-600 dark:bg-violet-400/10 dark:text-violet-400`}>💳 {card.name}</span>}
@@ -248,9 +248,9 @@ export function CategoryTransactions({ txns, months, average, subName, filters, 
                                 {t('insights.tx.itemisedChip', { amount: formatBRL(tx.itemised) })}
                               </span>
                             )}
-                            {tx.kind === 'parcela' && (
-                              <span className={`${chip} bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400`} title={t('insights.tx.parcelaTitle')}>
-                                {t('insights.tx.parcelaChip')}
+                            {tx.kind === 'parcelado' && (
+                              <span className={`${chip} bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400`} title={t('insights.tx.parceladoTitle')}>
+                                {t('insights.tx.parceladoChip')}
                               </span>
                             )}
                           </div>

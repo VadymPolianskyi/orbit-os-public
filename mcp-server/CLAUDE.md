@@ -31,7 +31,7 @@ npm test       # vitest + supertest; fake backends, no ports
 | `financeMonth.js` | `finance_month` (Resto), `finance_wallet` (Carteiras), `finance_cards`, salary plan and receipts, money sent to a wallet and back, wallet earnings |
 | `financeSetup.js` | Categories, credit cards, installment plans, lessons, caixinhas, Poupança (wallets, goals, plan, movements) and their deletes |
 | `financeLists.js` | Shopping list and Garagem (costs, km, revisions, consumption, expenses read live from the budget) |
-| `financeInsights.js` | `finance_debts`, `finance_budget`, `finance_plans`: ports of finance-tracker's `debtSelectors.ts`, `recurringDebtSelectors.ts`, `categorySpend.ts` (keep in step) |
+| `financeInsights.js` | `finance_debts`, `finance_budget`, `finance_plans`: ports of finance-tracker's `debtSelectors.ts`, `recurringDebtSelectors.ts`, `categorySpend.ts` (`spendCounter`) (keep in step) |
 | `financeManage.js` | Debts (`finance-debts`), recurring bills (`finance-templates`, mirrors `updateTemplate` + `syncTemplateEntries` but never touches paid entries or past months), and `finance_taxes` (port of `taxSelectors.ts`: DAS by income month, paid the next month) |
 | `fuel.js` | Car fuel (Garagem): `finance_fuel` / `finance_log_fuel` / `_update_fuel` / `_delete_fuel`. Ports of finance-tracker's `fuelEconomy`, the budget feed's fuel rows and `saveVehicleExpense` (keep in step) |
 | `investmentWrites.js` | `investment_assets`, `investment_holdings` (from the transaction log), asset writes, a single transaction |

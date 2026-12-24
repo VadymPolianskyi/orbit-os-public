@@ -1,9 +1,7 @@
 import type { CreditCard, MonthlyEntry } from '../types';
 import { formatBRL, monthName, monthNameFull } from '../utils/formatters';
 import { normalizeName } from '../utils/normalizeName';
-import { categorySpend, entryKind, purchasePlanIds, type EntryKind, type YearMonth } from './categorySpend';
-import { itemisedFaturas } from './caixinhaSelectors';
-import { walletRemainders } from './walletSelectors';
+import { spendCounter, type EntryKind, type YearMonth } from './categorySpend';
 import { trailingMonths, type MonthKey } from './insightSelectors';
 import { t, getLang } from '../i18n';
 
@@ -13,17 +11,19 @@ import { t, getLang } from '../i18n';
  * the transactions (by subcategory, by name) once and have the chart, KPIs,
  * breakdowns and insights all describe the same slice.
  *
- * Counting is by purpose — see `categorySpend` — and matches the Categorias grid.
+ * Counting is by purpose — see `spendCounter` — and matches the Categorias grid.
  */
 
 export interface CategoryTxn {
   entry: MonthlyEntry;
   kind: EntryKind;
-  /** Centavos counted toward the category (0 for a fatura/parcela/unpaid plan). */
+  /** Centavos counted toward the category (0 for a fatura/parcelado purchase/unpaid plan). */
   spend: number;
+  /** Centavos planned for it (0 for an avulso, a fatura or a parcelado purchase). */
+  plan: number;
   /** Fatura payment: the part its logged card purchases explain, counted in their categories. */
   itemised: number;
-  /** False for a fatura or a purchase parcela — listed, never summed. */
+  /** False for a fatura or a parcelado purchase (its parcelas count) — listed, never summed. */
   counted: boolean;
   /** Index into the window's months, oldest = 0. */
   slot: number;
@@ -61,21 +61,20 @@ export function categoryTxns(
 ): CategoryTxn[] {
   const slotOf = new Map<string, number>();
   months.forEach((k, i) => slotOf.set(`${k.year}-${k.month}`, i));
-  const purchasePlans = purchasePlanIds(entries);
-  const walletLeft = walletRemainders(entries);
-  const itemised = itemisedFaturas(entries, cards);
+  const counter = spendCounter(entries, today, cards);
   const out: CategoryTxn[] = [];
   for (const e of entries) {
     if (e.categoryId !== categoryId) continue;
     const slot = slotOf.get(`${e.year}-${e.month}`);
     if (slot === undefined) continue;
-    const kind = entryKind(e, purchasePlans);
+    const kind = counter.kind(e);
     out.push({
       entry: e,
       kind,
-      spend: categorySpend(e, purchasePlans, today, walletLeft, itemised),
-      itemised: itemised.get(e.id) ?? 0,
-      counted: kind !== 'fatura' && kind !== 'parcela',
+      spend: counter.spend(e),
+      plan: counter.plan(e),
+      itemised: counter.itemised(e),
+      counted: kind !== 'fatura' && kind !== 'parcelado',
       slot,
       date: txnDate(e),
       subKey: e.subcategoryId ?? '',
@@ -87,7 +86,7 @@ export function categoryTxns(
 
 export interface SeriesPoint extends WindowMonth {
   total: number;
-  /** Plan for the month: planned-board and card entries' plannedAmount. */
+  /** Plan for the month: planned-board entries, card charges and parcelas. */
   planned: number;
   /** Lançamentos with counted spend. */
   count: number;
@@ -98,7 +97,7 @@ export function monthSeries(txns: CategoryTxn[], months: WindowMonth[]): SeriesP
   const points: SeriesPoint[] = months.map((m) => ({ ...m, total: 0, planned: 0, count: 0, bySub: {} }));
   for (const t of txns) {
     const p = points[t.slot];
-    if (t.kind === 'planejado' || t.kind === 'cartao') p.planned += Math.max(0, t.entry.plannedAmount - t.itemised);
+    p.planned += t.plan;
     if (t.spend === 0) continue;
     p.total += t.spend;
     if (t.spend > 0) p.count += 1;

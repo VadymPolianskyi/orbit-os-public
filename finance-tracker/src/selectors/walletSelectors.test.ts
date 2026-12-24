@@ -3,7 +3,7 @@ import { setLang } from '../i18n/lang';
 import { walletRemainders, walletSummary, walletPeople, walletMonthStats, walletLeftInMonth } from './walletSelectors';
 import { countableEntries, monthResto, quickSpentTotal, untrackedOf, untrackedByMonth } from './monthSelectors';
 import { quickExpenseEntries } from './quickExpenseSelectors';
-import { categorySpend, purchasePlanIds } from './categorySpend';
+import { spendCounter } from './categorySpend';
 import { buildLedger } from './ledgerSelectors';
 import { moneyFlow, type MoneyFlowInput } from './moneyFlowSelectors';
 import type { MonthConfig, MonthlyEntry } from '../types';
@@ -40,8 +40,8 @@ describe('Joyce wallet', () => {
     const entries = [tr, spend(R(300), '2026-11-10'), spend(R(200), '2026-11-12', 'farmacia')];
     const left = walletRemainders(entries);
     expect(left.get(tr.id)).toBe(R(500));
-    const plans = purchasePlanIds(entries);
-    const total = entries.reduce((s, x) => s + categorySpend(x, plans, TODAY, left), 0);
+    const { spend: count } = spendCounter(entries, TODAY);
+    const total = entries.reduce((s, x) => s + count(x), 0);
     expect(total).toBe(R(1000)); // counted exactly once
   });
 
@@ -153,9 +153,8 @@ describe('money sent back to the account', () => {
 
   it('by purpose uses up what was sent and is never spending itself', () => {
     const entries = [transfer(R(1000), '2026-11-05'), back(R(400), '2026-12-02'), spend(R(100), '2026-11-10')];
-    const plans = purchasePlanIds(entries);
-    const left = walletRemainders(entries);
-    expect(entries.map((x) => categorySpend(x, plans, TODAY, left))).toEqual([R(500), 0, R(100)]);
+    const { spend: counted } = spendCounter(entries, TODAY);
+    expect(entries.map((x) => counted(x))).toEqual([R(500), 0, R(100)]);
   });
 
   it('counts in the month: sent stays whole, what came back is not "unexplained" nor left with her', () => {
