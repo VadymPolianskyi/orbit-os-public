@@ -33,7 +33,8 @@ function view(e) {
     creditCardId: e.creditCardId,
     installmentPlanId: e.purchaseInstallmentPlanId || e.installmentPlanId,
     paidFromWallet: e.paidFromWallet,
-    sentToWallet: e.walletTransferTo,
+    sentToWallet: R.isWalletReturn(e) ? undefined : e.walletTransferTo,
+    returnedFromWallet: R.isWalletReturn(e) ? e.walletTransferTo : undefined,
     refundOf: e.refundOf,
     comment: e.comment,
     addedBy: e.addedBy,
@@ -192,7 +193,7 @@ function updateEntry(data, input, { today, people } = {}) {
   }
   if (e.paidOnCard && (amountBRL !== undefined || paidDate)) throw new InputError(`"${e.name}" was paid on a card: undo the payment and pay it again`);
   if (source && !e.isQuickExpense) throw new InputError('how a planned bill is paid is set by finance_pay_entry (undo the payment first to change it)');
-  if (source && e.walletTransferTo) throw new InputError(`"${e.name}" is money sent to a wallet, always from the account`);
+  if (source && e.walletTransferTo) throw new InputError(`"${e.name}" is money moved between the account and a wallet: it has no other way to be paid`);
   const before = view(e);
   const wasOnCard = !!e.creditCardId;
   const prevPlanned = e.plannedAmount;
@@ -205,12 +206,13 @@ function updateEntry(data, input, { today, people } = {}) {
   }
   if (name) e.name = name.trim();
   if (amountBRL !== undefined) {
-    const c = positive(amountBRL);
+    // Money sent back from a wallet is stored negative; its amount is given positive like any other.
+    const c = positive(amountBRL) * (R.isWalletReturn(e) ? -1 : 1);
     e.plannedAmount = c;
     // A one-off spending, or a fully paid bill whose amount is being corrected, moves both.
     if (e.isQuickExpense || (e.isPaid && e.actualAmount === prevPlanned)) e.actualAmount = c;
     const refunded = R.refundedByEntry(entriesState(data).entries).get(e.id) || 0;
-    if (R.amountOf(e) < refunded) throw new InputError(`R$ ${reais(refunded)} of "${e.name}" was already refunded: the amount cannot be lower`);
+    if (refunded && R.amountOf(e) < refunded) throw new InputError(`R$ ${reais(refunded)} of "${e.name}" was already refunded: the amount cannot be lower`);
   }
   if (paidDate) {
     if (!e.isPaid && !e.actualAmount) throw new InputError('paidDate is only for a paid entry');

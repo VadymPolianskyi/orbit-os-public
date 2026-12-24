@@ -41,13 +41,20 @@ const isCountable = (e) => !e.creditCardId && !e.linkedCreditCardId && !e.paidFr
 
 // ── Wallets (Carteiras) ───────────────────────────────────────────────────
 
-/** Transfer id → the part no logged spend explains (oldest transfers are used up first). */
+/** Money the person sent back to the account: a transfer with a negative amount. */
+const isWalletReturn = (e) => !!e.walletTransferTo && amountOf(e) < 0;
+
+/** Transfer id → the part no logged spend explains (oldest first; money sent back uses them up too, and counts 0). */
 function walletRemainders(entries) {
   const out = new Map();
   const byDate = (a, b) => dateOf(a).localeCompare(dateOf(b)) || a.id.localeCompare(b.id);
   for (const person of new Set(entries.map((e) => e.walletTransferTo).filter(Boolean))) {
-    let spent = sum(entries.filter((e) => e.paidFromWallet === person), amountOf);
-    for (const tr of entries.filter((e) => e.walletTransferTo === person).sort(byDate)) {
+    const moves = entries.filter((e) => e.walletTransferTo === person).sort(byDate);
+    const returns = moves.filter(isWalletReturn);
+    let spent = sum(entries.filter((e) => e.paidFromWallet === person), amountOf) - sum(returns, amountOf);
+    for (const e of returns) out.set(e.id, 0);
+    for (const tr of moves) {
+      if (isWalletReturn(tr)) continue;
       const used = Math.min(amountOf(tr), spent);
       spent -= used;
       out.set(tr.id, amountOf(tr) - used);
@@ -548,7 +555,7 @@ function itemisedFaturas(entries, cards) {
 }
 
 module.exports = {
-  read, amountOf, dateOf, isCountable, isPayable, walletRemainders, lessonMonth, templateMonthAmount, faturaCardOf, faturaMonthFor,
+  read, amountOf, dateOf, isCountable, isPayable, isWalletReturn, walletRemainders, lessonMonth, templateMonthAmount, faturaCardOf, faturaMonthFor,
   chargeFaturaMonth, faturaCharges, cardRefunds, refundedByEntry, itemisedFaturas, cardFaturas, owedOn, advanceTargets, faturaSummary, faturaChanges, planOrder, caixinhaBalance, caixinhaPlan,
   caixinhaNetByMonth, netOfMovements, walletMonthActual, resolveMonthSavings, monthResto,
 };

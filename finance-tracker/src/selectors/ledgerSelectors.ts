@@ -1,6 +1,7 @@
 import type { Caixinha, MonthlyEntry, MonthlySaving, SavingGoal } from '../types';
 import { owedOn } from './caixinhaSelectors';
 import { newestFirst } from '../utils/entryTime';
+import { isWalletReturn } from './walletSelectors';
 
 /**
  * The Extrato page: every money movement of the app in one list — gastos avulsos,
@@ -68,8 +69,8 @@ export function buildLedger({ entries, caixinhas, savings, goals }: LedgerInput)
     const paid = e.isPaid || paidPart > 0;
     const base = {
       kind: (e.isQuickExpense ? 'avulso' : 'planned') as LedgerKind,
-      // An estorno is money coming back: a positive amount flowing in, like every row here.
-      flow: (e.refundOf ? 'in' : 'out') as LedgerFlow,
+      // An estorno, or money sent back from a wallet, is a positive amount flowing in, like every row here.
+      flow: (e.refundOf || isWalletReturn(e) ? 'in' : 'out') as LedgerFlow,
       year: e.year, month: e.month, name: e.name,
       categoryId: e.categoryId, subcategoryId: e.subcategoryId, cardId: e.creditCardId,
       addedBy: e.addedBy, comment: e.comment, entry: e,

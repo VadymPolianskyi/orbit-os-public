@@ -1,5 +1,6 @@
 import type { MonthlyEntry } from '../types';
 import { normalizeName } from '../utils/normalizeName';
+import { isWalletReturn } from './walletSelectors';
 
 export interface DescriptionSuggestion {
   name: string; // most recent spelling
@@ -36,7 +37,7 @@ function rank(entries: MonthlyEntry[], q: string, limit: number): DescriptionSug
   type Bucket = { name: string; lastKey: string; pairs: Map<string, { count: number; lastKey: string; e: MonthlyEntry }> };
   const byName = new Map<string, Bucket>();
   for (const e of entries) {
-    if (e.refundOf) continue;
+    if (e.refundOf || isWalletReturn(e)) continue;
     const n = normalizeName(e.name);
     if (!n.includes(q)) continue;
     const key = e.paidDate ?? `${e.year}-${String(e.month).padStart(2, '0')}-${String(e.dueDayOfMonth ?? 1).padStart(2, '0')}`;

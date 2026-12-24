@@ -104,6 +104,7 @@ export interface MonthlyEntry {
    * Money sent to a person's wallet (their own card/account), e.g. 'joyce'. An avulso:
    * it leaves the account like any other, so it counts in Resto. By purpose it counts
    * only the part not explained by that person's logged spends (selectors/walletSelectors.ts).
+   * Negative plannedAmount/actualAmount = money they sent BACK to the account (isWalletReturn).
    */
   walletTransferTo?: string;
   /**

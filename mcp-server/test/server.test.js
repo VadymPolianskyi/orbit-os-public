@@ -357,6 +357,9 @@ describe('tools', () => {
     const c = await connect(app);
     await callTool(app, c.token.access_token, 'finance_send_to_wallet', { person: 'joyce', amountBRL: 100 });
     expect(backends.docs.get('finance/shared').data['finance-entries'].state.entries.at(-1)).toMatchObject({ walletTransferTo: 'joyce', addedBy: 'vadym' });
+    const back = await callTool(app, c.token.access_token, 'finance_return_from_wallet', { person: 'joyce', amountBRL: 40 });
+    expect(back.json).toMatchObject({ returned: { from: 'joyce', amountBRL: 40 }, balanceBRL: 60 });
+    expect(backends.docs.get('finance/shared').data['finance-entries'].state.entries.at(-1)).toMatchObject({ walletTransferTo: 'joyce', actualAmount: -4000 });
   });
 
   test('a salary receipt also reaches Investments; if that fails the receipt is still reported saved', async () => {

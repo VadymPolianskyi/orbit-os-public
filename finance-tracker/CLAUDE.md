@@ -689,23 +689,27 @@ Tests:
 **Earnings** (`financialStore.walletEarnings`, type `WalletEarning`): money the wallet person made on
 her own (clothes sold, her site), with a note of where it came from — the "Joyce earned" button.
 It never touches the account, so it is not in Resto; it adds to her balance (`walletSummary`:
-sent + earned − spent) and shows per month on Carteiras. Part of the backup (`walletEarnings`).
+sent + earned − spent − returned) and shows per month on Carteiras. Part of the backup (`walletEarnings`).
 
 **Carteiras** (`pages/Wallet.tsx`, `selectors/walletSelectors.ts`, `store/walletActions.ts`): Vadym's side
 (the account: this month's real Resto, avulsos, sent to Joyce) next to Joyce's (money sent − what she spent
-from it, this month's figures, top category). The page only sends money; her spends are logged in Gastos
+from it, this month's figures, top category). The page moves money both ways (send, send back); her spends are logged in Gastos
 avulsos → Registrar gasto, "Como pagou? → 👛 Carteira da Joyce" (`paidFromWallet`), independent of
 "Quem gastou" (`addedBy`, `WhoSpentPicker`, in QuickExpenseForm and EntryForm). No new store; both are `MonthlyEntry`s.
 - **Transfer** (`walletTransferTo: 'joyce'`): a paid avulso in the category `cat-wallet-joyce`
   ("👛 Carteira Joyce", created on first use with that fixed id). It leaves the account, so it counts in
   Resto, Gastos avulsos and the Extrato like any avulso.
+- **Money sent back** (`isWalletReturn`: `walletTransferTo` with a **negative** amount; "Send back to Vadym",
+  `addWalletReturn`): returns to Resto in the month of its date, shows in the Extrato as money in, and leaves her
+  balance. By purpose it counts 0 and uses up transfers like a spend. Edited in `wallet/WalletMoveForm` (every entry
+  editor routes there); more than the logged balance only warns. MCP: `finance_return_from_wallet`.
 - **Her spend** (`paidFromWallet: 'joyce'`, `isQuickExpense`): never from the account. Like a card charge
   it is left out of `countableEntries` (Resto, Mensal, Anual, hub), recurring suggestions, the Extrato and the CSV
   category totals. Gastos avulsos lists it (counted as à vista in the payment split). By purpose it counts in its own category.
 - **By purpose** (`categorySpend(e, plans, today, walletRemainders(entries))`): a transfer counts only the
   part no spend explains. Spends use up the oldest transfers first, so the money counts exactly once; the
   rest shows under "Carteira Joyce" as "sem detalhe". Every `categorySpend` caller passes the map.
-- Balance = sent − logged spends; negative means more was logged than sent (her own money).
+- Balance = sent + earned − logged spends − returned; negative means more was logged than sent (her own money).
 
 **Não rastreado** (`monthSelectors.untrackedOf` / `untrackedByMonth`, `hooks/useUntrackedByMonth.ts`): once a
 month is over and salary was received, its positive real Resto is money nobody logged.

@@ -492,7 +492,7 @@ function buildServer({ backends, person, scopes, people }) {
       description:
         'Adds a paid spending ("Registrar gasto") to the shared budget, marked as added by the person (forPerson). ' +
         'Use category ids from finance_reference. A credit card purchase: paidWith card, creditCardId and installments (its faturas follow). Money spent from a person\'s wallet: paidWith wallet. ' +
-        'Not for planned bills (finance_pay_entry), money sent to a wallet (finance_send_to_wallet), nor filling up the car (finance_log_fuel).',
+        'Not for planned bills (finance_pay_entry), money sent to a wallet (finance_send_to_wallet) or back from it (finance_return_from_wallet), nor filling up the car (finance_log_fuel).',
       inputSchema: {
         name: z.string().min(1).max(200),
         amountBRL: z.number().positive().max(10_000_000),

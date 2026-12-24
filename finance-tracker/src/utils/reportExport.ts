@@ -3,6 +3,7 @@ import { monthResto } from '../selectors/monthSelectors';
 import { monthNameFull } from './formatters';
 import { downloadBlob } from './downloadBlob';
 import { t, locale } from '../i18n';
+import { isWalletReturn } from '../selectors/walletSelectors';
 
 export interface ReportMonth {
   year: number;
@@ -30,6 +31,7 @@ function monthKey(year: number, month: number): string {
 // for marking where an entry came from.
 function entryTypeLabel(e: MonthlyEntry): string {
   if (e.refundOf) return t('refund.one');
+  if (isWalletReturn(e)) return t('wallet.returnOne');
   if (e.isQuickExpense) return t('breport.typeQuick');
   if (e.linkedCreditCardId) return t('breport.typeBill');
   if (e.creditCardId) return t('breport.typeCard');

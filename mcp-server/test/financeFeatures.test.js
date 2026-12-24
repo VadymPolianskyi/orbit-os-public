@@ -128,6 +128,31 @@ describe('wallet and month', () => {
     expect(fin.monthSummary(d, { month: '2026-12' }, today).restoBRL).toBe(before - 1000);
   });
 
+  test('money sent back returns to Resto, leaves the wallet, and is never spending', () => {
+    const d = doc();
+    const before = fin.monthSummary(d, { month: '2026-12' }, today).restoBRL;
+    fin.sendToWallet(d, { amountBRL: 1000, date: '2026-12-05' }, 'vadym', people);
+    const r = fin.returnFromWallet(d, { amountBRL: 400, date: '2026-12-08' }, 'vadym', people);
+    expect(r).toMatchObject({ returned: { from: 'joyce', amountBRL: 400 }, balanceBRL: 600 });
+    expect(r.warning).toBeUndefined();
+    expect(entry(d, r.returned.id)).toMatchObject({ walletTransferTo: 'joyce', name: '← Joyce', plannedAmount: -40000, actualAmount: -40000, isPaid: true, isQuickExpense: true, categoryId: 'cat-wallet-joyce' });
+    const w = fin.walletView(d, {}, today, people);
+    expect(w).toMatchObject({ balanceBRL: 600, allTime: { sentBRL: 1000, returnedBRL: 400 }, month: { sentBRL: 1000, returnedBRL: 400, notDetailedBRL: 600 } });
+    expect(w.month.transfers).toHaveLength(1);
+    expect(w.month.returns[0]).toMatchObject({ amountBRL: 400, date: '2026-12-08' });
+    expect(fin.monthSummary(d, { month: '2026-12' }, today).restoBRL).toBe(before - 600);
+    const left = require('../financeRules').walletRemainders(S(d, 'finance-entries').entries);
+    expect([...left.values()].sort((a, b) => a - b)).toEqual([0, 60000]);
+    // Corrected with a positive amount, it stays money coming back; deleting it undoes it.
+    const up = fw.updateEntry(d, { entryId: r.returned.id, amountBRL: 500 }, ctx);
+    expect(up.after).toMatchObject({ returnedFromWallet: 'joyce', paidBRL: -500 });
+    expect(up.after.sentToWallet).toBeUndefined();
+    expect(fin.walletView(d, {}, today, people).balanceBRL).toBe(500);
+    fw.deleteEntry(d, { entryId: r.returned.id }, ctx);
+    expect(fin.walletView(d, {}, today, people).balanceBRL).toBe(1000);
+    expect(fin.returnFromWallet(d, { amountBRL: 1500, date: '2026-12-09' }, 'vadym', people)).toMatchObject({ balanceBRL: -500, warning: expect.any(String) });
+  });
+
   test('month: Resto, and what is still to pay with overdue bills', () => {
     const m = fin.monthSummary(doc(), { month: '2026-12' }, today);
     // 10000 − 500 − 200 − 600; the caixinha took 300 out of the account and pays 300 of these bills.
