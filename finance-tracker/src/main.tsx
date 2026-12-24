@@ -62,6 +62,8 @@ async function start() {
   startFaturaFollowsCharges()
   const { startLessonTemplates } = await import('./store/lessonTemplates.ts')
   startLessonTemplates()
+  const { startWalletCategories } = await import('./store/walletActions.ts')
+  startWalletCategories()
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
       <LangRoot App={App} />

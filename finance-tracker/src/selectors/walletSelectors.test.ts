@@ -64,9 +64,9 @@ describe('Joyce wallet', () => {
     expect(buildLedger({ entries, caixinhas: [], savings: [], goals: [] }).map((r) => r.entry?.walletTransferTo)).toEqual(['joyce']);
   });
 
-  it('wallet people: everyone but me and the owner, Joyce when unknown', () => {
-    expect(walletPeople(['vadym', 'joyce'], 'vadym')).toEqual(['joyce']);
-    expect(walletPeople([], null)).toEqual(['joyce']);
+  it('wallet people: everyone in the household, both when unknown', () => {
+    expect(walletPeople(['vadym', 'joyce'])).toEqual(['vadym', 'joyce']);
+    expect(walletPeople([])).toEqual(['vadym', 'joyce']);
   });
 });
 

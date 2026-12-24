@@ -82,7 +82,7 @@ export function QuickExpenseForm({ onClose, entry, initial, onSaved }: Props) {
   const fromWallet = paySource.startsWith('wallet:') ? paySource.slice(7) : undefined;
   const creditCardId = fromWallet ? '' : paySource;
   const me = useSyncExternalStore(subscribeMe, getMe);
-  const wallets = walletPeople(me?.people.map((p) => p.id) ?? [], null);
+  const wallets = walletPeople(me?.people.map((p) => p.id) ?? []);
   // Parcelas on the card: 1 = à vista. ≥2 also creates an installment plan
   // whose first parcela is on next month's fatura — see store/cardPurchase.ts.
   const [installments, setInstallments] = useState(() => {

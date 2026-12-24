@@ -23,7 +23,7 @@ export function PaidFromFields({ entryId, amount, wallet, setWallet, fromCaixinh
   setFromCaixinha: (v: Record<string, number>) => void;
 }) {
   const me = useSyncExternalStore(subscribeMe, getMe);
-  const wallets = walletPeople(me?.people.map((p) => p.id) ?? [], null);
+  const wallets = walletPeople(me?.people.map((p) => p.id) ?? []);
   const caixinhas = useCaixinhaStore((s) => s.caixinhas);
   const already = caixinhaPaidFor(entryId, caixinhas);
   // Its own earlier payment is back in the balance while it is being edited.

@@ -25,8 +25,7 @@ export function WalletMoveForm({ person, back = false, entry, onClose }: { perso
   const [date, setDate] = useState(entry?.paidDate?.slice(0, 10) ?? getTodayISO());
   const [note, setNote] = useState(entry?.name ?? '');
   const first = personName(person).split(' ')[0];
-  const owner = personName('vadym').split(' ')[0];
-  // What the wallet holds as far as was logged, before this return. Only a hint: she may
+  // What the wallet holds as far as was logged, before this return. Only a hint: they may
   // have money nobody logged, so a larger amount can still be saved.
   const held = back ? walletSummary(entries, person, earnings).balance + current : 0;
 
@@ -39,7 +38,7 @@ export function WalletMoveForm({ person, back = false, entry, onClose }: { perso
   }
 
   return (
-    <Modal title={entry ? t('wallet.editBack') : back ? t('wallet.sendBack', { name: owner }) : t('wallet.send', { name: first })} onClose={onClose} size="sm">
+    <Modal title={entry ? t('wallet.editBack') : back ? t('wallet.sendBack') : t('wallet.send', { name: first })} onClose={onClose} size="sm">
       <div className="space-y-3">
         <div>
           <label className={LABEL}>{t('wallet.amount')} *</label>

@@ -1,7 +1,7 @@
 import { useFinancialStore } from './financialStore';
 import { useCategoryStore } from './categoryStore';
-import { walletCategoryId } from '../selectors/walletSelectors';
-import { personName } from '../sync/people';
+import { walletCategoryId, walletPeople } from '../selectors/walletSelectors';
+import { getMe, personColor, personName } from '../sync/people';
 import type { MonthlyEntry } from '../types';
 
 function ymOf(date: string): { year: number; month: number } {
@@ -15,10 +15,15 @@ export function ensureWalletCategory(person: string): string {
   const store = useCategoryStore.getState();
   if (!store.categories.some((c) => c.id === id)) {
     useCategoryStore.setState({
-      categories: [...store.categories, { id, name: `Carteira ${personName(person).split(' ')[0]}`, color: '#db2777', icon: '👛' }], // i18n-ignore
+      categories: [...store.categories, { id, name: `Carteira ${personName(person).split(' ')[0]}`, color: personColor(person), icon: '👛' }], // i18n-ignore
     });
   }
   return id;
+}
+
+/** Everyone's wallet category exists from the start, so a wallet can be planned before money is ever sent to it. */
+export function startWalletCategories(): void {
+  for (const person of walletPeople(getMe()?.people.map((p) => p.id) ?? [])) ensureWalletCategory(person);
 }
 
 /** Money sent from the account to `person`'s wallet: a paid avulso that counts in Resto. */
