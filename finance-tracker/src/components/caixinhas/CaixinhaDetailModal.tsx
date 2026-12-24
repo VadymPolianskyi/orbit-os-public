@@ -135,7 +135,9 @@ export function CaixinhaDetailModal({ caixinha: c, plan, actions, onClose }: Pro
           <div className="space-y-3">
             {deposits.map(({ m, r, schedule }) => {
               const used = schedule.filter((s) => s.status === 'paid' || s.status === 'account').reduce((sum, s) => sum + s.amount, 0);
-              const usedPct = m.amount > 0 ? Math.min(100, Math.round((used / m.amount) * 100)) : 0;
+              const out = withdrawnFrom(c, m.id);
+              const left = Math.max(0, m.amount - out);
+              const usedPct = left > 0 ? Math.min(100, Math.round((used / left) * 100)) : 0;
               const title = r ? r.title : t('caixinha.freeNoTarget');
               return (
                 <article key={m.id} className="rounded-xl border border-slate-100 dark:border-slate-800 p-3" aria-label={t('caixinha.depositAria', { title })}>
@@ -148,12 +150,12 @@ export function CaixinhaDetailModal({ caixinha: c, plan, actions, onClose }: Pro
                       <div className="text-xs text-slate-400 dark:text-slate-500 mt-0.5">
                         {t('caixinha.depositedOn', { date: fmtDay(m.date) })}
                         {m.note && m.note !== title ? ` · ${m.note}` : ''}
-                        {withdrawnFrom(c, m.id) > 0 ? ` · ${t('caixinha.withdrawnFromIt', { amount: formatBRL(withdrawnFrom(c, m.id)) })}` : ''}
+                        {out > 0 ? ` · ${t('caixinha.withdrawnFromIt', { amount: formatBRL(out), total: formatBRL(m.amount) })}` : ''}
                         {r?.orphan ? ` · ${t('caixinha.orphanFree', { what: r.kind === 'entries' ? t('caixinha.theEntry') : t('caixinha.thePurchase') })}` : ''}
                       </div>
                     </div>
                     <div className="flex items-center gap-1 shrink-0">
-                      <span className="text-sm font-semibold tabular-nums text-sky-700 dark:text-sky-300 mr-1">{formatBRL(m.amount)}</span>
+                      <span data-testid="deposit-left" className="text-sm font-semibold tabular-nums text-sky-700 dark:text-sky-300 mr-1">{formatBRL(left)}</span>
                       {!closed && <RowButtons onEdit={() => actions.editMovement(c, m)} onDelete={() => actions.deleteMovement(c, m)} what={t('caixinha.whatDeposit')} />}
                     </div>
                   </div>

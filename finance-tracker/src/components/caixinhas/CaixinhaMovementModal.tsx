@@ -8,7 +8,7 @@ import type { Caixinha, CaixinhaMovement } from '../../types';
 import { formatBRL } from '../../utils/formatters';
 import { getTodayISO } from '../../utils/dateUtils';
 import {
-  caixinhaTotals, faturaMonthFor, withdrawnFrom, NO_CARD_DAYS, reservationContext, reservationOf, nextMonthOf, owedOn, reservableEntries, reservableItems, shortMonthLabel, ymKey,
+  caixinhaPlan, caixinhaTotals, faturaMonthFor, withdrawnFrom, NO_CARD_DAYS, reservationContext, reservationOf, nextMonthOf, owedOn, reservableEntries, reservableItems, shortMonthLabel, ymKey,
 } from '../../selectors/caixinhaSelectors';
 import { useCaixinhaPlan } from '../../hooks/useCaixinhaFlow';
 import { getCurrentYearMonth } from '../../utils/dateUtils';
@@ -80,8 +80,6 @@ export function CaixinhaMovementModal({ caixinha, mode: initialMode, target: tar
     return it ? Math.max(0, it.remaining - it.alreadyReserved) : 0;
   };
   const [target, setTarget] = useState(initialTarget ?? faturaOptions[0]?.key ?? 'free');
-  const [amount, setAmount] = useState(() =>
-    movement ? movement.amount : initialMode === 'withdrawal' ? balance : initialTarget ? toReserve(initialTarget) : 0);
 
   // Resgate: which guardado the money comes out of. Taking it from one releases that reservation.
   const sources = useMemo(() => {
@@ -96,12 +94,30 @@ export function CaixinhaMovementModal({ caixinha, mode: initialMode, target: tar
       .filter((x) => x.title && (x.left > 0 || x.id === movement?.fromDepositId))
       .sort((a, b) => b.date.localeCompare(a.date));
   }, [caixinha, entries, cards, movement]);
-  const freeNow = Math.max(0, balance - (plan.reserved.get(caixinha.id) ?? 0));
+  // Livre before this resgate: editing one, what it took doesn't count against itself.
+  const freeNow = useMemo(() => {
+    const before = movement?.type === 'withdrawal'
+      ? caixinhaPlan(
+          caixinhas.map((c) => (c.id === caixinha.id ? { ...c, movements: c.movements.filter((m) => m.id !== movement.id) } : c)),
+          entries, cards, getCurrentYearMonth(),
+        )
+      : plan;
+    return Math.max(0, balance - (before.reserved.get(caixinha.id) ?? 0));
+  }, [movement, caixinhas, caixinha.id, entries, cards, plan, balance]);
   const [source, setSource] = useState(() =>
     movement ? movement.fromDepositId ?? 'free' : freeNow > 0 || sources.length === 0 ? 'free' : sources[0].id);
+  // A resgate can't take more than its source holds: the rest would come out of money
+  // still shown as reserved for something else. A move between caixinhas has no source.
+  const limitOf = (key: string) =>
+    movement?.transferId || sources.length === 0 ? balance
+      : key === 'free' ? freeNow
+      : Math.min(balance, sources.find((x) => x.id === key)?.left ?? 0);
+  const limit = limitOf(source);
+  const [amount, setAmount] = useState(() =>
+    movement ? movement.amount : initialMode === 'withdrawal' ? limit : initialTarget ? toReserve(initialTarget) : 0);
 
   const isDeposit = mode === 'deposit';
-  const tooMuch = !isDeposit && amount > balance;
+  const tooMuch = !isDeposit && amount > limit;
   const dateValid = /^\d{4}-\d{2}-\d{2}$/.test(date) && date <= today;
   const item = items.find((i) => i.key === target);
   // An avulso logged without a card: which card it really went on (saved onto the purchase).
@@ -211,7 +227,7 @@ export function CaixinhaMovementModal({ caixinha, mode: initialMode, target: tar
   const chips = isDeposit
     // i18n-ignore (money chips)
     ? [{ label: 'R$ 50', value: 5000 }, { label: 'R$ 100', value: 10000 }, { label: 'R$ 200', value: 20000 }]
-    : [{ label: t('caixinha.all', { amount: formatBRL(balance) }), value: balance }];
+    : [{ label: t('caixinha.all', { amount: formatBRL(limit) }), value: limit }];
 
   return (
     <Modal title={movement ? t('caixinha.editTitle', { name: caixinha.name, what: isDeposit ? t('caixinha.whatDeposit') : t('caixinha.whatWithdrawal') }) : caixinha.name} onClose={onClose} size="sm">
@@ -221,7 +237,7 @@ export function CaixinhaMovementModal({ caixinha, mode: initialMode, target: tar
             <button
               key={m}
               type="button"
-              onClick={() => { setMode(m); if (m === 'withdrawal' && amount > balance) setAmount(balance); }}
+              onClick={() => { setMode(m); if (m === 'withdrawal' && amount > limit) setAmount(limit); }}
               className={`flex-1 py-1.5 text-xs font-medium ${mode === m ? (m === 'deposit' ? 'bg-sky-600 text-white' : 'bg-amber-500 text-white') : 'text-slate-600 dark:text-slate-300 hover:bg-slate-50 hover:dark:bg-slate-800/50'}`}
             >
               {m === 'deposit' ? t('caixinha.deposit') : t('caixinha.withdrawToAccount')}
@@ -275,7 +291,7 @@ export function CaixinhaMovementModal({ caixinha, mode: initialMode, target: tar
           <div>
             <label htmlFor="caixinha-source" className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">{t('caixinha.fromWhere')}</label>
             <select id="caixinha-source" value={source} onChange={(e) => setSource(e.target.value)} className={INPUT}>
-              <option value="free">{t('caixinha.fromFree', { amount: formatBRL(freeNow) })}</option>
+              {(freeNow > 0 || source === 'free') && <option value="free">{t('caixinha.fromFree', { amount: formatBRL(freeNow) })}</option>}
               {sources.map((x) => (
                 <option key={x.id} value={x.id}>{t('caixinha.fromDeposit', { title: x.title!, amount: formatBRL(x.left) })}</option>
               ))}
@@ -297,7 +313,7 @@ export function CaixinhaMovementModal({ caixinha, mode: initialMode, target: tar
               </button>
             ))}
           </div>
-          {tooMuch && <p className="text-xs text-red-500 dark:text-red-400 mt-1">{t('caixinha.onlyHas', { amount: formatBRL(balance) })}</p>}
+          {tooMuch && <p className="text-xs text-red-500 dark:text-red-400 mt-1">{amount > balance ? t('caixinha.onlyHas', { amount: formatBRL(balance) }) : t('caixinha.sourceOnlyHas', { amount: formatBRL(limit) })}</p>}
         </div>
 
         <div className="grid grid-cols-2 gap-3">

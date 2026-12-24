@@ -604,7 +604,9 @@ too, so a Nubank purchase on the 27th has its 1st parcela two months later.
   reserved, and deleting that guardado took R$302 out a second time): a withdrawal can carry
   `fromDepositId` ("De qual guardado sai?" in the resgate modal, default Livre when there is
   livre money, else the newest guardado). `reservationOf` shrinks that deposit by
-  `withdrawnFrom(c, id)`, so the money is released. **Deleting a guardado** whose balance it
+  `withdrawnFrom(c, id)`, so the money is released. The detail shows what is left of the guardado
+  ("R$200 resgatado de R$500"), and a resgate can't exceed its source (`limitOf`; Livre is offered
+  only when there is some), else the rest would leave money still shown as reserved elsewhere. **Deleting a guardado** whose balance it
   would push below zero is refused (`canDeleteDeposit`, enforced in the store too); a reserved
   guardado offers **"Só desvincular"** (`unlinkDeposit`: livre, money stays).
 - **CaixinhaCard**: balance with a reservado/livre bar, "Tirar da caixinha em cada fatura"
