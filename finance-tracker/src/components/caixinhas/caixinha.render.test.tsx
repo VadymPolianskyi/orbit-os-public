@@ -461,6 +461,63 @@ describe('Editing what was guardado', () => {
   });
 });
 
+// Regression: R$200 resgatado for one purchase left its plan showing the original amount.
+describe('Resgatar out of a guardado', () => {
+  const pot = () => useCaixinhaStore.getState().caixinhas.find((c) => c.id === cxId)!;
+  const movements = () => pot().movements;
+  const deposits = () => movements().filter((m) => m.type === 'deposit');
+  const sourceSelect = () => document.getElementById('caixinha-source') as HTMLSelectElement;
+  beforeEach(() => vi.setSystemTime(new Date(2026, 11, 13, 10)));
+
+  it('the guardado then shows what is left of it, and the parcelas it still covers', async () => {
+    const [tenis] = deposits();
+    useCaixinhaStore.getState().addMovement(cxId, { type: 'withdrawal', date: '2026-12-13', amount: 20000, fromDepositId: tenis.id });
+    await render(<MemoryRouter><CaixinhasStrip /></MemoryRouter>);
+    await act(async () => (document.body.querySelector('[aria-label="Abrir caixinha Caixinha Nubank"]') as HTMLElement).click());
+    const card = document.body.querySelector('[aria-label="Guardado Tênis"]')!;
+    const held = card.querySelector('[data-testid="deposit-left"]')!.textContent!.replace(/\u00a0/g, ' ');
+    expect(held).toBe('R$ 300,00');
+    expect(card.textContent!.replace(/\u00a0/g, ' ')).toContain('R$ 200,00 resgatado de R$ 500,00');
+    expect(card.querySelectorAll('ol li')).toHaveLength(3);
+  });
+
+  it('refuses to take more livre than there is, which left the reservations untouched', async () => {
+    await render(<CaixinhaMovementModal caixinha={pot()} mode="withdrawal" onClose={() => {}} />);
+    expect(sourceSelect().value).toBe('free');
+    expect(valueOf('Valor')).toBe('300,00');
+    await type(amountField('Valor'), '400');
+    expect(submit().disabled).toBe(true);
+    expect(text()).toContain('Daí só dá para tirar R$ 300,00');
+    await choose(sourceSelect(), deposits()[0].id);
+    expect(submit().disabled).toBe(false);
+    await act(async () => submit().click());
+    expect(movements().at(-1)).toMatchObject({ type: 'withdrawal', amount: 40000, fromDepositId: deposits()[0].id });
+  });
+
+  it('with nothing livre: no "Livre" option, and a small guardado cannot give more than it holds', async () => {
+    const [, livre] = deposits();
+    useCaixinhaStore.getState().updateMovement(cxId, livre.id, { amount: 2500, faturaYm: '2027-01' });
+    await render(<CaixinhaMovementModal caixinha={pot()} mode="withdrawal" onClose={() => {}} />);
+    expect([...sourceSelect().options].map((o) => o.value)).toEqual([livre.id, deposits()[0].id]);
+    expect(valueOf('Valor')).toBe('25,00');
+    await type(amountField('Valor'), '200');
+    expect(submit().disabled).toBe(true);
+    await choose(sourceSelect(), deposits()[0].id);
+    expect(submit().disabled).toBe(false);
+  });
+
+  it('an old resgate saved as livre with nothing livre can be moved to its guardado', async () => {
+    const [tenis, livre] = deposits();
+    useCaixinhaStore.getState().updateMovement(cxId, livre.id, { amount: 2500, faturaYm: '2027-01' });
+    useCaixinhaStore.getState().addMovement(cxId, { type: 'withdrawal', date: '2026-12-13', amount: 20000 });
+    await render(<CaixinhaMovementModal caixinha={pot()} mode="withdrawal" movement={movements().at(-1)} onClose={() => {}} />);
+    expect(submit().disabled).toBe(true);
+    await choose(sourceSelect(), tenis.id);
+    await act(async () => submit().click());
+    expect(movements().at(-1)).toMatchObject({ amount: 20000, fromDepositId: tenis.id });
+  });
+});
+
 describe('CaixinhasTab', () => {
   it('shows what the next fatura takes, with Guardar/Resgatar only — paying is done in A pagar', async () => {
     useFinancialStore.setState({ entries: [...useFinancialStore.getState().entries, { ...fatura, id: 'fat2', month: 2 }] });

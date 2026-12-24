@@ -180,7 +180,7 @@ export function CaixinhaCard({ caixinha: c, plan, actions }: { caixinha: Caixinh
                       </span>
                     </span>
                     <span className="tabular-nums text-slate-600 dark:text-slate-300 text-right">
-                      {formatBRL(r.orphan ? r.movement.amount : coming)}
+                      {formatBRL(r.orphan ? r.unallocated : coming)}
                       <span className="block text-[10px] text-slate-400">{r.orphan ? t('caixinha.freeLower') : t('caixinha.toUse')}</span>
                     </span>
                   </li>
