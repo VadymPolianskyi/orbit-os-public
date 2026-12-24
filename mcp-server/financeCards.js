@@ -8,7 +8,6 @@ const { InputError, st, sum, compact, newId, ymIndex, fromIndex, slice, byId } =
 const R = require('./financeRules');
 
 const MAX_INSTALLMENTS = 24;
-const OWNER = 'vadym'; // the account the wallets are sent from (finance-tracker utils/addedBy OWNER_ID)
 
 const entriesState = (data) => slice(data, 'finance-entries', { entries: [], monthConfigs: [] }, 2);
 const plansState = (data) => slice(data, 'finance-installments', { plans: [] });
@@ -16,10 +15,23 @@ const boxesState = (data) => slice(data, 'finance-caixinhas', { caixinhas: [] },
 const cardsOf = (data) => st(data, 'finance-credit-cards').cards || [];
 const findCard = (data, id) => byId(cardsOf(data), id, 'credit card', 'finance_reference');
 
-/** Who has a wallet: everyone in the household but the account's owner. */
+/** Who has a wallet: everyone in the household. */
+const walletPeople = (people) => (people?.length ? people.map((p) => p.id) : ['vadym', 'joyce']);
+
+const WALLET_COLORS = { vadym: '#2563eb', joyce: '#db2777' }; // finance-tracker sync/people.ts personColor
+
+/** The category a wallet's transfers are filed under, created once with a fixed id (walletActions.ensureWalletCategory). */
+function ensureWalletCategory(data, people, who) {
+  const first = (people?.find((p) => p.id === who)?.name || who[0].toUpperCase() + who.slice(1)).split(' ')[0];
+  const id = `cat-wallet-${who}`;
+  const s = slice(data, 'finance-categories', { categories: [], subcategories: [] }, 3);
+  if (!s.categories.some((c) => c.id === id)) s.categories.push({ id, name: `Carteira ${first}`, color: WALLET_COLORS[who] || '#059669', icon: '👛' });
+  return { id, first };
+}
+
+/** Whose wallet: said explicitly whenever there is more than one, never guessed. */
 function walletPerson(people, person) {
-  const ids = (people || []).map((p) => p.id).filter((id) => id !== OWNER);
-  const wallets = ids.length ? ids : ['joyce'];
+  const wallets = walletPeople(people);
   const id = person || (wallets.length === 1 ? wallets[0] : undefined);
   if (!id) throw new InputError(`whose wallet? one of ${wallets.join(', ')}`);
   if (!wallets.includes(id)) throw new InputError(`${id} has no wallet (wallets: ${wallets.join(', ')})`);
@@ -251,6 +263,6 @@ function returnCaixinhaPayments(data, entryId) {
 }
 
 module.exports = {
-  MAX_INSTALLMENTS, OWNER, entriesState, plansState, boxesState, cardsOf, findCard, walletPerson, followFaturas, syncPlanEntries, removePlan,
+  MAX_INSTALLMENTS, entriesState, plansState, boxesState, cardsOf, findCard, walletPeople, walletPerson, ensureWalletCategory, followFaturas, syncPlanEntries, removePlan,
   setSource, payOnCard, undoCardPayment, recordAdvance, undoAdvance, returnCaixinhaPayments,
 };

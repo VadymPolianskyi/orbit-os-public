@@ -2,7 +2,8 @@ import type { MonthlyEntry, WalletEarning } from '../types';
 import { newestFirst } from '../utils/entryTime';
 
 /**
- * Wallets: money sent to a person (Joyce's own card) and what she spent from it.
+ * Wallets: money sent from the shared account to a person's own card (Joyce's, Vadym's) and
+ * what they spent from it.
  *
  * - A transfer (`walletTransferTo`) is an avulso paid from the account: it counts in Resto
  *   in the month it was sent, like any money out.
@@ -107,10 +108,9 @@ function transferTotals(transfers: MonthlyEntry[]): { sent: number; returned: nu
   return { sent, returned };
 }
 
-/** Wallet people: everyone the app knows except `self`; Joyce when nobody is known (sync off). */
-export function walletPeople(peopleIds: string[], self: string | null): string[] {
-  const others = peopleIds.filter((id) => id !== self && id !== 'vadym');
-  return others.length > 0 ? others : ['joyce'];
+/** Who has a wallet: everyone in the household; both of them when nobody is known (sync off). */
+export function walletPeople(peopleIds: string[]): string[] {
+  return peopleIds.length > 0 ? peopleIds : ['vadym', 'joyce'];
 }
 
 /** Category every transfer to `person` is filed under, created on first use. */

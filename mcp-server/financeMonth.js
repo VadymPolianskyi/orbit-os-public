@@ -148,11 +148,7 @@ function walletView(doc, { person, month }, today, people) {
 /** A move between the account and a wallet, under that person's own category; back = a negative one. */
 function walletMove(data, { person, amountBRL, date, note }, personId, people, back) {
   const who = C.walletPerson(people, person);
-  const first = (people.find((p) => p.id === who)?.name || who[0].toUpperCase() + who.slice(1)).split(' ')[0];
-  const categoryId = `cat-wallet-${who}`;
-  data['finance-categories'] ||= { state: { categories: [], subcategories: [] }, version: 3 };
-  const cats = data['finance-categories'].state;
-  if (!cats.categories.some((c) => c.id === categoryId)) cats.categories.push({ id: categoryId, name: `Carteira ${first}`, color: '#db2777', icon: '👛' });
+  const { id: categoryId, first } = C.ensureWalletCategory(data, people, who);
   const amount = positive(amountBRL) * (back ? -1 : 1);
   const e = {
     id: newId(),

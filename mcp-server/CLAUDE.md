@@ -88,7 +88,7 @@ can't be undone carry `destructiveHint`.
 | App | Reads | Changes |
 |---|---|---|
 | Finança: month | `finance_month` (Resto, salary, unpaid bills), `finance_months`, `finance_entries`, `finance_budget`, `finance_reference` | `add_spending`, `add_planned`, `pay_entry`, `unpay_entry`, `update_entry`, `delete_entry`, `set_salary`, `add_salary_receipt` |
-| Finança: Carteiras | `finance_wallet` | `send_to_wallet`, `return_from_wallet`, `add_wallet_earning`; spend with `add_spending` + `paidWith: wallet` |
+| Finança: Carteiras | `finance_wallet` (each person has a wallet; `person` is required on writes) | `send_to_wallet`, `return_from_wallet`, `add_wallet_earning`; spend with `add_spending` + `paidWith: wallet` |
 | Finança: cards, plans | `finance_cards`, `finance_plans`, `finance_lessons`, `finance_debts`, `finance_taxes` | `save_card`, `save_installment_plan`, `add_recurring`, `update_recurring`, `set_lessons`, `add_debt` / `update_debt` / `delete_debt` |
 | Finança: caixinhas, Poupança | `finance_caixinhas`, `finance_savings` | `save_caixinha`, `caixinha_guardar` / `resgatar` / `transfer` / `update_movement` / `delete_movement`, `save_savings_wallet`, `save_savings_goal`, `plan_savings`, `add_savings_movement` |
 | Finança: Plano por categoria | `finance_category_plan` | `set_category_plan` (several at once) |

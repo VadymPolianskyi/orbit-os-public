@@ -25,15 +25,20 @@ const INPUT = 'w-full border border-slate-200 dark:border-slate-700 rounded-lg p
 const LABEL = 'block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1';
 
 /**
- * Carteiras: Vadym's side (the account: this month's Resto) next to Joyce's (money sent minus
- * what she spent from it). Sending counts in Resto like any money out, and what she sends back
- * returns to it; her spends are logged
- * in Gastos avulsos with "Como pagou? → Carteira da Joyce" and only say what it was for.
+ * Carteiras: the shared account (this month's Resto) next to one person's wallet (money sent
+ * minus what they spent from it), picked in the tabs. Sending counts in Resto like any money
+ * out, and what is sent back returns to it; wallet spends are logged in Gastos avulsos with
+ * "Como pagou? → Carteira …" and only say what it was for.
  */
 export function Wallet() {
   const me = useSyncExternalStore(subscribeMe, getMe);
-  const people = walletPeople(me?.people.map((p) => p.id) ?? [], null);
-  const [person, setPerson] = useState(people[0]);
+  const people = walletPeople(me?.people.map((p) => p.id) ?? []);
+  // The wallet last looked at in this browser, else one's own.
+  const [person, setPerson] = useState(() => {
+    const wanted = [localStorage.getItem('finance:wallet-person'), me?.id];
+    return wanted.find((p): p is string => !!p && people.includes(p)) ?? people[0];
+  });
+  const pick = (p: string) => { localStorage.setItem('finance:wallet-person', p); setPerson(p); };
   const entries = useFinancialStore((s) => s.entries);
   const monthConfigs = useFinancialStore((s) => s.monthConfigs);
   const deleteEntry = useFinancialStore((s) => s.deleteEntry);
@@ -62,9 +67,8 @@ export function Wallet() {
   });
   const [pendingDelete, setPendingDelete] = useState<MonthlyEntry | null>(null);
   const first = personName(person).split(' ')[0];
-  const ownerName = personName('vadym').split(' ')[0];
 
-  // Vadym's side: the shared account — the selected month's real Resto, the Dashboard's figure.
+  // The shared account — the selected month's real Resto, the Dashboard's figure.
   const monthEntries = entries.filter((e) => e.year === year && e.month === month);
   const config = monthConfigs.find((c) => c.year === year && c.month === month);
   const resto = monthResto(config, monthEntries, savings.filter((x) => x.year === year && x.month === month), caixinhaFlow(year, month).net);
@@ -92,16 +96,11 @@ export function Wallet() {
               <ChevronRight size={16} className="text-slate-500 dark:text-slate-400" />
             </button>
           </div>
-          {people.length > 1 && (
-            <select value={person} onChange={(e) => setPerson(e.target.value)} className={`${INPUT} w-auto`} aria-label={t('wallet.person')}>
-              {people.map((p) => <option key={p} value={p}>{personName(p)}</option>)}
-            </select>
-          )}
           <button onClick={() => setEarning(true)} className="flex items-center gap-1.5 px-3 py-2 text-sm font-medium rounded-lg border border-pink-300 dark:border-pink-500/40 text-pink-700 dark:text-pink-300 hover:bg-pink-50 hover:dark:bg-pink-500/10">
             <Sparkles size={15} /> {t('wallet.earn', { name: first })}
           </button>
           <button onClick={() => setMoving('back')} className="flex items-center gap-1.5 px-3 py-2 text-sm font-medium rounded-lg border border-pink-300 dark:border-pink-500/40 text-pink-700 dark:text-pink-300 hover:bg-pink-50 hover:dark:bg-pink-500/10">
-            <Undo2 size={15} /> {t('wallet.sendBack', { name: ownerName })}
+            <Undo2 size={15} /> {t('wallet.sendBack')}
           </button>
           <button onClick={() => setMoving('send')} className="flex items-center gap-1.5 px-3 py-2 text-sm font-medium rounded-lg bg-pink-600 text-white hover:bg-pink-700">
             <Send size={15} /> {t('wallet.send', { name: first })}
@@ -109,11 +108,33 @@ export function Wallet() {
         </div>
       </div>
 
+      {people.length > 1 && (
+        <div role="tablist" aria-label={t('wallet.person')} className="flex gap-2 mb-5 overflow-x-auto">
+          {people.map((p) => (
+            <button
+              key={p}
+              type="button"
+              role="tab"
+              aria-selected={p === person}
+              onClick={() => pick(p)}
+              className={`shrink-0 whitespace-nowrap flex items-center gap-2 px-3 py-2 text-sm rounded-xl border transition-colors ${
+                p === person
+                  ? 'border-pink-500 bg-pink-50 text-pink-700 dark:border-pink-400 dark:bg-pink-500/10 dark:text-pink-300'
+                  : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-white hover:dark:bg-slate-900'
+              }`}
+            >
+              <span className="font-medium">👛 {personName(p).split(' ')[0]}</span>
+              <span className="tabular-nums">{formatBRL(p === person ? summary.balance : walletSummary(entries, p, walletEarnings).balance)}</span>
+            </button>
+          ))}
+        </div>
+      )}
+
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-5 items-start">
         <div className="xl:col-span-2 space-y-5 min-w-0">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <Side
-              title={t('wallet.sideOwner', { name: ownerName })}
+              title={t('wallet.sideOwner')}
               value={resto.actualSalary === undefined && resto.plannedSalary === 0 ? '—' : formatBRL(resto.resto)}
               valueHint={t('wallet.ownerHint', { month: monthLabel })}
               tone={resto.resto < 0 ? 'text-red-600 dark:text-red-400' : 'text-emerald-600 dark:text-emerald-400'}
@@ -132,7 +153,7 @@ export function Wallet() {
                 [t('wallet.statReceived', { month: monthLabel }), formatBRL(st.sent)],
                 ...(st.earned > 0 ? [[t('wallet.statEarned', { month: monthLabel }), formatBRL(st.earned)] as [string, string]] : []),
                 [t('wallet.statSpent'), formatBRL(st.spent)],
-                ...(st.returned > 0 ? [[t('wallet.statReturned', { name: ownerName }), formatBRL(st.returned)] as [string, string]] : []),
+                ...(st.returned > 0 ? [[t('wallet.statReturned'), formatBRL(st.returned)] as [string, string]] : []),
                 [t('wallet.statTop'), top ? `${catLabel(top[0])} · ${formatBRL(top[1])}` : '—'],
                 [t('wallet.statAllTime'), [
                   t('wallet.allTimeSent', { amount: formatBRL(summary.sent) }),

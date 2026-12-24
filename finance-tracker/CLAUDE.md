@@ -696,15 +696,19 @@ her own (clothes sold, her site), with a note of where it came from — the "Joy
 It never touches the account, so it is not in Resto; it adds to her balance (`walletSummary`:
 sent + earned − spent − returned) and shows per month on Carteiras. Part of the backup (`walletEarnings`).
 
-**Carteiras** (`pages/Wallet.tsx`, `selectors/walletSelectors.ts`, `store/walletActions.ts`): Vadym's side
-(the account: this month's real Resto, avulsos, sent to Joyce) next to Joyce's (money sent − what she spent
+**Everyone has a wallet** (`walletPeople`), Vadym too: "her/Joyce" below means the wallet's person. The shared account is
+nobody's. Tabs pick the wallet (`finance:wallet-person`, default one's own). `startWalletCategories` (main.tsx, after attach)
+creates every `cat-wallet-<person>` category, so a wallet can have a limit in Plano por categoria before the first transfer.
+
+**Carteiras** (`pages/Wallet.tsx`, `selectors/walletSelectors.ts`, `store/walletActions.ts`): the shared account's side
+(this month's real Resto, avulsos, sent to Joyce) next to Joyce's (money sent − what she spent
 from it, this month's figures, top category). The page moves money both ways (send, send back); her spends are logged in Gastos
-avulsos → Registrar gasto, "Como pagou? → 👛 Carteira da Joyce" (`paidFromWallet`), independent of
+avulsos → Registrar gasto, "Como pagou? → 👛 Carteira Joyce" (`paidFromWallet`), independent of
 "Quem gastou" (`addedBy`, `WhoSpentPicker`, in QuickExpenseForm and EntryForm). No new store; both are `MonthlyEntry`s.
 - **Transfer** (`walletTransferTo: 'joyce'`): a paid avulso in the category `cat-wallet-joyce`
-  ("👛 Carteira Joyce", created on first use with that fixed id). It leaves the account, so it counts in
+  ("👛 Carteira Joyce", created with that fixed id). It leaves the account, so it counts in
   Resto, Gastos avulsos and the Extrato like any avulso.
-- **Money sent back** (`isWalletReturn`: `walletTransferTo` with a **negative** amount; "Send back to Vadym",
+- **Money sent back** (`isWalletReturn`: `walletTransferTo` with a **negative** amount; "Send back to the account",
   `addWalletReturn`): returns to Resto in the month of its date, shows in the Extrato as money in, and leaves her
   balance. By purpose it counts 0 and uses up transfers like a spend. Edited in `wallet/WalletMoveForm` (every entry
   editor routes there); more than the logged balance only warns. MCP: `finance_return_from_wallet`.

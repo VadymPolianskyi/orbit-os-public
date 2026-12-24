@@ -81,10 +81,10 @@ export function PayModal({ entry, onConfirm, onReset, onClose, preferCaixinhaId 
   const [onCard, setOnCard] = useState(false);
   const [cardId, setCardId] = useState(() => cardsForPay[0]?.id ?? '');
   const [installments, setInstallments] = useState(1);
-  // Paid out of the money already sent to someone (Joyce's card): it left the account with
+  // Paid out of the money already sent to someone (their own card): it left the account with
   // the transfer, so it doesn't count in Resto again. Whole payments only, in reais.
   const me = useSyncExternalStore(subscribeMe, getMe);
-  const walletsForPay = !currency && !hasProgress ? walletPeople(me?.people.map((p) => p.id) ?? [], null) : [];
+  const walletsForPay = !currency && !hasProgress ? walletPeople(me?.people.map((p) => p.id) ?? []) : [];
   const [walletPerson, setWalletPerson] = useState('');
   const payingOnCard = canPayOnCard && onCard && !walletPerson;
   const isPartial = !payingOnCard && (currency ? native : amount) > 0 && !willComplete;
@@ -95,8 +95,9 @@ export function PayModal({ entry, onConfirm, onReset, onClose, preferCaixinhaId 
   // à vista purchases). The rest of the statement isn't logged — the amount
   // typed above is the truth, this is the part that can be explained.
   const allEntries = useFinancialStore((s) => s.entries);
+  const walletEarnings = useFinancialStore((st) => st.walletEarnings);
   const updateEntry = useFinancialStore((s) => s.updateEntry);
-  const walletBalance = walletPerson ? walletSummary(allEntries, walletPerson).balance : 0;
+  const walletBalance = walletPerson ? walletSummary(allEntries, walletPerson, walletEarnings).balance : 0;
   const cards = useCreditCardStore((s) => s.cards);
   const faturaCardId = currency ? undefined : faturaCardOf(entry, cards);
   const charges = faturaCardId ? faturaCharges(faturaCardId, entry.year, entry.month, allEntries, cards) : [];

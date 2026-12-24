@@ -67,7 +67,7 @@ export default defineDict(
     'bspend.noSub': 'Sem subcategoria',
     'bspend.title': 'Gastos avulsos',
     'bspend.budget.title': 'Orçamento para avulsos · {month}',
-    'bspend.walletBadge': 'Carteira da {name}',
+    'bspend.walletBadge': 'Carteira {name}',
     'bspend.budget.available': 'Sobrou para avulsos',
     'bspend.budget.availableHint': 'Salário − gastos planejados − poupança',
     'bspend.budget.spent': 'Gasto em avulsos',

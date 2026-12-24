@@ -49,11 +49,15 @@ function registerFinance({ tool, READ, WRITE, canWrite, people, actor, readFinan
     'finance_wallet',
     {
       title: 'Finança: wallet (Carteiras)',
-      description: 'A person\'s wallet: balance, money sent to it and sent back, what they earned and spent from it (by category, item by item) for a month, and every month\'s totals. BRL.',
-      inputSchema: { person: person.optional().describe('Default: the household member who has one'), month: ym.optional() },
+      description: 'Each household member\'s personal wallet, apart from the shared account: balance, money sent to it and sent back, what they earned and spent from it (by category, item by item) for a month, and every month\'s totals. BRL.',
+      inputSchema: { person: person.optional().describe('Whose; default: everyone\'s'), month: ym.optional() },
       annotations: READ,
     },
-    async (a) => month.walletView(await readFinance(), a, now(), people)
+    async (a) => {
+      const doc = await readFinance();
+      if (a.person) return month.walletView(doc, a, now(), people);
+      return { wallets: people.map((p) => month.walletView(doc, { ...a, person: p.id }, now(), people)) };
+    }
   );
   tool(
     'finance_cards',
@@ -105,7 +109,7 @@ function registerFinance({ tool, READ, WRITE, canWrite, people, actor, readFinan
   // ── Wallets, salary ──
   tool(
     'finance_send_to_wallet',
-    { title: 'Finança: send money to a wallet', description: 'Records money sent from the account to a person\'s wallet. It counts in the month\'s Resto. What they then spend from it is logged with finance_add_spending, paidWith wallet.', inputSchema: { person: person.optional(), amountBRL: brl, date: ymd.optional().describe('Default today'), note: name.optional() }, annotations: WRITE },
+    { title: 'Finança: send money to a wallet', description: 'Records money sent from the shared account to a person\'s own wallet (every household member has one; always say whose). It counts in the month\'s Resto. What they then spend from it is logged with finance_add_spending, paidWith wallet.', inputSchema: { person: person.optional(), amountBRL: brl, date: ymd.optional().describe('Default today'), note: name.optional() }, annotations: WRITE },
     async (a) => financeWrite((data) => month.sendToWallet(data, { ...a, date: a.date || now().date }, addedBy(a), people))
   );
   tool(
@@ -234,7 +238,7 @@ function registerFinance({ tool, READ, WRITE, canWrite, people, actor, readFinan
       title: 'Finança: set the plan by category',
       description:
         'Sets how much to spend at most (limitBRL) on one or more categories or subcategories, in one call. It holds from the month on, every month, until changed; onlyThisMonth keeps it to that month. ' +
-        'limitBRL null removes a limit. Read finance_category_plan first (averages, bills already planned, income, shopping list) and agree the amounts with the person. It is a ceiling: it adds no bills (finance_add_planned does).',
+        'limitBRL null removes a limit. Read finance_category_plan first (averages, bills already planned, income, shopping list) and agree the amounts with the person. A wallet is planned like any category: categoryId cat-wallet-<person id>. It is a ceiling: it adds no bills (finance_add_planned does).',
       inputSchema: {
         month: ym.optional().describe('Default this month; not a finished one'),
         onlyThisMonth: z.boolean().optional(),
@@ -242,7 +246,7 @@ function registerFinance({ tool, READ, WRITE, canWrite, people, actor, readFinan
       },
       annotations: IDEMPOTENT,
     },
-    async (a) => financeWrite((data) => plan.setLimits(data, { ...a, month: a.month || now().ym }, now()))
+    async (a) => financeWrite((data) => plan.setLimits(data, { ...a, month: a.month || now().ym }, now(), people))
   );
 
   // ── Shopping list, Garagem ──

@@ -6,6 +6,7 @@ const { InputError, st, cents, reais, compact, sum, slice, parseYm, ymKey, ymInd
 const { cancelledByRefunds, itemisedFaturas, templateMonthAmount, walletRemainders } = require('./financeRules');
 const { categorySpend, entryKind, purchasePlanIds, templateBilledMonths } = require('./financeInsights');
 const { restoRows } = require('./financeMonth');
+const { ensureWalletCategory, walletPeople } = require('./financeCards');
 const { shoppingView } = require('./financeLists');
 
 const NEAR = 0.85;
@@ -194,11 +195,14 @@ function planView(doc, { month }, today) {
 }
 
 /** Sets or ends (limitBRL null) several limits of a month at once. */
-function setLimits(data, { month, onlyThisMonth, limits }, today) {
+function setLimits(data, { month, onlyThisMonth, limits }, today, people) {
   if (month < ymKey(today.year, today.month)) throw new InputError(`${month} is over: plan this month or a later one`);
   const seen = new Set();
   const s = limitsState(data);
   for (const l of limits) {
+    // A wallet can be planned before any money is sent to it.
+    const who = walletPeople(people).find((p) => l.categoryId === `cat-wallet-${p}`);
+    if (who) ensureWalletCategory(data, people, who);
     checkCategory(data, l.categoryId, l.subcategoryId);
     const k = keyOf(l.categoryId, l.subcategoryId);
     if (seen.has(k)) throw new InputError(`"${k}" is there twice`);

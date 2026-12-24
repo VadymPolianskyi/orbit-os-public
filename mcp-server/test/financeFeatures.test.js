@@ -60,7 +60,7 @@ describe('how a spending is paid', () => {
 
   test('a spending moves between account, wallet and card; contradictions are refused', () => {
     const d = doc();
-    const { added } = fw.addSpending(d, { name: 'Café', amountBRL: 10, categoryId: 'casa', date: '2026-12-10', paidWith: 'wallet' }, 'joyce', ctx);
+    const { added } = fw.addSpending(d, { name: 'Café', amountBRL: 10, categoryId: 'casa', date: '2026-12-10', paidWith: 'wallet', walletPerson: 'joyce' }, 'joyce', ctx);
     expect(entry(d, added.id)).toMatchObject({ paidFromWallet: 'joyce', addedBy: 'joyce' });
     fw.updateEntry(d, { entryId: added.id, creditCardId: 'nu' }, ctx);
     expect(entry(d, added.id)).toMatchObject({ creditCardId: 'nu' });
@@ -70,7 +70,8 @@ describe('how a spending is paid', () => {
     const add = (x) => () => fw.addSpending(doc(), { name: 'X', amountBRL: 1, categoryId: 'casa', date: '2026-12-10', ...x }, 'vadym', ctx);
     expect(add({ paidWith: 'card' })).toThrow(/which card/);
     expect(add({ paidWith: 'wallet', creditCardId: 'nu' })).toThrow(/go with/);
-    expect(add({ paidWith: 'wallet', walletPerson: 'vadym' })).toThrow(/no wallet/);
+    expect(add({ paidWith: 'wallet', walletPerson: 'someone' })).toThrow(/no wallet/);
+    expect(add({ paidWith: 'wallet' })).toThrow(/whose wallet/);
     expect(add({ paidWith: 'card', creditCardId: 'zz' })).toThrow(/no credit card/);
   });
 });
@@ -92,7 +93,7 @@ describe('paying a planned bill', () => {
 
   test('from a wallet, and undone', () => {
     const d = doc();
-    fw.payEntry(d, { entryId: 'luz12', date: '2026-12-15', paidWith: 'wallet' }, ctx);
+    fw.payEntry(d, { entryId: 'luz12', date: '2026-12-15', paidWith: 'wallet', walletPerson: 'joyce' }, ctx);
     expect(entry(d, 'luz12')).toMatchObject({ isPaid: true, paidFromWallet: 'joyce' });
     fw.unpayEntry(d, { entryId: 'luz12' }, ctx);
     expect(entry(d, 'luz12').paidFromWallet).toBeUndefined();
@@ -119,10 +120,10 @@ describe('wallet and month', () => {
   test('sent + earned − spent, and only the transfer counts in Resto', () => {
     const d = doc();
     const before = fin.monthSummary(d, { month: '2026-12' }, today).restoBRL;
-    fin.sendToWallet(d, { amountBRL: 1000, date: '2026-12-05' }, 'vadym', people);
-    fin.addEarning(d, { amountBRL: 200, date: '2026-12-06', from: 'Aula' }, 'joyce', people);
+    fin.sendToWallet(d, { person: 'joyce', amountBRL: 1000, date: '2026-12-05' }, 'vadym', people);
+    fin.addEarning(d, { person: 'joyce', amountBRL: 200, date: '2026-12-06', from: 'Aula' }, 'joyce', people);
     fw.addSpending(d, { name: 'Mercado', amountBRL: 300, categoryId: 'casa', date: '2026-12-07', walletPerson: 'joyce' }, 'joyce', ctx);
-    const w = fin.walletView(d, {}, today, people);
+    const w = fin.walletView(d, { person: 'joyce' }, today, people);
     expect(w).toMatchObject({ person: 'joyce', balanceBRL: 900, month: { sentBRL: 1000, earnedBRL: 200, spentBRL: 300, notDetailedBRL: 700, byCategoryBRL: { Casa: 300 } } });
     expect(w.month.transfers[0]).toMatchObject({ name: '→ Joyce', category: 'Carteira Joyce' });
     expect(fin.monthSummary(d, { month: '2026-12' }, today).restoBRL).toBe(before - 1000);
@@ -131,12 +132,12 @@ describe('wallet and month', () => {
   test('money sent back returns to Resto, leaves the wallet, and is never spending', () => {
     const d = doc();
     const before = fin.monthSummary(d, { month: '2026-12' }, today).restoBRL;
-    fin.sendToWallet(d, { amountBRL: 1000, date: '2026-12-05' }, 'vadym', people);
-    const r = fin.returnFromWallet(d, { amountBRL: 400, date: '2026-12-08' }, 'vadym', people);
+    fin.sendToWallet(d, { person: 'joyce', amountBRL: 1000, date: '2026-12-05' }, 'vadym', people);
+    const r = fin.returnFromWallet(d, { person: 'joyce', amountBRL: 400, date: '2026-12-08' }, 'vadym', people);
     expect(r).toMatchObject({ returned: { from: 'joyce', amountBRL: 400 }, balanceBRL: 600 });
     expect(r.warning).toBeUndefined();
     expect(entry(d, r.returned.id)).toMatchObject({ walletTransferTo: 'joyce', name: '← Joyce', plannedAmount: -40000, actualAmount: -40000, isPaid: true, isQuickExpense: true, categoryId: 'cat-wallet-joyce' });
-    const w = fin.walletView(d, {}, today, people);
+    const w = fin.walletView(d, { person: 'joyce' }, today, people);
     expect(w).toMatchObject({ balanceBRL: 600, allTime: { sentBRL: 1000, returnedBRL: 400 }, month: { sentBRL: 1000, returnedBRL: 400, notDetailedBRL: 600 } });
     expect(w.month.transfers).toHaveLength(1);
     expect(w.month.returns[0]).toMatchObject({ amountBRL: 400, date: '2026-12-08' });
@@ -147,10 +148,22 @@ describe('wallet and month', () => {
     const up = fw.updateEntry(d, { entryId: r.returned.id, amountBRL: 500 }, ctx);
     expect(up.after).toMatchObject({ returnedFromWallet: 'joyce', paidBRL: -500 });
     expect(up.after.sentToWallet).toBeUndefined();
-    expect(fin.walletView(d, {}, today, people).balanceBRL).toBe(500);
+    expect(fin.walletView(d, { person: 'joyce' }, today, people).balanceBRL).toBe(500);
     fw.deleteEntry(d, { entryId: r.returned.id }, ctx);
-    expect(fin.walletView(d, {}, today, people).balanceBRL).toBe(1000);
-    expect(fin.returnFromWallet(d, { amountBRL: 1500, date: '2026-12-09' }, 'vadym', people)).toMatchObject({ balanceBRL: -500, warning: expect.any(String) });
+    expect(fin.walletView(d, { person: 'joyce' }, today, people).balanceBRL).toBe(1000);
+    expect(fin.returnFromWallet(d, { person: 'joyce', amountBRL: 1500, date: '2026-12-09' }, 'vadym', people)).toMatchObject({ balanceBRL: -500, warning: expect.any(String) });
+  });
+
+  test('Vadym has a wallet of his own, apart from Joyce\'s, that can be planned before any transfer', () => {
+    const d = doc();
+    const plan = require('../financePlan');
+    const set = plan.setLimits(d, { month: '2026-12', limits: [{ categoryId: 'cat-wallet-vadym', limitBRL: 800 }] }, today, people);
+    expect(set.categories[0]).toMatchObject({ categoryId: 'cat-wallet-vadym', limitBRL: 800 });
+    fin.sendToWallet(d, { person: 'vadym', amountBRL: 500, date: '2026-12-05' }, 'vadym', people);
+    fw.addSpending(d, { name: 'Livro', amountBRL: 80, categoryId: 'casa', date: '2026-12-07', walletPerson: 'vadym' }, 'vadym', ctx);
+    expect(fin.walletView(d, { person: 'vadym' }, today, people)).toMatchObject({ balanceBRL: 420, month: { sentBRL: 500, spentBRL: 80 } });
+    expect(fin.walletView(d, { person: 'joyce' }, today, people).balanceBRL).toBe(0);
+    expect(S(d, 'finance-categories').categories.filter((c) => c.id === 'cat-wallet-vadym')).toEqual([{ id: 'cat-wallet-vadym', name: 'Carteira Vadym', color: '#2563eb', icon: '👛' }]);
   });
 
   test('month: Resto, and what is still to pay with overdue bills', () => {
