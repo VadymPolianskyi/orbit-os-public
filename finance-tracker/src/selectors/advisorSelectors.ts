@@ -5,6 +5,7 @@ import { itemisedFaturas } from './caixinhaSelectors';
 import { walletRemainders } from './walletSelectors';
 import { countableEntries, isMonthOver, monthResto, overdueEntries } from './monthSelectors';
 import { financeHistory } from './hubSummarySelectors';
+import { refundedByEntry } from './refundSelectors';
 import { normalizeName } from '../utils/normalizeName';
 import { formatBRL, monthNameFull } from '../utils/formatters';
 import { t } from '../i18n';
@@ -71,7 +72,7 @@ export function monthForecast({ entries, monthConfigs, savings, caixinhaNet, tod
   if (!r.hasSalary) return null;
   const tails: number[] = [];
   for (const p of monthsBefore(year, month, 6)) {
-    const oneOffs = countableEntries(inMonth(entries, p.year, p.month)).filter((e) => e.isQuickExpense && e.isPaid);
+    const oneOffs = countableEntries(inMonth(entries, p.year, p.month)).filter((e) => e.isQuickExpense && e.isPaid && !e.refundOf);
     if (oneOffs.length) tails.push(sum(oneOffs.filter((e) => dayOf(e) > day).map(amountOf)));
   }
   if (tails.length < 2) return null;
@@ -191,7 +192,7 @@ export function frequentSmall({ entries, today }: AdvisorInput): { name: string;
   const months = new Set(monthsBefore(today.year, today.month, 3).map((m) => `${m.year}-${m.month}`));
   const groups = new Map<string, { name: string; times: number; total: number }>();
   for (const e of entries) {
-    if (!e.isQuickExpense || !e.isPaid || e.walletTransferTo || !months.has(`${e.year}-${e.month}`) || amountOf(e) > R(80)) continue;
+    if (!e.isQuickExpense || !e.isPaid || e.walletTransferTo || e.refundOf || !months.has(`${e.year}-${e.month}`) || amountOf(e) > R(80)) continue;
     const key = normalizeName(e.name);
     const g = groups.get(key) ?? { name: e.name, times: 0, total: 0 };
     g.times += 1;
@@ -307,9 +308,11 @@ export function financeFacts(input: AdvisorInput): object {
   const label = (m: { year: number; month: number }) => `${m.year}-${String(m.month).padStart(2, '0')}`;
   const history = categoryHistory(input);
   const nameOf = new Map(categories.map((c) => [c.id, c.name]));
+  const refunded = refundedByEntry(entries);
+  const keptOf = (e: MonthlyEntry) => amountOf(e) - (refunded.get(e.id) ?? 0);
   const oneOffs = entries
-    .filter((e) => e.year === today.year && e.month === today.month && e.isQuickExpense && !e.walletTransferTo)
-    .sort((a, b) => amountOf(b) - amountOf(a))
+    .filter((e) => e.year === today.year && e.month === today.month && e.isQuickExpense && !e.walletTransferTo && !e.refundOf && keptOf(e) > 0)
+    .sort((a, b) => keptOf(b) - keptOf(a))
     .slice(0, 15);
   return {
     today: `${label(today)}-${String(today.day).padStart(2, '0')}`,
@@ -321,7 +324,7 @@ export function financeFacts(input: AdvisorInput): object {
       .sort((a, b) => sum(b.past.map(spentOf)) - sum(a.past.map(spentOf)))
       .slice(0, 20)
       .map((c) => ({ name: c.name, months: [c.current, ...c.past].map((m) => ({ month: label(m), plan: reais(m.plan), spentPlanned: reais(m.planned), spentUnplanned: reais(m.unplanned) })) })),
-    biggestOneOffsThisMonth: oneOffs.map((e) => ({ name: e.name, amount: reais(amountOf(e)), category: nameOf.get(e.categoryId) ?? '' })),
+    biggestOneOffsThisMonth: oneOffs.map((e) => ({ name: e.name, amount: reais(keptOf(e)), category: nameOf.get(e.categoryId) ?? '' })),
     oftenBought: frequentSmall(input).slice(0, 8).map((g) => ({ name: g.name, timesIn3Months: g.times, total: reais(g.total) })),
     alreadyShown: financeInsights(input).map((i) => i.title),
   };

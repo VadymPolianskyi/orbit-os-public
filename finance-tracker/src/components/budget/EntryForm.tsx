@@ -1,4 +1,8 @@
 import { useState } from 'react';
+import { Undo2 } from 'lucide-react';
+import { RefundModal } from '../refund/RefundModal';
+import { canRefund, refundedAmount } from '../../selectors/refundSelectors';
+import { useFinancialStore } from '../../store/financialStore';
 import { LessonsModal } from '../lessons/LessonsModal';
 import { Modal } from '../shared/Modal';
 import { AmountInput } from '../shared/AmountInput';
@@ -6,7 +10,7 @@ import { useCategoryStore } from '../../store/categoryStore';
 import { useTemplateStore } from '../../store/templateStore';
 import { useCreditCardStore } from '../../store/creditCardStore';
 import type { MonthlyEntry } from '../../types';
-import { monthNameFull } from '../../utils/formatters';
+import { formatBRL, monthNameFull } from '../../utils/formatters';
 import { getTodayISO } from '../../utils/dateUtils';
 import { t } from '../../i18n';
 import { WhoSpentPicker } from '../shared/WhoSpentPicker';
@@ -32,6 +36,9 @@ export function EntryForm({ year, month, entry, initial, onSave, onClose }: Prop
   const { categories, subcategories } = useCategoryStore();
   const { templates, updateTemplate } = useTemplateStore();
   const { cards } = useCreditCardStore();
+  const entries = useFinancialStore((s) => s.entries);
+  const [refunding, setRefunding] = useState(false);
+  const refunded = entry ? refundedAmount(entry.id, entries) : 0;
   const [name, setName] = useState(entry?.name ?? initial?.name ?? '');
   const [categoryId, setCategoryId] = useState(entry?.categoryId ?? initial?.categoryId ?? categories[0]?.id ?? '');
   const [subcategoryId, setSubcategoryId] = useState(entry?.subcategoryId ?? initial?.subcategoryId ?? '');
@@ -54,9 +61,12 @@ export function EntryForm({ year, month, entry, initial, onSave, onClose }: Prop
 
   const availableSubs = subcategories.filter((s) => s.categoryId === categoryId);
 
+  // What already came back caps how low the lançamento can go.
+  const belowRefunded = refunded > (entry?.isPaid ? actualAmount : plannedAmount);
+
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!name.trim() || plannedAmount <= 0) return;
+    if (!name.trim() || plannedAmount <= 0 || belowRefunded) return;
 
     // If this entry came from a recurring template and the amount changed,
     // write the new amount back to the template as an override for this exact
@@ -117,6 +127,8 @@ export function EntryForm({ year, month, entry, initial, onSave, onClose }: Prop
     }
     onClose();
   }
+
+  if (entry && (entry.refundOf || refunding)) return <RefundModal entry={entry} onClose={onClose} />;
 
   return (
     <Modal title={entry ? t('budgetA.form.editTitle') : t('budgetA.form.newTitle', { month: monthNameFull(month), year })} onClose={onClose}>
@@ -253,6 +265,19 @@ export function EntryForm({ year, month, entry, initial, onSave, onClose }: Prop
           <PaidFromFields entryId={entry.id} amount={actualAmount} wallet={wallet} setWallet={setWallet} fromCaixinha={fromCaixinha} setFromCaixinha={setFromCaixinha} />
         )}
 
+        {belowRefunded && (
+          <p role="alert" className="text-xs text-red-600 dark:text-red-400">{t('refund.belowRefunded', { amount: formatBRL(refunded) })}</p>
+        )}
+        {entry && canRefund(entry, entries, getTodayISO()) && (
+          <button
+            type="button"
+            onClick={() => setRefunding(true)}
+            className="w-full inline-flex items-center justify-center gap-1.5 border border-emerald-200 dark:border-emerald-400/30 text-emerald-700 dark:text-emerald-400 rounded-xl py-2 text-sm font-medium hover:bg-emerald-50 hover:dark:bg-emerald-400/10 transition-colors"
+          >
+            <Undo2 size={14} /> {t('refund.actionTitle')}
+          </button>
+        )}
+
         <div className="flex gap-2 pt-2">
           <button
             type="button"
@@ -263,7 +288,7 @@ export function EntryForm({ year, month, entry, initial, onSave, onClose }: Prop
           </button>
           <button
             type="submit"
-            disabled={!name.trim() || plannedAmount <= 0 || (editsSource && !!entry && !wallet && !creditCardId && !caixinhaSplitValid(entry.id, actualAmount, fromCaixinha, caixinhas))}
+            disabled={!name.trim() || plannedAmount <= 0 || belowRefunded || (editsSource && !!entry && !wallet && !creditCardId && !caixinhaSplitValid(entry.id, actualAmount, fromCaixinha, caixinhas))}
             className="flex-1 bg-blue-600 text-white rounded-xl py-2.5 text-sm font-medium hover:bg-blue-700 disabled:opacity-50 transition-colors"
           >
             {entry ? t('common.save') : t('budgetA.form.add')}

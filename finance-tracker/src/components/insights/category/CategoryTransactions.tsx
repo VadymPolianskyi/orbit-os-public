@@ -5,6 +5,8 @@ import {
 import { formatBRL, monthNameFull } from '../../../utils/formatters';
 import { normalizeName } from '../../../utils/normalizeName';
 import { useCreditCardStore } from '../../../store/creditCardStore';
+import { RefundButton } from '../../refund/RefundButton';
+import { RefundBadge } from '../../refund/RefundBadge';
 import { useEntryEditor, nextMonthOf } from '../../budget/useEntryEditor';
 import type { CategoryTxn, WindowMonth } from '../../../selectors/categoryDeepDiveSelectors';
 import { t, locale, type TKey } from '../../../i18n';
@@ -215,7 +217,7 @@ export function CategoryTransactions({ txns, months, average, subName, filters, 
                               )}
                             </button>
                           ) : (
-                            <span className="w-1.5 h-1.5 rounded-full bg-amber-400" title={t('insights.avulso')} />
+                            <span className={`w-1.5 h-1.5 rounded-full ${e.refundOf ? 'bg-emerald-400' : 'bg-amber-400'}`} title={e.refundOf ? t('refund.one') : t('insights.avulso')} />
                           )}
                         </div>
                         <span className="w-12 flex-shrink-0 text-xs text-slate-400 dark:text-slate-500 tabular-nums">
@@ -232,7 +234,8 @@ export function CategoryTransactions({ txns, months, average, subName, filters, 
                             )}
                             {e.templateId && <span className="flex-shrink-0 text-xs" title={t('insights.tx.recurring')}>🔁</span>}
                             {e.installmentPlanId && tx.kind !== 'parcela' && <span className="flex-shrink-0 text-xs" title={t('insights.tx.installment')}>📊</span>}
-                            {tx.kind === 'avulso' && <span className={`${chip} bg-amber-50 text-amber-600 dark:bg-amber-400/10 dark:text-amber-400`}>{t('insights.tx.avulsoChip')}</span>}
+                            <RefundBadge entry={e} />
+                            {tx.kind === 'avulso' && !e.refundOf && <span className={`${chip} bg-amber-50 text-amber-600 dark:bg-amber-400/10 dark:text-amber-400`}>{t('insights.tx.avulsoChip')}</span>}
                             {card && <span className={`${chip} bg-violet-50 text-violet-600 dark:bg-violet-400/10 dark:text-violet-400`}>💳 {card.name}</span>}
                             {tx.kind === 'fatura' && (
                               <span className={`${chip} bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400`} title={t('insights.tx.faturaTitle')}>
@@ -257,7 +260,7 @@ export function CategoryTransactions({ txns, months, average, subName, filters, 
                         </div>
                         <span
                           className={`text-sm font-medium tabular-nums flex-shrink-0 ${
-                            pending ? 'text-slate-400 dark:text-slate-500' : 'text-slate-800 dark:text-slate-100'
+                            pending ? 'text-slate-400 dark:text-slate-500' : e.refundOf ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-800 dark:text-slate-100'
                           }`}
                           title={pending ? t('insights.tx.pendingTitle') : partial ? t('insights.tx.of', { paid: formatBRL(e.actualAmount ?? 0), planned: formatBRL(e.plannedAmount) }) : undefined}
                         >
@@ -265,7 +268,8 @@ export function CategoryTransactions({ txns, months, average, subName, filters, 
                           {pending && <span className="block text-[10px] font-normal text-right">{t('insights.tx.pending')}</span>}
                         </span>
                         <div className="flex gap-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity flex-shrink-0">
-                          {tx.kind === 'avulso' && (
+                          <RefundButton entry={e} />
+                          {tx.kind === 'avulso' && !e.refundOf && (
                             <button
                               onClick={() => editor.promote(e)}
                               className="p-1.5 text-slate-400 dark:text-slate-500 hover:text-emerald-600 hover:dark:text-emerald-400 hover:bg-emerald-50 hover:dark:bg-emerald-400/10 rounded-lg transition-colors"

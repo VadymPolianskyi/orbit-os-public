@@ -161,7 +161,7 @@ function buildServer({ backends, person, scopes, people }) {
         wallet: z.enum(personIds).optional().describe('Only money sent to, or spent from, this person\'s wallet'),
         paid: z.boolean().optional(),
         addedBy: z.enum(personIds).optional(),
-        kind: z.enum(['planned', 'recurring', 'installment', 'quick-spending', 'card-charge', 'card-bill']).optional(),
+        kind: z.enum(['planned', 'recurring', 'installment', 'quick-spending', 'card-charge', 'card-bill', 'refund']).optional(),
         search: z.string().optional().describe('Text to find in name, comment or category'),
         ...paging,
       },

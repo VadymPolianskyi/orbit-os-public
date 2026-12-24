@@ -68,13 +68,14 @@ export function buildLedger({ entries, caixinhas, savings, goals }: LedgerInput)
     const paid = e.isPaid || paidPart > 0;
     const base = {
       kind: (e.isQuickExpense ? 'avulso' : 'planned') as LedgerKind,
-      flow: 'out' as LedgerFlow,
+      // An estorno is money coming back: a positive amount flowing in, like every row here.
+      flow: (e.refundOf ? 'in' : 'out') as LedgerFlow,
       year: e.year, month: e.month, name: e.name,
       categoryId: e.categoryId, subcategoryId: e.subcategoryId, cardId: e.creditCardId,
       addedBy: e.addedBy, comment: e.comment, entry: e,
     };
     if (paid) {
-      rows.push({ ...base, key: `e:${e.id}`, date: entryDate(e), time: e.paidDate ? e.paidTime : undefined, amount: e.isPaid ? (e.actualAmount ?? e.plannedAmount) : paidPart, status: 'paid' });
+      rows.push({ ...base, key: `e:${e.id}`, date: entryDate(e), time: e.paidDate ? e.paidTime : undefined, amount: Math.abs(e.isPaid ? (e.actualAmount ?? e.plannedAmount) : paidPart), status: 'paid' });
     }
     const owed = owedOn(e);
     if (!e.isPaid && owed > 0) {
@@ -139,7 +140,7 @@ export function ledgerTotals(rows: LedgerRow[]): LedgerTotals {
     if (r.kind === 'avulso' || r.kind === 'planned') {
       // A card charge leaves the account through its fatura, which is a row of its own.
       if (r.cardId) continue;
-      if (r.status === 'paid') t.spent += r.amount;
+      if (r.status === 'paid') t.spent += r.flow === 'in' ? -r.amount : r.amount;
       else t.pending += r.amount;
     } else if (r.flow === 'out') t.setAside += r.amount;
     else if (r.flow === 'in') t.setAside -= r.amount;
@@ -154,7 +155,7 @@ export function groupByDay(rows: LedgerRow[]): { date: string; rows: LedgerRow[]
     let g = out[out.length - 1];
     if (!g || g.date !== r.date) out.push((g = { date: r.date, rows: [], out: 0 }));
     g.rows.push(r);
-    if (r.status === 'paid' && !r.cardId && (r.kind === 'avulso' || r.kind === 'planned')) g.out += r.amount;
+    if (r.status === 'paid' && !r.cardId && (r.kind === 'avulso' || r.kind === 'planned')) g.out += r.flow === 'in' ? -r.amount : r.amount;
   }
   return out;
 }

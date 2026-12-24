@@ -12,6 +12,8 @@ import { EntryForm } from './EntryForm';
 import { MoveEntryModal } from './MoveEntryModal';
 import { ConfirmDeleteEntry } from './ConfirmDeleteEntry';
 import { useCaixinhaPlan } from '../../hooks/useCaixinhaFlow';
+import { RefundButton } from '../refund/RefundButton';
+import { RefundBadge } from '../refund/RefundBadge';
 import { AddedByBadge } from '../shared/AddedByBadge';
 import { t } from '../../i18n';
 
@@ -88,6 +90,7 @@ export function EntryRow({ entry }: Props) {
               {entry.name}
             </span>
             <AddedByBadge personId={entry.addedBy} />
+            <RefundBadge entry={entry} />
             {entry.templateId && (
               <span className="text-xs px-1.5 py-0.5 rounded-full bg-blue-50 dark:bg-blue-400/10 text-blue-500 dark:text-blue-400 font-medium flex-shrink-0" title={t('budgetA.row.fromTemplate')}>
                 🔁 {t('budgetA.row.recurring')}
@@ -160,6 +163,7 @@ export function EntryRow({ entry }: Props) {
         </div>
 
         <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+          <RefundButton entry={entry} size={14} />
           <button
             onClick={() => setShowMove(true)}
             title={t('budgetA.move.title')}

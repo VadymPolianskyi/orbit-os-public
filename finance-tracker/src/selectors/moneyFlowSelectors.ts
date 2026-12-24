@@ -201,6 +201,33 @@ interface SpendLine {
   amount: number;
 }
 
+/**
+ * Takes estornos (negative lines) off what they gave back: the same expense first, then its
+ * subcategory, then the rest of its category. `excess` is what is left when the purchase was
+ * in another period — money that came in, since a flow can't be negative.
+ */
+export function netRefunds(lines: SpendLine[]): { lines: SpendLine[]; excess: number } {
+  const out = lines.filter((l) => l.amount > 0).map((l) => ({ ...l }));
+  let excess = 0;
+  for (const r of lines) {
+    if (r.amount >= 0) continue;
+    let left = -r.amount;
+    const sameSub = (l: SpendLine) => (l.subcategoryId ?? '') === (r.subcategoryId ?? '');
+    const sameName = (l: SpendLine) => normalizeName(l.name) === normalizeName(r.name);
+    for (const matches of [(l: SpendLine) => sameSub(l) && sameName(l), sameSub, () => true]) {
+      for (const l of out) {
+        if (left <= 0) break;
+        if (l.categoryId !== r.categoryId || !matches(l)) continue;
+        const used = Math.min(left, l.amount);
+        l.amount -= used;
+        left -= used;
+      }
+    }
+    excess += left;
+  }
+  return { lines: out.filter((l) => l.amount > 0), excess };
+}
+
 /** category → subcategory → name nodes from a flat list of spend lines. */
 export function buildCategoryNodes(
   lines: SpendLine[],
@@ -281,7 +308,7 @@ function spendLines(entries: MonthlyEntry[], period: FlowPeriod, basis: FlowBasi
       const kind = entryKind(e, plans);
       amount = kind === 'planejado' || kind === 'cartao' ? Math.max(0, e.plannedAmount - (itemised.get(e.id) ?? 0)) : 0;
     }
-    if (amount > 0) lines.push({ categoryId: e.categoryId, subcategoryId: e.subcategoryId, name: e.name, amount });
+    if (amount !== 0) lines.push({ categoryId: e.categoryId, subcategoryId: e.subcategoryId, name: e.name, amount });
   }
   return lines;
 }
@@ -314,11 +341,13 @@ export function moneyFlow(input: MoneyFlowInput, period: FlowPeriod, basis: Flow
     else withdrawalNodes.push({ id: `in/withdrawal:${goalId}`, label: t('flow.withdrawal', { label }), value: -net, color: FLOW_COLORS.withdrawal, kind: 'withdrawal' });
   }
   const saved = walletNodes.reduce((s, n) => s + n.value, 0);
-  const withdrawals = withdrawalNodes.reduce((s, n) => s + n.value, 0);
 
   // Spending
+  const spending = netRefunds(spendLines(input.entries, period, basis, today, input.cards ?? []));
+  if (spending.excess > 0) withdrawalNodes.push({ id: 'in/refunds', label: t('refund.many'), value: spending.excess, color: FLOW_COLORS.withdrawal, kind: 'withdrawal' });
+  const withdrawals = withdrawalNodes.reduce((s, n) => s + n.value, 0);
   const categoryNodes = buildCategoryNodes(
-    spendLines(input.entries, period, basis, today, input.cards ?? []),
+    spending.lines,
     input.categories,
     input.subcategories,
     'root/spending',
@@ -374,7 +403,7 @@ export function avulsoFlow(
   const lines: SpendLine[] = quickExpenseEntries(entries)
     .filter((e) => inPeriod(e.year, e.month, period) && (!categoryId || e.categoryId === categoryId))
     .map((e) => ({ categoryId: e.categoryId, subcategoryId: e.subcategoryId, name: e.name, amount: e.actualAmount ?? e.plannedAmount }));
-  const cats = buildCategoryNodes(lines, categories, subcategories, 'avulsos');
+  const cats = buildCategoryNodes(netRefunds(lines).lines, categories, subcategories, 'avulsos');
   const value = cats.reduce((s, n) => s + n.value, 0);
   return { id: 'avulsos', label: t('flow.adhoc'), value, color: FLOW_COLORS.spending, kind: 'root', children: foldSmall(cats, 'avulsos', FLOW_COLORS.other) };
 }

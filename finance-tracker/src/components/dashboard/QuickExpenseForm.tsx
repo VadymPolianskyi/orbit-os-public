@@ -1,4 +1,7 @@
 import { useSyncExternalStore, useMemo, useRef, useState } from 'react';
+import { Undo2 } from 'lucide-react';
+import { RefundModal } from '../refund/RefundModal';
+import { canRefund, refundedAmount } from '../../selectors/refundSelectors';
 import { Modal } from '../shared/Modal';
 import { AmountInput } from '../shared/AmountInput';
 import { useCategoryStore } from '../../store/categoryStore';
@@ -47,6 +50,9 @@ export function QuickExpenseForm({ onClose, entry, initial, onSaved }: Props) {
   const plans = useInstallmentStore((st) => st.plans);
   const { cards } = useCreditCardStore();
   const isEdit = !!entry;
+  const [refunding, setRefunding] = useState(false);
+  // What already came back caps how low the purchase can go.
+  const refunded = entry ? refundedAmount(entry.id, entries) : 0;
   const [addedBy, setAddedBy] = useState<string | undefined>(entry?.addedBy ?? currentPersonId() ?? undefined);
   const updateEntry = useFinancialStore((st) => st.updateEntry);
 
@@ -176,7 +182,7 @@ export function QuickExpenseForm({ onClose, entry, initial, onSaved }: Props) {
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!name.trim() || amount <= 0 || !date) return;
+    if (!name.trim() || amount <= 0 || !date || amount < refunded) return;
     const id = saveCardPurchase(
       { name, categoryId, subcategoryId, amount, date, time: time || undefined, creditCardId, installments: creditCardId ? installments : 1 },
       entry,
@@ -190,6 +196,8 @@ export function QuickExpenseForm({ onClose, entry, initial, onSaved }: Props) {
     onSaved?.(id);
     onClose();
   }
+
+  if (entry && (entry.refundOf || refunding)) return <RefundModal entry={entry} onClose={onClose} />;
 
   return (
     <Modal title={isEdit ? t('dash.editExpense') : t('dash.logExpense')} onClose={onClose}>
@@ -249,6 +257,9 @@ export function QuickExpenseForm({ onClose, entry, initial, onSaved }: Props) {
           <div className="col-span-2 sm:col-span-1">
             <label className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">{t('dash.amount')} *</label>
             <AmountInput value={amount} onChange={setAmount} className="w-full" />
+            {amount < refunded && (
+              <p role="alert" className="text-xs text-red-600 dark:text-red-400 mt-1">{t('refund.belowRefunded', { amount: formatBRL(refunded) })}</p>
+            )}
           </div>
           <div>
             <label className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">{t('dash.date')} *</label>
@@ -398,6 +409,16 @@ export function QuickExpenseForm({ onClose, entry, initial, onSaved }: Props) {
           </p>
         )}
 
+        {entry && canRefund(entry, entries, getTodayISO()) && (
+          <button
+            type="button"
+            onClick={() => setRefunding(true)}
+            className="w-full inline-flex items-center justify-center gap-1.5 border border-emerald-200 dark:border-emerald-400/30 text-emerald-700 dark:text-emerald-400 rounded-xl py-2 text-sm font-medium hover:bg-emerald-50 hover:dark:bg-emerald-400/10 transition-colors"
+          >
+            <Undo2 size={14} /> {t('refund.actionTitle')}
+          </button>
+        )}
+
         <div className="flex gap-2 pt-2">
           <button
             type="button"
@@ -408,7 +429,7 @@ export function QuickExpenseForm({ onClose, entry, initial, onSaved }: Props) {
           </button>
           <button
             type="submit"
-            disabled={!name.trim() || amount <= 0 || !date}
+            disabled={!name.trim() || amount <= 0 || !date || amount < refunded}
             className="flex-1 bg-emerald-600 text-white rounded-xl py-2.5 text-sm font-medium hover:bg-emerald-700 disabled:opacity-50 transition-colors"
           >
             {isEdit ? t('common.save') : t('dash.register')}

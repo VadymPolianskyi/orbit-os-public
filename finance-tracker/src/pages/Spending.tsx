@@ -25,6 +25,8 @@ import { getCurrentYearMonth, yearRange, formatDayHeader } from '../utils/dateUt
 import { normalizeName } from '../utils/normalizeName';
 import type { MonthlyEntry } from '../types';
 import { ConfirmDeleteEntry } from '../components/budget/ConfirmDeleteEntry';
+import { RefundButton } from '../components/refund/RefundButton';
+import { RefundBadge } from '../components/refund/RefundBadge';
 import { AddedByBadge } from '../components/shared/AddedByBadge';
 import { AddedByFilter } from '../components/shared/AddedByFilter';
 import { filterByAddedBy } from '../utils/addedBy';
@@ -33,6 +35,7 @@ import { t } from '../i18n';
 import { personName } from '../sync/people';
 import { AvulsoBudgetStrip } from '../components/dashboard/AvulsoBudgetStrip';
 import { avulsoBudget, monthResto } from '../selectors/monthSelectors';
+import { coveredByRefunds } from '../selectors/caixinhaSelectors';
 import { useResolvedSavings } from '../hooks/useResolvedSavings';
 import { useCaixinhaFlow } from '../hooks/useCaixinhaFlow';
 import { lazyChart, lazyModal } from '../shell/lazyChart';
@@ -68,7 +71,7 @@ export function Spending() {
   const resolvedSavings = useResolvedSavings();
   const caixinhaFlow = useCaixinhaFlow();
   const { categories, getCategoryById, subcategories } = useCategoryStore();
-  const { getCardById } = useCreditCardStore();
+  const { cards, getCardById } = useCreditCardStore();
   const plans = useInstallmentStore((st) => st.plans);
   const { theme } = useTheme();
   const methodColors = paymentMethodColors(theme === 'dark');
@@ -103,8 +106,8 @@ export function Spending() {
   // How this month's avulsos were paid, and what earlier parcelado purchases
   // put on this month's faturas (bought before, paid now).
   const split = paymentMethodSplit(monthEntries);
-  const dueParcels = installmentsDueInMonth(allEntries, year, month);
-  const pctOf = (v: number) => (split.total > 0 ? Math.round((v / split.total) * 100) : 0);
+  const dueParcels = installmentsDueInMonth(allEntries, year, month, coveredByRefunds(allEntries, cards));
+  const pctOf = (v: number) => (split.total > 0 ? Math.max(0, Math.min(100, Math.round((v / split.total) * 100))) : 0);
 
   const subcategoryName = (id?: string) =>
     id ? (subcategories.find((s) => s.id === id)?.name ?? t('bspend.noSub')) : t('bspend.noSub');
@@ -320,6 +323,7 @@ export function Spending() {
                                 <div className="text-sm text-slate-700 dark:text-slate-200 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 min-w-0">
                                   <span className="truncate max-w-full">{e.name}</span>
                                   <AddedByBadge personId={e.addedBy} size="xs" />
+                                  <RefundBadge entry={e} />
                                   {/* A card charge is real spending but not cash out
                                       yet, so it's excluded from Resto — label it so
                                       the row's absence from that total makes sense. */}
@@ -355,8 +359,9 @@ export function Spending() {
                                   </div>
                                 )}
                               </div>
-                              <span className="text-sm font-medium text-amber-600 dark:text-amber-400 flex-shrink-0">{formatBRL(e.actualAmount ?? e.plannedAmount)}</span>
+                              <span className={`text-sm font-medium flex-shrink-0 ${e.refundOf ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}`}>{formatBRL(e.actualAmount ?? e.plannedAmount)}</span>
                               <div className="flex gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0">
+                                <RefundButton entry={e} className="p-1 rounded" />
                                 <button
                                   onClick={() => setEditingEntry(e)}
                                   className="p-1 text-slate-300 dark:text-slate-600 hover:text-blue-500 hover:dark:text-blue-400 hover:bg-blue-50 hover:dark:bg-blue-400/10 rounded transition-colors"
@@ -431,7 +436,7 @@ export function Spending() {
                   <div className="space-y-3">
                     {byCategory.map(({ categoryId, total, count }) => {
                       const cat = getCategoryById(categoryId);
-                      const pct = Math.round((total / maxCategoryTotal) * 100);
+                      const pct = Math.max(0, Math.round((total / maxCategoryTotal) * 100));
                       const isActive = filterCategoryId === categoryId;
                       const subs = bySubcategory
                         .filter((s) => s.categoryId === categoryId)
@@ -467,7 +472,7 @@ export function Spending() {
                           {showSubBreakdown && (
                             <div className="pl-11 pr-2 mt-1 space-y-1">
                               {subs.map((s) => {
-                                const subPct = Math.round((s.total / maxSubTotal) * 100);
+                                const subPct = Math.max(0, Math.round((s.total / maxSubTotal) * 100));
                                 return (
                                   <div key={s.subcategoryId ?? 'none'} className="flex items-center gap-3 py-0.5">
                                     <span className="text-xs text-slate-400 dark:text-slate-500 w-28 flex-shrink-0 truncate">

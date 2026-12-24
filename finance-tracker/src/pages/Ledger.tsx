@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  ArrowDownToLine, ArrowUpFromLine, CalendarClock, ChevronLeft, ChevronRight, CreditCard, PiggyBank, Receipt, Search, Wallet, X,
+  ArrowDownToLine, ArrowUpFromLine, CalendarClock, ChevronLeft, ChevronRight, CreditCard, PiggyBank, Receipt, Search, Undo2, Wallet, X,
 } from 'lucide-react';
 import { useFinancialStore } from '../store/financialStore';
 import { useCategoryStore } from '../store/categoryStore';
@@ -204,7 +204,7 @@ export function Ledger() {
             <section key={d.date} className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 overflow-hidden">
               <header className="flex items-center justify-between px-4 py-2 bg-slate-50 dark:bg-slate-800/50 border-b border-slate-100 dark:border-slate-800">
                 <h2 className="text-xs font-semibold text-slate-600 dark:text-slate-300">{formatDayHeader(d.date)}</h2>
-                {d.out > 0 && <span className="text-xs tabular-nums text-slate-500 dark:text-slate-400">−{formatBRL(d.out)}</span>}
+                {d.out !== 0 && <span className="text-xs tabular-nums text-slate-500 dark:text-slate-400">{d.out > 0 ? '−' : '+'}{formatBRL(Math.abs(d.out))}</span>}
               </header>
               <ul className="divide-y divide-slate-100 dark:divide-slate-800">
                 {d.rows.map((r) => (
@@ -239,6 +239,7 @@ function KindIcon({ r }: { r: LedgerRow }) {
     return r.flow === 'in' ? <ArrowUpFromLine size={15} /> : r.flow === 'neutral' ? <Receipt size={15} /> : <ArrowDownToLine size={15} />;
   }
   if (r.kind === 'savings') return <PiggyBank size={15} />;
+  if (r.entry?.refundOf) return <Undo2 size={15} />;
   if (r.status === 'pending') return <CalendarClock size={15} />;
   return r.kind === 'avulso' ? <Wallet size={15} /> : <Receipt size={15} />;
 }
@@ -249,6 +250,7 @@ function kindLabel(r: LedgerRow): string {
   }
   if (r.kind === 'savings') return t(r.flow === 'out' ? 'ledger.svDeposit' : 'ledger.svWithdrawal');
   if (r.status === 'pending') return t('ledger.toPay');
+  if (r.entry?.refundOf) return t('refund.one');
   return t(r.kind === 'avulso' ? 'ledger.kindAvulsoOne' : 'ledger.kindPlannedOne');
 }
 

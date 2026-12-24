@@ -36,6 +36,8 @@ export function groupQuickExpensesByName(entries: MonthlyEntry[]): QuickExpenseG
   return Array.from(groups.entries())
     .map(([key, group]) => {
       const total = group.reduce((s, e) => s + (e.actualAmount ?? e.plannedAmount), 0);
+      // An estorno lowers the total; it isn't one more purchase.
+      const purchases = group.filter((e) => !e.refundOf).length;
       const dates = group.map((e) => e.paidDate).filter((d): d is string => !!d).sort();
       return {
         key,
@@ -43,8 +45,8 @@ export function groupQuickExpensesByName(entries: MonthlyEntry[]): QuickExpenseG
         categoryId: group[0].categoryId,
         subcategoryId: group[0].subcategoryId,
         total,
-        count: group.length,
-        average: Math.round(total / group.length),
+        count: purchases,
+        average: Math.round(total / Math.max(1, purchases)),
         lastDate: dates[dates.length - 1],
       };
     })
@@ -57,7 +59,7 @@ export function groupQuickExpensesByCategory(entries: MonthlyEntry[]): CategoryT
   for (const e of quickExpenseEntries(entries)) {
     const cur = totals.get(e.categoryId) ?? { categoryId: e.categoryId, total: 0, count: 0 };
     cur.total += e.actualAmount ?? e.plannedAmount;
-    cur.count += 1;
+    if (!e.refundOf) cur.count += 1;
     totals.set(e.categoryId, cur);
   }
   return Array.from(totals.values()).sort((a, b) => b.total - a.total);
@@ -77,7 +79,7 @@ export function groupQuickExpensesBySubcategory(entries: MonthlyEntry[]): Subcat
     const key = `${e.categoryId}::${e.subcategoryId ?? ''}`;
     const cur = totals.get(key) ?? { categoryId: e.categoryId, subcategoryId: e.subcategoryId, total: 0, count: 0 };
     cur.total += e.actualAmount ?? e.plannedAmount;
-    cur.count += 1;
+    if (!e.refundOf) cur.count += 1;
     totals.set(key, cur);
   }
   return Array.from(totals.values()).sort((a, b) => b.total - a.total);
@@ -117,6 +119,12 @@ export function paymentMethodOf(e: MonthlyEntry): PaymentMethod {
   return e.purchaseInstallmentPlanId ? 'installments' : 'card';
 }
 
+/** paymentMethodOf, with an estorno taking its purchase's method so the two net out. */
+function methodWithRefunds(entries: MonthlyEntry[]): (e: MonthlyEntry) => PaymentMethod {
+  const byId = new Map(entries.map((e) => [e.id, e]));
+  return (e) => paymentMethodOf((e.refundOf && byId.get(e.refundOf)) || e);
+}
+
 export interface MethodTotal {
   total: number; // centavos
   count: number;
@@ -140,14 +148,16 @@ export function paymentMethodSplit(entries: MonthlyEntry[]): PaymentMethodSplit 
     credit: { total: 0, count: 0 },
     total: 0,
   };
+  const methodOf = methodWithRefunds(entries);
   for (const e of quickExpenseEntries(entries)) {
     const amount = e.actualAmount ?? e.plannedAmount;
-    const bucket = out[paymentMethodOf(e)];
+    const one = e.refundOf ? 0 : 1;
+    const bucket = out[methodOf(e)];
     bucket.total += amount;
-    bucket.count += 1;
+    bucket.count += one;
     if (e.creditCardId) {
       out.credit.total += amount;
-      out.credit.count += 1;
+      out.credit.count += one;
     }
     out.total += amount;
   }
@@ -164,9 +174,10 @@ export interface MonthPaymentSplit {
 /** paymentMethodSplit for each month of a year — the "À vista vs. cartão" chart. */
 export function paymentMethodByMonth(entries: MonthlyEntry[], year: number): MonthPaymentSplit[] {
   const rows = Array.from({ length: 12 }, (_, i) => ({ month: i + 1, cash: 0, card: 0, installments: 0 }));
+  const methodOf = methodWithRefunds(entries);
   for (const e of quickExpenseEntries(entries)) {
     if (e.year !== year) continue;
-    rows[e.month - 1][paymentMethodOf(e)] += e.actualAmount ?? e.plannedAmount;
+    rows[e.month - 1][methodOf(e)] += e.actualAmount ?? e.plannedAmount;
   }
   return rows;
 }
@@ -182,14 +193,22 @@ export interface InstallmentsDue {
  * Card parcelas landing on a month's faturas — what earlier parcelado
  * purchases cost this month, as opposed to what was bought this month.
  */
-export function installmentsDueInMonth(entries: MonthlyEntry[], year: number, month: number): InstallmentsDue {
+export function installmentsDueInMonth(
+  entries: MonthlyEntry[],
+  year: number,
+  month: number,
+  /** What estornos cancel of each parcela (caixinhaSelectors.coveredByRefunds). */
+  covered: Map<string, number> = new Map(),
+): InstallmentsDue {
   const purchasePlans = new Set(entries.map((e) => e.purchaseInstallmentPlanId).filter(Boolean));
   const out: InstallmentsDue = { total: 0, count: 0, fromPurchases: 0 };
   for (const e of entries) {
     if (e.year !== year || e.month !== month || !e.installmentPlanId || !e.creditCardId) continue;
-    out.total += e.plannedAmount;
+    const amount = e.plannedAmount - (covered.get(e.id) ?? 0);
+    if (amount <= 0) continue;
+    out.total += amount;
     out.count += 1;
-    if (purchasePlans.has(e.installmentPlanId)) out.fromPurchases += e.plannedAmount;
+    if (purchasePlans.has(e.installmentPlanId)) out.fromPurchases += amount;
   }
   return out;
 }

@@ -1,3 +1,5 @@
+import { RefundButton } from '../components/refund/RefundButton';
+import { RefundBadge } from '../components/refund/RefundBadge';
 import { useMemo, useState, useSyncExternalStore } from 'react';
 import { ArrowDownLeft, ChevronDown, ChevronLeft, ChevronRight, ShoppingBag, Send, Trash2, Sparkles } from 'lucide-react';
 import { useFinancialStore } from '../store/financialStore';
@@ -309,10 +311,11 @@ function List({ title, empty, groups, icon, categoryLabel, onDelete, showDate }:
                 <li key={e.id} className="group flex items-center gap-2 px-4 py-2">
                   {icon}
                   <div className="min-w-0 flex-1">
-                    <div className="text-sm text-slate-700 dark:text-slate-200 truncate">{e.name}</div>
+                    <div className="flex items-center gap-1.5 text-sm text-slate-700 dark:text-slate-200"><span className="truncate">{e.name}</span><RefundBadge entry={e} /></div>
                     {sub && <div className="text-xs text-slate-400 dark:text-slate-500 truncate">{sub}</div>}
                   </div>
                   <span className="text-sm font-semibold tabular-nums text-slate-700 dark:text-slate-200">{formatBRL(e.actualAmount ?? e.plannedAmount)}</span>
+                  <span className="opacity-0 group-hover:opacity-100"><RefundButton entry={e} className="p-1 rounded" /></span>
                   <button onClick={() => onDelete(e)} aria-label={t('wallet.delete')} className="p-1 text-slate-300 hover:text-red-500 opacity-0 group-hover:opacity-100">
                     <Trash2 size={14} />
                   </button>
