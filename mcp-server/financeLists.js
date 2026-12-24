@@ -5,6 +5,7 @@
 
 const { InputError, st, reais, round, compact, sum, norm, newId, parseYm, slice, byId, patch, need, positive, checkCategory } = require('./lib');
 const C = require('./financeCards');
+const { refundedByEntry } = require('./financeRules');
 const fw = require('./financeWrites');
 
 // ── Shopping list ─────────────────────────────────────────────────────────
@@ -100,6 +101,7 @@ function budgetFeed(v, doc, own) {
   const subName = new Map((st(doc, 'finance-categories').subcategories || []).map((s) => [s.id, s.name]));
   const linked = new Set(own.map((e) => e.linkedEntryId).filter(Boolean));
   const purchases = new Set(entries.map((e) => e.purchaseInstallmentPlanId).filter(Boolean));
+  const refunded = refundedByEntry(entries);
   return entries
     .filter(
       (e) =>
@@ -108,6 +110,8 @@ function budgetFeed(v, doc, own) {
         !v.budgetExcludedEntryIds?.includes(e.id) &&
         !linked.has(e.id) &&
         !e.linkedCreditCardId &&
+        !e.refundOf &&
+        !(refunded.get(e.id) >= (e.actualAmount ?? e.plannedAmount)) &&
         !(e.installmentPlanId && purchases.has(e.installmentPlanId))
     )
     .map((e) => {
@@ -120,7 +124,7 @@ function budgetFeed(v, doc, own) {
         date: e.paidDate ?? `${e.year}-${String(e.month).padStart(2, '0')}-${String(Math.min(e.dueDayOfMonth ?? 1, 28)).padStart(2, '0')}`,
         type,
         title: e.name,
-        amount: paid ? e.actualAmount ?? e.plannedAmount : e.plannedAmount,
+        amount: (paid ? e.actualAmount ?? e.plannedAmount : e.plannedAmount) - (refunded.get(e.id) || 0),
         odometer: x.odometer,
         liters: x.liters ?? (type === 'combustivel' ? litersFromText(`${e.name} ${e.comment ?? ''}`) : undefined),
         fullTank: x.fullTank,

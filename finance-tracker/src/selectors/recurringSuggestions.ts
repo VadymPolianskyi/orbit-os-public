@@ -1,4 +1,5 @@
 import type { MonthlyEntry, SpendingTemplate } from '../types';
+import { refundedByEntry } from './refundSelectors';
 import { normalizeName } from '../utils/normalizeName';
 
 export interface RecurringSuggestion {
@@ -30,7 +31,10 @@ export function detectRecurringSuggestions(
   templates: SpendingTemplate[],
   dismissedSignatures: string[]
 ): RecurringSuggestion[] {
-  const candidates = entries.filter((e) => e.isQuickExpense && e.isPaid && !e.paidFromWallet);
+  const refunded = refundedByEntry(entries);
+  // Neither an estorno nor a purchase fully returned says anything about a monthly bill.
+  const candidates = entries.filter((e) => e.isQuickExpense && e.isPaid && !e.paidFromWallet && !e.refundOf
+    && !((refunded.get(e.id) ?? 0) >= (e.actualAmount ?? e.plannedAmount)));
 
   const groups = new Map<string, MonthlyEntry[]>();
   for (const e of candidates) {

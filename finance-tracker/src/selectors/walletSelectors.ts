@@ -135,7 +135,7 @@ export function walletMonthStats(summary: WalletSummary, year: number, month: nu
   return {
     transfers, spends, sent, spent, earned, earnings,
     unexplained: Math.max(0, sent - spent),
-    count: spends.length,
+    count: spends.filter((e) => !e.refundOf).length,
     perDay: days > 0 ? Math.round(spent / days) : 0,
     biggest,
     byCategory: [...cats].sort((a, b) => b[1] - a[1]),

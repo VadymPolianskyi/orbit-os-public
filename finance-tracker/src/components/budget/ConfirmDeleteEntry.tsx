@@ -1,6 +1,8 @@
 import type { MonthlyEntry } from '../../types';
 import { formatBRL, monthName } from '../../utils/formatters';
 import { ConfirmDialog } from '../shared/ConfirmDialog';
+import { useFinancialStore } from '../../store/financialStore';
+import { refundedAmount } from '../../selectors/refundSelectors';
 import { t } from '../../i18n';
 
 interface Props {
@@ -12,6 +14,7 @@ interface Props {
 // Shared confirm step for every "delete this lançamento" button (Dashboard list,
 // budget table, Gastos avulsos, category entries modal) — same message everywhere.
 export function ConfirmDeleteEntry({ entry, onConfirm, onCancel }: Props) {
+  const refunded = useFinancialStore((s) => refundedAmount(entry.id, s.entries));
   const paid = entry.actualAmount ?? 0;
   return (
     <ConfirmDialog
@@ -28,6 +31,9 @@ export function ConfirmDeleteEntry({ entry, onConfirm, onCancel }: Props) {
           )}
           {entry.purchaseInstallmentPlanId && (
             <p className="mt-2">{t('budgetA.del.purchase')}</p>
+          )}
+          {refunded > 0 && (
+            <p className="mt-2">{t('refund.delWith', { amount: formatBRL(refunded) })}</p>
           )}
           {entry.installmentPlanId && (
             <p className="mt-2">{t('budgetA.del.installment')}</p>

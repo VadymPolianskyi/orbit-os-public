@@ -94,6 +94,11 @@ export interface MonthlyEntry {
   // Powers the recurring-pattern detector (see selectors/recurringSuggestions.ts).
   isQuickExpense?: boolean;
   /**
+   * An estorno: money back from that purchase (its entry id). Always a paid avulso with
+   * negative plannedAmount/actualAmount, dated the day of the return. See selectors/refundSelectors.ts.
+   */
+  refundOf?: string;
+  /**
    * Money sent to a person's wallet (their own card/account), e.g. 'joyce'. An avulso:
    * it leaves the account like any other, so it counts in Resto. By purpose it counts
    * only the part not explained by that person's logged spends (selectors/walletSelectors.ts).

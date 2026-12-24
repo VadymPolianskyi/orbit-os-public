@@ -130,16 +130,20 @@ export function financeHubSummary(
   const byCategory = categories
     .map((cat) => {
       const catEntries = monthEntries.filter((e) => e.categoryId === cat.id);
+      const spent = totalPaid(catEntries);
+      const quick = quickSpentTotal(catEntries);
+      // Estornos can outweigh the category's one-offs: the rest comes off what was planned.
+      // The hub draws these as parts of a chart, so never below zero.
       return {
         id: cat.id,
         name: cat.name,
         icon: cat.icon,
         color: cat.color,
         planned: totalPlanned(catEntries),
-        paid: totalPaid(catEntries),
-        outflow: outflowOf(catEntries),
-        spentPlanned: totalPaid(catEntries),
-        spentUnplanned: quickSpentTotal(catEntries),
+        paid: spent,
+        outflow: Math.max(0, outflowOf(catEntries)),
+        spentPlanned: Math.max(0, spent + Math.min(0, quick)),
+        spentUnplanned: Math.max(0, quick),
       };
     })
     .filter((c) => c.planned > 0 || c.outflow > 0 || c.spentUnplanned > 0);

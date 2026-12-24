@@ -2,6 +2,7 @@ import type { Caixinha, CaixinhaMovement, CreditCard, MonthlyEntry } from '../ty
 import { normalizeName } from '../utils/normalizeName';
 import { monthName } from '../utils/formatters';
 import { t, getLang } from '../i18n';
+import { refundedByEntry } from './refundSelectors';
 
 /**
  * Caixinhas de fatura — see CLAUDE.md § Caixinhas. Pure functions, no store
@@ -107,11 +108,12 @@ export function faturaMonthFor(card: CreditCard | undefined, dateISO: string): Y
 
 // ── What's in a fatura ──────────────────────────────────────────────────────
 
-export type FaturaChargeKind = 'parcela' | 'recorrente' | 'compra' | 'outro';
+export type FaturaChargeKind = 'parcela' | 'recorrente' | 'compra' | 'outro' | 'estorno';
 
 export interface FaturaCharge {
   entry: MonthlyEntry;
   kind: FaturaChargeKind;
+  /** Negative for an estorno: the part of it credited in this fatura. */
   amount: number;
   /** Parcelas: which one, of how many. */
   installment?: { n: number; of: number };
@@ -152,6 +154,83 @@ function planOrder(entries: MonthlyEntry[]): Map<string, MonthlyEntry[]> {
   return byPlan;
 }
 
+export interface CardRefunds {
+  /** Fatura month (ymIndex) → the credits it gets, one per estorno. */
+  credits: Map<number, FaturaCharge[]>;
+  /** Parcela / à-vista purchase id → how much of it its own estorno cancels, in its own fatura. */
+  covered: Map<string, number>;
+}
+
+const NO_REFUNDS: CardRefunds = { credits: new Map(), covered: new Map() };
+
+/**
+ * Which faturas a card's estornos are credited in. The first is the one open on the day
+ * of the estorno. A parcelado purchase's parcelas still to come are cancelled first, each
+ * in its own fatura; the rest (parcelas already paid, an à-vista purchase) is credit in
+ * that first fatura and, when it is more than the fatura's charges, in the next ones.
+ * What no known fatura can absorb stays as credit in the first.
+ */
+export function cardRefunds(cardId: string, entries: MonthlyEntry[], cards: CreditCard[]): CardRefunds {
+  const refunds = entries.filter((e) => e.refundOf && isFaturaCharge(e, cardId));
+  if (refunds.length === 0) return NO_REFUNDS;
+  refunds.sort((a, b) => (a.paidDate ?? '').localeCompare(b.paidDate ?? '') || a.id.localeCompare(b.id));
+  const card = cards.find((c) => c.id === cardId);
+  const monthOf = (e: MonthlyEntry) => { const m = chargeFaturaMonth(e, card); return ymIndex(m.year, m.month); };
+  const byId = new Map(entries.map((e) => [e.id, e]));
+  const byPlan = planOrder(entries);
+
+  // How much credit each fatura can take: its charges, or what was typed/paid when that is more.
+  const room = new Map<number, number>();
+  for (const e of entries) {
+    if (e.refundOf || !isFaturaCharge(e, cardId)) continue;
+    const i = monthOf(e);
+    room.set(i, (room.get(i) ?? 0) + e.plannedAmount);
+  }
+  for (const f of cardFaturas(cardId, entries, cards)) {
+    const i = ymIndex(f.year, f.month);
+    const known = Math.max(0, (room.get(i) ?? 0) - (f.advanceCredits ?? []).reduce((s, c) => s + c.amount, 0));
+    const auto = f.faturaAuto !== undefined && f.faturaAuto === f.plannedAmount;
+    room.set(i, auto ? known : Math.max(known, f.actualAmount ?? f.plannedAmount));
+  }
+
+  const credits: CardRefunds['credits'] = new Map();
+  const covered: CardRefunds['covered'] = new Map();
+  for (const r of refunds) {
+    let left = -r.plannedAmount;
+    const first = monthOf(r);
+    const credit = (i: number, amount: number) => {
+      if (amount <= 0) return;
+      left -= amount;
+      room.set(i, (room.get(i) ?? 0) - amount);
+      const list = credits.get(i) ?? [];
+      credits.set(i, list);
+      const mine = list.find((c) => c.entry.id === r.id);
+      if (mine) mine.amount -= amount;
+      else list.push({ entry: r, kind: 'estorno', amount: -amount });
+    };
+    const cancel = (e: MonthlyEntry) => {
+      const amount = Math.min(left, e.plannedAmount - (covered.get(e.id) ?? 0));
+      if (amount <= 0) return;
+      covered.set(e.id, (covered.get(e.id) ?? 0) + amount);
+      credit(monthOf(e), amount);
+    };
+    const purchase = byId.get(r.refundOf!);
+    if (purchase?.purchaseInstallmentPlanId) {
+      for (const p of byPlan.get(purchase.purchaseInstallmentPlanId) ?? []) if (monthOf(p) >= first) cancel(p);
+    } else if (purchase?.creditCardId === cardId && monthOf(purchase) === first) {
+      cancel(purchase);
+    }
+    for (const i of [...room.keys()].filter((x) => x >= first).sort((a, b) => a - b)) credit(i, Math.min(left, room.get(i)!));
+    credit(first, left);
+  }
+  return { credits, covered };
+}
+
+/** cardRefunds' `covered` for every card at once. */
+export function coveredByRefunds(entries: MonthlyEntry[], cards: CreditCard[]): Map<string, number> {
+  return new Map(cards.flatMap((c) => [...cardRefunds(c.id, entries, cards).covered]));
+}
+
 /** Every known charge of `cardId`'s fatura of (year, month), biggest first. */
 export function faturaCharges(cardId: string, year: number, month: number, entries: MonthlyEntry[], cards: CreditCard[]): FaturaCharge[] {
   const card = cards.find((c) => c.id === cardId);
@@ -159,7 +238,7 @@ export function faturaCharges(cardId: string, year: number, month: number, entri
   const byPlan = planOrder(entries);
   const out: FaturaCharge[] = [];
   for (const e of entries) {
-    if (!isFaturaCharge(e, cardId)) continue;
+    if (e.refundOf || !isFaturaCharge(e, cardId)) continue;
     // Only nearby months can land here; skip the rest cheaply.
     const own = ymIndex(e.year, e.month);
     if (own < target - 2 || own > target) continue;
@@ -172,6 +251,7 @@ export function faturaCharges(cardId: string, year: number, month: number, entri
     }
     out.push(charge);
   }
+  out.push(...(cardRefunds(cardId, entries, cards).credits.get(target) ?? []));
   return out.sort((a, b) => b.amount - a.amount);
 }
 
@@ -188,10 +268,17 @@ export function itemisedFaturas(entries: MonthlyEntry[], cards: CreditCard[]): M
   const byCard = new Map(cards.map((c) => [c.id, c]));
   const known = new Map<string, number>();
   for (const e of entries) {
-    if (!e.creditCardId || !isFaturaCharge(e, e.creditCardId)) continue;
+    if (e.refundOf || !e.creditCardId || !isFaturaCharge(e, e.creditCardId)) continue;
     const fm = chargeFaturaMonth(e, byCard.get(e.creditCardId));
     const key = `${e.creditCardId}|${ymKey(fm.year, fm.month)}`;
     known.set(key, (known.get(key) ?? 0) + e.plannedAmount);
+  }
+  for (const c of cards) {
+    for (const [i, list] of cardRefunds(c.id, entries, cards).credits) {
+      const fm = fromIndex(i);
+      const key = `${c.id}|${ymKey(fm.year, fm.month)}`;
+      known.set(key, (known.get(key) ?? 0) + faturaKnownTotal(list));
+    }
   }
   for (const e of entries) {
     const cardId = faturaCardOf(e, cards);
@@ -264,10 +351,12 @@ interface Ctx {
   byId: Map<string, MonthlyEntry>;
   byPlan: Map<string, MonthlyEntry[]>;
   cards: CreditCard[];
+  /** What estornos cancel of each parcela / purchase: money reserved for that part is livre again. */
+  covered: Map<string, number>;
 }
 
 export function reservationContext(entries: MonthlyEntry[], cards: CreditCard[]): Ctx {
-  return { byId: new Map(entries.map((e) => [e.id, e])), byPlan: planOrder(entries), cards };
+  return { byId: new Map(entries.map((e) => [e.id, e])), byPlan: planOrder(entries), cards, covered: coveredByRefunds(entries, cards) };
 }
 
 function allocate(amount: number, parcelas: Numbered[]): { slices: ReservationSlice[]; left: number } {
@@ -302,6 +391,8 @@ function rawReservationOf(deposit: CaixinhaMovement, c: Caixinha, ctx: Ctx): Res
   // Money resgatado out of it no longer waits for anything.
   const mv = { ...deposit, amount: Math.max(0, deposit.amount - withdrawnFrom(c, deposit.id)) };
   const base = { movement: deposit, unallocated: 0, orphan: false };
+  const stillCharged = (e: MonthlyEntry) => Math.max(0, e.plannedAmount - (ctx.covered.get(e.id) ?? 0));
+  const net = (list: Numbered[]) => list.map((p) => ({ ...p, plannedAmount: stillCharged(p) }));
 
   if (mv.forEntryIds?.length) {
     const list = mv.forEntryIds.map((id) => ctx.byId.get(id)).filter((e): e is MonthlyEntry => !!e);
@@ -337,12 +428,13 @@ function rawReservationOf(deposit: CaixinhaMovement, c: Caixinha, ctx: Ctx): Res
         const from = faturaMonthFor(card, mv.date);
         list = list.filter((p) => ymIndex(p.year, p.month) >= ymIndex(from.year, from.month));
       }
-      const { slices, left } = allocate(mv.amount, list);
+      const { slices, left } = allocate(mv.amount, net(list));
       return { ...base, cardId, kind: 'purchase', title: purchase.name, slices, unallocated: left };
     }
     const fm = purchase.creditCardId ? faturaMonthFor(card, purchase.paidDate ?? mv.date) : parseYm(ymKey(purchase.year, purchase.month));
+    const amount = ctx.covered.has(purchase.id) ? Math.min(mv.amount, stillCharged(purchase)) : mv.amount;
     return { ...base, cardId, kind: 'purchase', title: purchase.name,
-      slices: [{ ...fm, amount: mv.amount, label: t('caixinha.sliceAvista') }] };
+      slices: [{ ...fm, amount, label: t('caixinha.sliceAvista') }], unallocated: mv.amount - amount };
   }
 
   if (mv.installmentPlanId) {
@@ -351,7 +443,7 @@ function rawReservationOf(deposit: CaixinhaMovement, c: Caixinha, ctx: Ctx): Res
     const cardId = parcelas[0].creditCardId ?? c.cardId;
     const from = faturaMonthFor(ctx.cards.find((x) => x.id === cardId), mv.date);
     const list = numbered(parcelas).filter((p) => ymIndex(p.year, p.month) >= ymIndex(from.year, from.month));
-    const { slices, left } = allocate(mv.amount, list);
+    const { slices, left } = allocate(mv.amount, net(list));
     return { ...base, cardId, kind: 'plan', title: parcelas[0].name, slices, unallocated: left };
   }
   return null;
@@ -659,6 +751,8 @@ export function reservableItems(cardId: string | undefined, entries: MonthlyEntr
   const purchaseOfPlan = new Map(entries.filter((e) => e.purchaseInstallmentPlanId).map((e) => [e.purchaseInstallmentPlanId!, e]));
   const ctx = reservationContext(entries, cards);
   const reservedFor = new Map<string, number>();
+  const refunded = refundedByEntry(entries);
+  const stillCharged = (e: MonthlyEntry) => Math.max(0, e.plannedAmount - (ctx.covered.get(e.id) ?? 0));
   for (const c of caixinhas) {
     for (const r of caixinhaReservations(c, ctx)) {
       const k = r.movement.purchaseEntryId ? `purchase:${r.movement.purchaseEntryId}` : r.movement.installmentPlanId ? `plan:${r.movement.installmentPlanId}` : null;
@@ -672,14 +766,14 @@ export function reservableItems(cardId: string | undefined, entries: MonthlyEntr
   for (const [planId, list] of byPlan) {
     const card = list[0].creditCardId;
     if (!wanted(card)) continue;
-    const coming = list.filter((p) => ymIndex(p.year, p.month) >= fromIdx(card));
+    const coming = list.filter((p) => ymIndex(p.year, p.month) >= fromIdx(card) && stillCharged(p) > 0);
     if (coming.length === 0) continue;
     const purchase = purchaseOfPlan.get(planId);
     const key = purchase ? `purchase:${purchase.id}` : `plan:${planId}`;
     out.push({
       key,
       title: purchase?.name ?? list[0].name,
-      remaining: coming.reduce((s, p) => s + p.plannedAmount, 0),
+      remaining: coming.reduce((s, p) => s + stillCharged(p), 0),
       alreadyReserved: reservedFor.get(key) ?? 0,
       parcelas: coming.length,
       monthly: coming[0].plannedAmount,
@@ -694,7 +788,7 @@ export function reservableItems(cardId: string | undefined, entries: MonthlyEntr
     const date = e.paidDate ?? `${ymKey(e.year, e.month)}-01`;
     const fm = faturaMonthFor(cards.find((c) => c.id === e.creditCardId), date);
     if (ymIndex(fm.year, fm.month) < fromIdx(e.creditCardId)) continue;
-    const amount = e.actualAmount || e.plannedAmount;
+    const amount = (e.actualAmount || e.plannedAmount) - (ctx.covered.get(e.id) ?? 0);
     if (amount <= 0) continue;
     const key = `purchase:${e.id}`;
     out.push({
@@ -713,7 +807,7 @@ export function reservableItems(cardId: string | undefined, entries: MonthlyEntr
       if (!purchase || e.creditCardId || e.purchaseInstallmentPlanId || e.installmentPlanId || e.linkedCreditCardId || e.paysCardId) continue;
       const date = e.paidDate ?? `${ymKey(e.year, e.month)}-01`;
       if (date < sinceISO || date > todayISO) continue;
-      const amount = e.actualAmount || e.plannedAmount;
+      const amount = (e.actualAmount || e.plannedAmount) - (refunded.get(e.id) ?? 0);
       if (amount <= 0) continue;
       out.push({
         key: `purchase:${e.id}`, title: e.name, remaining: amount, alreadyReserved: reservedFor.get(`purchase:${e.id}`) ?? 0,

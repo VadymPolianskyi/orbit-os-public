@@ -182,7 +182,8 @@ export interface RestoBarParts {
 
 /** Splits the month's money for the Resto card's bar; the parts add up to `total` when Resto ≥ 0. */
 export function restoBar(r: MonthResto): RestoBarParts {
-  const spent = r.paid + r.quickSpent;
+  // Estornos of earlier months can outweigh this month's spending.
+  const spent = Math.max(0, r.paid + r.quickSpent);
   const saved = Math.max(0, r.paidSavings + r.caixinhaNet);
   const left = Math.max(0, r.realResto);
   const due = Math.max(0, r.effectiveSalary - spent - saved - left);

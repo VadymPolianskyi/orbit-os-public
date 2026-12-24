@@ -11,6 +11,8 @@ import { PayModal } from './PayModal';
 import { EntryForm } from './EntryForm';
 import { MoveEntryModal } from './MoveEntryModal';
 import { ConfirmDeleteEntry } from './ConfirmDeleteEntry';
+import { RefundButton } from '../refund/RefundButton';
+import { RefundBadge } from '../refund/RefundBadge';
 import { AddedByBadge } from '../shared/AddedByBadge';
 import { t } from '../../i18n';
 import { lazyModal } from '../../shell/lazyChart';
@@ -101,6 +103,7 @@ export function EntryTableRow({ entry, showCategory = false, fromCaixinha = 0 }:
               {entry.name}
             </span>
             <AddedByBadge personId={entry.addedBy} size="xs" />
+            <RefundBadge entry={entry} />
             {entry.templateId && (
               <span className="flex-shrink-0 text-xs text-blue-400" title={t('budgetA.row.recurringTitle')}>🔁</span>
             )}
@@ -176,6 +179,7 @@ export function EntryTableRow({ entry, showCategory = false, fromCaixinha = 0 }:
         {/* Actions */}
         <td className="pr-3 pl-1 py-2 w-20">
           <div className="flex gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity justify-end">
+            <RefundButton entry={entry} className="p-1 rounded" />
             <button onClick={() => setShowMove(true)} title={t('budgetA.move.title')} className="p-1 text-slate-400 dark:text-slate-500 hover:text-blue-600 hover:dark:text-blue-400 hover:bg-blue-50 hover:dark:bg-blue-400/10 rounded transition-colors">
               <ArrowRightCircle size={13} />
             </button>

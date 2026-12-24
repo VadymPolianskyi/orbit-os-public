@@ -111,7 +111,9 @@ function entryRow(e, names) {
     paid: e.isPaid,
     paidDate: e.paidDate,
     dueDay: e.dueDayOfMonth,
-    kind: e.isQuickExpense
+    kind: e.refundOf
+      ? 'refund'
+      : e.isQuickExpense
       ? 'quick-spending'
       : e.linkedCreditCardId || faturaCardOf(e, names.cards)
         ? 'card-bill'
@@ -129,6 +131,7 @@ function entryRow(e, names) {
     recurringId: e.templateId,
     paidFromWallet: e.paidFromWallet,
     sentToWallet: e.walletTransferTo,
+    refundOf: e.refundOf,
     currency: e.currency,
     nativePlanned: e.currency ? reais(e.nativePlannedAmount) : undefined,
     nativePaid: reais(e.nativePaidAmount),
@@ -157,6 +160,7 @@ function financeEntries(doc, { from, to, categoryId, subcategoryId, creditCardId
     note:
       'kind: card-charge = a purchase on a credit card, already counted inside that card\'s card-bill; ' +
       'never add both or the money is counted twice. quick-spending = logged ad-hoc, outside the planned board. ' +
+      'refund = an estorno: money back from the purchase in refundOf, a negative amount in the month it came back. ' +
       'paidFromWallet = spent from that person\'s wallet (the money already left the account when it was sent there: sentToWallet), so never add those two either.',
     ...page(rows, { limit, offset }),
   };

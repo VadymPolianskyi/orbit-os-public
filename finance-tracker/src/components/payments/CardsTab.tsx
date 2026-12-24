@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Plus, Pencil, Trash2, ChevronDown, ChevronRight, SplitSquareHorizontal, AlertCircle, FastForward, CheckCircle2 } from 'lucide-react';
+import { Plus, Pencil, Trash2, ChevronDown, ChevronRight, SplitSquareHorizontal, AlertCircle, FastForward, CheckCircle2, Undo2 } from 'lucide-react';
 import { advanceTargets, nextMonthOf, shortMonthLabel } from '../../selectors/caixinhaSelectors';
 import { faturaSummary, limitUsage, planProgress, type FaturaSummary, type LimitUsage, type PlanProgress } from '../../selectors/cardBillSelectors';
 import { useCreditCardStore } from '../../store/creditCardStore';
@@ -85,7 +85,7 @@ export function CardsTab({ year }: Props) {
         const now = faturaSummary(card.id, today.year, today.month, entries, cards);
         const upcoming = faturaSummary(card.id, next.year, next.month, entries, cards);
         const months = monthsInYear().map((m) => faturaSummary(card.id, year, m, entries, cards));
-        const withActivity = months.filter((m) => m.billed > 0 || m.tracked > 0);
+        const withActivity = months.filter((m) => m.billed > 0 || m.tracked !== 0);
         const yearBilled = withActivity.reduce((s, m) => s + m.billed, 0);
         const yearUnlogged = withActivity.reduce((s, m) => s + m.unlogged, 0);
         const progress = planProgress(card.id, plans, entries, cards);
@@ -276,6 +276,11 @@ function FaturaPanel({ s, color, title, muted, onMarkAdvance, advanceHint }: {
           <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ backgroundColor: color }} />
           {t('bpay.itemised', { amount: formatBRL(s.tracked), count: s.charges.length })}
         </span>
+        {s.refunded > 0 && (
+          <span className="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400">
+            <Undo2 size={11} className="flex-shrink-0" />{t('refund.credited', { amount: formatBRL(s.refunded) })}
+          </span>
+        )}
         {s.unlogged > 0 && (
           <span className="flex items-center gap-1.5 text-amber-600 dark:text-amber-400">
             <AlertCircle size={11} className="flex-shrink-0" />{t('bpay.notLogged', { amount: formatBRL(s.unlogged) })}
@@ -332,7 +337,7 @@ function PlanRow({ p, color }: { p: PlanProgress; color: string }) {
  */
 function BillBar({ s, color }: { s: FaturaSummary; color: string }) {
   const scale = Math.max(s.tracked, s.covers, 1) + s.advancedOut;
-  const seg = (v: number) => `${(v / scale) * 100}%`;
+  const seg = (v: number) => `${(Math.max(0, v) / scale) * 100}%`;
   return (
     <div className="h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden flex">
       <div className="h-full" style={{ width: seg(Math.min(s.tracked, Math.max(s.covers, s.tracked))), backgroundColor: color }} />
@@ -345,7 +350,7 @@ function BillBar({ s, color }: { s: FaturaSummary; color: string }) {
 /** Limite: used by what's lançado on unpaid faturas (parcelas to come included) vs available. */
 function LimitBar({ u, color }: { u: LimitUsage; color: string }) {
   const over = u.available < 0;
-  const pct = Math.min(100, Math.round(u.share * 100));
+  const pct = Math.max(0, Math.min(100, Math.round(u.share * 100)));
   const tone = over ? 'bg-red-500' : u.share >= 0.8 ? 'bg-amber-500' : '';
   return (
     <div className="px-4 pb-4" aria-label={t('bpay.limitAria')}>

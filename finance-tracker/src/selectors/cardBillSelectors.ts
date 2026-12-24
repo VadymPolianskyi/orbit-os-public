@@ -1,5 +1,5 @@
 import type { CreditCard, InstallmentPlan, MonthlyEntry } from '../types';
-import { cardFaturas, faturaCharges, faturaMonthFor, ymIndex, type YM } from './caixinhaSelectors';
+import { cardFaturas, cardRefunds, faturaCharges, faturaKnownTotal, faturaMonthFor, ymIndex, type YM } from './caixinhaSelectors';
 
 /**
  * One card's fatura for one month, read for the Cartões tab. Every number is
@@ -18,7 +18,10 @@ export interface FaturaSummary {
   month: number;
   bill: MonthlyEntry | undefined;
   charges: MonthlyEntry[];
+  /** The charges minus the estornos credited here. Negative = credit left over. */
   tracked: number;
+  /** Estornos credited in this fatura (≥ 0). */
+  refunded: number;
   billed: number;
   advancedOut: number;
   /** Where `advancedOut` went. */
@@ -36,10 +39,12 @@ const sum = (xs: { amount: number }[]) => xs.reduce((s, x) => s + x.amount, 0);
 
 export function faturaSummary(cardId: string, year: number, month: number, entries: MonthlyEntry[], cards: CreditCard[]): FaturaSummary {
   const byId = new Map(entries.map((e) => [e.id, e]));
-  const charges = faturaCharges(cardId, year, month, entries, cards).map((c) => c.entry);
+  const known = faturaCharges(cardId, year, month, entries, cards);
+  const charges = known.filter((c) => c.kind !== 'estorno').map((c) => c.entry);
+  const refunded = -faturaKnownTotal(known.filter((c) => c.kind === 'estorno'));
   const bill = cardFaturas(cardId, entries, cards).find((f) => f.year === year && f.month === month)
     ?? entries.find((e) => e.year === year && e.month === month && e.linkedCreditCardId === cardId);
-  const tracked = charges.reduce((s, e) => s + e.plannedAmount, 0);
+  const tracked = faturaKnownTotal(known);
   const billed = bill ? (bill.isPaid || (bill.actualAmount ?? 0) > 0 ? bill.actualAmount ?? bill.plannedAmount : bill.plannedAmount) : 0;
   const advancedTo = (bill?.advancedTo ?? []).map((a) => ({ entry: byId.get(a.entryId), amount: a.amount }));
   const creditFrom = (bill?.advanceCredits ?? []).map((c) => ({ entry: byId.get(c.fromEntryId), amount: c.amount }));
@@ -49,8 +54,8 @@ export function faturaSummary(cardId: string, year: number, month: number, entri
   const original = bill ? bill.plannedAmount + creditIn : 0;
   const overPlan = bill?.isPaid && advancedOut === 0 ? Math.max(0, billed - original) : 0;
   return {
-    year, month, bill, charges, tracked, billed, advancedOut, advancedTo, creditIn, creditFrom, covers,
-    unlogged: Math.max(0, covers - tracked), overPlan,
+    year, month, bill, charges, tracked, refunded, billed, advancedOut, advancedTo, creditIn, creditFrom, covers,
+    unlogged: Math.max(0, covers - Math.max(0, tracked)), overPlan,
   };
 }
 
@@ -80,6 +85,8 @@ export interface PlanProgress {
  */
 export function planProgress(cardId: string, plans: InstallmentPlan[], entries: MonthlyEntry[], cards: CreditCard[]): PlanProgress[] {
   const paidFatura = new Set(cardFaturas(cardId, entries, cards).filter((f) => f.isPaid).map((f) => ymIndex(f.year, f.month)));
+  const { covered } = cardRefunds(cardId, entries, cards);
+  const owed = (e: MonthlyEntry) => Math.max(0, e.plannedAmount - (covered.get(e.id) ?? 0));
   return plans
     .filter((p) => p.creditCardId === cardId)
     .map((plan) => {
@@ -95,13 +102,14 @@ export function planProgress(cardId: string, plans: InstallmentPlan[], entries: 
           creditCardId: cardId, installmentPlanId: plan.id,
         }));
       }
-      const isPaid = (e: MonthlyEntry) => e.isPaid || paidFatura.has(ymIndex(e.year, e.month));
+      // A parcela its purchase's estorno cancelled is settled too.
+      const isPaid = (e: MonthlyEntry) => e.isPaid || paidFatura.has(ymIndex(e.year, e.month)) || owed(e) === 0;
       const open = parcelas.filter((e) => !isPaid(e));
       const total = parcelas.length;
       return {
         plan, total,
         paid: total - open.length,
-        remaining: open.reduce((s, e) => s + e.plannedAmount, 0),
+        remaining: open.reduce((s, e) => s + owed(e), 0),
         next: open[0],
         done: open.length === 0,
       };
@@ -126,7 +134,7 @@ export interface LimitUsage {
  * purchase holds the limit for every parcela still to come, and a fatura frees
  * it once paid. Counts the open fatura onward, plus the closed one before it
  * while that is still unpaid. Only what is lançado here — an unlogged charge
- * uses limit the app can't see. null when the card has no limit.
+ * uses limit the app can't see. An estorno gives its limit back at once. null when the card has no limit.
  */
 export function limitUsage(card: CreditCard, entries: MonthlyEntry[], cards: CreditCard[], todayISO: string): LimitUsage | null {
   if (!card.creditLimit) return null;
@@ -139,6 +147,7 @@ export function limitUsage(card: CreditCard, entries: MonthlyEntry[], cards: Cre
   for (const e of entries) {
     if (e.creditCardId === card.id) last = Math.max(last, ymIndex(e.year, e.month) + 2);
   }
+  for (const i of cardRefunds(card.id, entries, cards).credits.keys()) last = Math.max(last, i);
   let used = 0;
   for (let i = start; i <= last; i++) {
     const y = Math.floor(i / 12);
