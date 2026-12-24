@@ -3,6 +3,7 @@ import { persist, createJSONStorage } from 'zustand/middleware';
 import { guardedStorage } from '../utils/guardedStorage';
 import { nanoid } from './nanoid';
 import { getTodayISO } from '../utils/dateUtils';
+import { timeFor } from '../utils/entryTime';
 import type { Caixinha, CaixinhaMovement } from '../types';
 import { caixinhaTotals } from '../selectors/caixinhaSelectors';
 
@@ -106,20 +107,22 @@ export const useCaixinhaStore = create<CaixinhaState>()(
 
       addMovement: (id, m) => {
         const mid = nanoid();
-        set((s) => ({ caixinhas: patch(s.caixinhas, id, (c) => ({ ...c, movements: [...c.movements, { ...m, id: mid }] })) }));
+        set((s) => ({ caixinhas: patch(s.caixinhas, id, (c) => ({ ...c, movements: [...c.movements, { time: timeFor(m.date), ...m, id: mid }] })) }));
         return mid;
       },
       updateMovement: (id, movementId, p) => {
         const m = get().caixinhas.find((c) => c.id === id)?.movements.find((x) => x.id === movementId);
         if (!m) return;
         const clean = <T extends object>(o: T) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as T;
+        // A new date drops the old one's time.
+        const redate = p.date && p.date !== m.date ? { time: timeFor(p.date) } : {};
         set((s) => ({
           caixinhas: s.caixinhas.map((c) => ({
             ...c,
             movements: c.movements.map((x) => {
-              if (x.id === movementId) return clean({ ...x, ...p, id: x.id, type: x.type });
+              if (x.id === movementId) return clean({ ...x, ...redate, ...p, id: x.id, type: x.type });
               if (m.transferId && x.transferId === m.transferId) {
-                return { ...x, ...(p.amount !== undefined ? { amount: p.amount } : {}), ...(p.date ? { date: p.date } : {}) };
+                return { ...x, ...(p.amount !== undefined ? { amount: p.amount } : {}), ...(p.date ? { date: p.date, ...redate } : {}) };
               }
               return x;
             }),
@@ -147,15 +150,16 @@ export const useCaixinhaStore = create<CaixinhaState>()(
       transfer: (fromId, toId, amount, date) => {
         if (fromId === toId || amount <= 0) return;
         const transferId = nanoid();
+        const time = timeFor(date);
         const to = get().caixinhas.find((c) => c.id === toId);
         const from = get().caixinhas.find((c) => c.id === fromId);
         if (!to || !from) return;
         set((s) => ({
           caixinhas: s.caixinhas.map((c) => {
             // i18n-ignore: stored data (a note/name saved in the shared document), not UI text
-            if (c.id === fromId) return { ...c, movements: [...c.movements, { id: nanoid(), type: 'withdrawal', date, amount, transferId, note: `Movido para ${to.name}` }] };
+            if (c.id === fromId) return { ...c, movements: [...c.movements, { id: nanoid(), type: 'withdrawal', date, time, amount, transferId, note: `Movido para ${to.name}` }] };
             // i18n-ignore: stored data (a note/name saved in the shared document), not UI text
-            if (c.id === toId) return { ...c, movements: [...c.movements, { id: nanoid(), type: 'deposit', date, amount, transferId, note: `Vindo de ${from.name}` }] };
+            if (c.id === toId) return { ...c, movements: [...c.movements, { id: nanoid(), type: 'deposit', date, time, amount, transferId, note: `Vindo de ${from.name}` }] };
             return c;
           }),
         }));
@@ -166,7 +170,7 @@ export const useCaixinhaStore = create<CaixinhaState>()(
             ...c,
             movements: [
               ...c.movements.filter((m) => !(m.type === 'payment' && m.entryId === entryId)),
-              ...(amount > 0 ? [{ id: nanoid(), type: 'payment' as const, amount, date, entryId, note }] : []),
+              ...(amount > 0 ? [{ id: nanoid(), type: 'payment' as const, amount, date, time: timeFor(date), entryId, note }] : []),
             ],
           })),
         })),
@@ -205,7 +209,7 @@ export const useCaixinhaStore = create<CaixinhaState>()(
               }
               if (share > 0 && share < m.amount) {
                 movements.push({ ...m, amount: m.amount - share, forEntryIds: others });
-                movements.push({ id: nanoid(), type: 'deposit', date: m.date, amount: share, note: m.note, purchaseEntryId: entryId });
+                movements.push({ id: nanoid(), type: 'deposit', date: m.date, time: m.time, amount: share, note: m.note, purchaseEntryId: entryId });
               } else {
                 movements.push({ ...m, forEntryIds: others });
               }
@@ -238,7 +242,7 @@ export const useCaixinhaStore = create<CaixinhaState>()(
             closedAt: date,
             movements: balance > 0
               // i18n-ignore: stored data (a note/name saved in the shared document), not UI text
-              ? [...x.movements, { id: nanoid(), type: 'withdrawal', date, amount: balance, note: 'Sobra resgatada ao encerrar' }]
+              ? [...x.movements, { id: nanoid(), type: 'withdrawal', date, time: timeFor(date), amount: balance, note: 'Sobra resgatada ao encerrar' }]
               : x.movements,
           })),
         }));

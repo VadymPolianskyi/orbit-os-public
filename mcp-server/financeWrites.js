@@ -25,6 +25,7 @@ function view(e) {
     paidBRL: reais(e.actualAmount),
     paid: !!e.isPaid,
     paidDate: e.paidDate,
+    paidTime: e.paidTime,
     dueDay: e.dueDayOfMonth,
     currency: e.currency,
     nativePlanned: e.currency ? reais(e.nativePlannedAmount) : undefined,
@@ -79,6 +80,7 @@ function addSpending(data, input, personId, { today, people }) {
     actualAmount: amount,
     isPaid: true,
     paidDate: input.date,
+    paidTime: input.time,
     isQuickExpense: true,
     comment: input.comment,
   });
@@ -174,14 +176,14 @@ function unpayEntry(data, { entryId }, { today } = {}) {
   const returned = C.returnCaixinhaPayments(data, e.id);
   C.undoAdvance(data, e);
   e.isPaid = false;
-  for (const k of ['actualAmount', 'paidDate', 'nativePaidAmount', 'paidFromWallet']) delete e[k];
+  for (const k of ['actualAmount', 'paidDate', 'paidTime', 'nativePaidAmount', 'paidFromWallet']) delete e[k];
   if (wasOnCard && today) C.followFaturas(data, today);
   return { unpaid: view(e), returnedToCaixinhasBRL: returned ? reais(returned) : undefined };
 }
 
 /** Edits an entry; a one-off spending's card, parcelas or wallet follow the change. */
 function updateEntry(data, input, { today, people } = {}) {
-  const { entryId, name, amountBRL, categoryId, subcategoryId, month, dueDay, comment, paidDate, addedBy } = input;
+  const { entryId, name, amountBRL, categoryId, subcategoryId, month, dueDay, comment, paidDate, paidTime, addedBy } = input;
   const e = findEntry(data, entryId);
   if (e.refundOf) throw new InputError(`"${e.name}" is an estorno (refund): change it in Finança, or delete it with finance_delete_entry`);
   const source = input.paidWith || input.creditCardId || input.installments || input.walletPerson;
@@ -215,6 +217,11 @@ function updateEntry(data, input, { today, people } = {}) {
     e.paidDate = paidDate;
     // A one-off spending belongs to the month it was made in.
     if (e.isQuickExpense && !month) Object.assign(e, parseYm(paidDate));
+  }
+  if (paidTime !== undefined) {
+    if (!e.paidDate) throw new InputError('paidTime is only for a paid entry');
+    if (paidTime === null) delete e.paidTime;
+    else e.paidTime = paidTime;
   }
   let detached;
   if (month) {

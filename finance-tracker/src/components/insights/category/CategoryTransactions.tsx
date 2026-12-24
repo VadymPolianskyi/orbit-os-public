@@ -222,6 +222,7 @@ export function CategoryTransactions({ txns, months, average, subName, filters, 
                         </div>
                         <span className="w-12 flex-shrink-0 text-xs text-slate-400 dark:text-slate-500 tabular-nums">
                           {e.paidDate ? shortDate(e.paidDate) : e.dueDayOfMonth ? t('insights.tx.day', { n: e.dueDayOfMonth }) : '—'}
+                          {e.paidDate && e.paidTime && <span className="block text-[11px]">{e.paidTime}</span>}
                         </span>
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center gap-1.5 min-w-0">

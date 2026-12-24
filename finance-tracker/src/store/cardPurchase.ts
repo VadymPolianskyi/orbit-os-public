@@ -31,6 +31,8 @@ export interface CardPurchaseInput {
   subcategoryId?: string;
   amount: number; // centavos, the whole purchase
   date: string; // ISO yyyy-mm-dd, the day of the purchase
+  /** 'HH:MM'; undefined = unknown. Left out, the store decides (now, when the date is today). */
+  time?: string;
   creditCardId?: string;
   installments: number; // 1 = à vista
 }
@@ -67,6 +69,7 @@ export function saveCardPurchase(input: CardPurchaseInput, existing?: MonthlyEnt
     plannedAmount: input.amount,
     actualAmount: input.amount,
     paidDate: input.date,
+    ...('time' in input ? { paidTime: input.time } : {}),
     dueDayOfMonth: d,
     year: y,
     month: m,

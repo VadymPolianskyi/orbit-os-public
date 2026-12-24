@@ -283,7 +283,7 @@ function Row({ r, onOpen, category, card }: {
             {r.addedBy && <AddedByBadge personId={r.addedBy} />}
           </span>
           <span className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 min-w-0">
-            <span className="shrink-0">{kindLabel(r)}</span>
+            <span className="shrink-0 tabular-nums">{r.time ? `${r.time} · ` : ''}{kindLabel(r)}</span>
             {category && (
               <span className="inline-flex items-center gap-1 truncate">
                 · <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ background: category.color }} />

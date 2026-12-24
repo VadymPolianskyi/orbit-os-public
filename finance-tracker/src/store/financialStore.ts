@@ -15,6 +15,7 @@ import { useVehicleStore } from './vehicleStore';
 import { useCaixinhaStore } from './caixinhaStore';
 import { normalizeName } from '../utils/normalizeName';
 import { getTodayISO } from '../utils/dateUtils';
+import { timeFor } from '../utils/entryTime';
 import { TAX_TYPES, predictTaxAmount } from '../selectors/taxSelectors';
 import { canRefund, refundableAmount } from '../selectors/refundSelectors';
 import { templateMonthAmount } from '../selectors/recurringDebtSelectors';
@@ -223,12 +224,20 @@ export const useFinancialStore = create<FinancialState>()(
         // caller already says. Generated entries go through the generators, not here.
         // A form that passes `addedBy: undefined` on purpose means "comum" (nobody's).
         const addedBy = 'addedBy' in e ? e.addedBy : currentPersonId() ?? undefined;
-        set((s) => ({ entries: [...s.entries, addedBy ? { ...e, id, addedBy } : { ...e, id }] }));
+        // Logged as it happens: keep the time, unless the caller gives one (or says it's unknown).
+        const paidTime = 'paidTime' in e ? e.paidTime : e.isPaid ? timeFor(e.paidDate) : undefined;
+        const created = { ...e, id, ...(addedBy ? { addedBy } : {}), ...(paidTime ? { paidTime } : {}) };
+        set((s) => ({ entries: [...s.entries, created] }));
         return id;
       },
       updateEntry: (id, e) => {
         set((s) => ({
-          entries: s.entries.map((x) => (x.id === id ? { ...x, ...e } : x)),
+          entries: s.entries.map((x) => {
+            if (x.id !== id) return x;
+            // The time belongs to the old date: a new date without its own time drops it.
+            const redated = 'paidDate' in e && e.paidDate !== x.paidDate && !('paidTime' in e);
+            return { ...x, ...e, ...(redated ? { paidTime: timeFor(e.paidDate) } : {}) };
+          }),
         }));
         const follows = REFUND_FOLLOWS.filter((k) => k in e);
         if (follows.length > 0 && get().entries.some((x) => x.refundOf === id)) {
@@ -349,6 +358,7 @@ export const useFinancialStore = create<FinancialState>()(
                   ...x,
                   isPaid: nowPaid,
                   paidDate: nowPaid ? (paidDate ?? getTodayISO()) : undefined,
+                  paidTime: nowPaid ? timeFor(paidDate ?? getTodayISO()) : undefined,
                   actualAmount: nowPaid ? (actualAmount ?? x.plannedAmount) : undefined,
                   nativePaidAmount: nowPaid && x.currency ? x.nativePlannedAmount : undefined,
                   // A planned payment made from someone's wallet stops being one when un-paid.
@@ -378,6 +388,7 @@ export const useFinancialStore = create<FinancialState>()(
                   isPaid,
                   actualAmount: cumulative,
                   paidDate: paidDate ?? getTodayISO(),
+                  paidTime: timeFor(paidDate ?? getTodayISO()),
                   ...(foreign ? { nativePaidAmount: nativeCumulative } : {}),
                 }
               : x
@@ -445,7 +456,7 @@ export const useFinancialStore = create<FinancialState>()(
         get().undoAdvance(id);
         set((s) => ({
           entries: s.entries.filter((x) => x.refundOf !== id || !before || !dropsRefunds(before)).map((x) =>
-            x.id === id ? { ...x, isPaid: false, actualAmount: undefined, paidDate: undefined, nativePaidAmount: undefined, paidFromWallet: x.isQuickExpense ? x.paidFromWallet : undefined } : x
+            x.id === id ? { ...x, isPaid: false, actualAmount: undefined, paidDate: undefined, paidTime: undefined, nativePaidAmount: undefined, paidFromWallet: x.isQuickExpense ? x.paidFromWallet : undefined } : x
           ),
         }));
       },

@@ -30,6 +30,7 @@ import { RefundBadge } from '../components/refund/RefundBadge';
 import { AddedByBadge } from '../components/shared/AddedByBadge';
 import { AddedByFilter } from '../components/shared/AddedByFilter';
 import { filterByAddedBy } from '../utils/addedBy';
+import { newestFirst } from '../utils/entryTime';
 import { t } from '../i18n';
 import { personName } from '../sync/people';
 import { AvulsoBudgetStrip } from '../components/dashboard/AvulsoBudgetStrip';
@@ -119,7 +120,7 @@ export function Spending() {
         return searchWords.every((w) => haystack.includes(w));
       })
     : quickThisMonth;
-  const recent = [...listSource].sort((a, b) => (b.paidDate ?? '').localeCompare(a.paidDate ?? ''));
+  const recent = newestFirst(listSource, (e) => ({ date: e.paidDate ?? '', time: e.paidTime }));
 
   const categoryRecent = filterCategoryId
     ? recent.filter((e) => e.categoryId === filterCategoryId)
@@ -352,8 +353,10 @@ export function Spending() {
                                     );
                                   })()}
                                 </div>
-                                {e.subcategoryId && (
-                                  <div className="text-xs text-slate-400 dark:text-slate-500 truncate">{subcategoryName(e.subcategoryId)}</div>
+                                {(e.paidTime || e.subcategoryId) && (
+                                  <div className="text-xs text-slate-400 dark:text-slate-500 truncate tabular-nums">
+                                    {[e.paidTime, e.subcategoryId && subcategoryName(e.subcategoryId)].filter(Boolean).join(' · ')}
+                                  </div>
                                 )}
                               </div>
                               <span className={`text-sm font-medium flex-shrink-0 ${e.refundOf ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}`}>{formatBRL(e.actualAmount ?? e.plannedAmount)}</span>

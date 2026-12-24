@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import { guardedStorage } from '../utils/guardedStorage';
 import { nanoid } from './nanoid';
+import { timeFor } from '../utils/entryTime';
 import type { SavingGoal, MonthlySaving, SavingMovement, SavingsTarget } from '../types';
 
 /** Deposits minus withdrawals — the one place the sign convention lives. */
@@ -158,7 +159,7 @@ export const useSavingsStore = create<SavingsState>()(
       },
 
       addSavingMovement: (year, month, goalId, movement) => {
-        const created: SavingMovement = { ...movement, id: nanoid() };
+        const created: SavingMovement = { time: timeFor(movement.date), ...movement, id: nanoid() };
         set((s) => {
           const existing = s.monthlySavings.find((x) => x.year === year && x.month === month && x.goalId === goalId);
           const prior = existing?.movements ?? [];

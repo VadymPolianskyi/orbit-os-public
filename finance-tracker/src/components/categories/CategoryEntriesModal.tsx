@@ -5,6 +5,7 @@ import { RefundBadge } from '../refund/RefundBadge';
 import { useEntryEditor, nextMonthOf } from '../budget/useEntryEditor';
 import { useFinancialStore } from '../../store/financialStore';
 import { formatBRL, monthName, monthNameFull } from '../../utils/formatters';
+import { newestFirst } from '../../utils/entryTime';
 import type { MonthlyEntry } from '../../types';
 import { t } from '../../i18n';
 
@@ -29,7 +30,7 @@ interface Props {
   onClose: () => void;
 }
 
-function sortKey(e: MonthlyEntry): string {
+function dateOf(e: MonthlyEntry): string {
   if (e.paidDate) return e.paidDate;
   return `${e.year}-${String(e.month).padStart(2, '0')}-${String(e.dueDayOfMonth ?? 1).padStart(2, '0')}`;
 }
@@ -38,15 +39,16 @@ export function CategoryEntriesModal({ target, onClose }: Props) {
   const entries = useFinancialStore((s) => s.entries);
   const editor = useEntryEditor();
 
-  const matching = entries
-    .filter(
+  const matching = newestFirst(
+    entries.filter(
       (e) =>
         e.categoryId === target.categoryId &&
         (target.subcategoryId === undefined || e.subcategoryId === target.subcategoryId) &&
         (target.year === undefined || e.year === target.year) &&
         (target.month === undefined || e.month === target.month)
-    )
-    .sort((a, b) => sortKey(b).localeCompare(sortKey(a)));
+    ),
+    (e) => ({ date: dateOf(e), time: e.paidTime }),
+  );
 
   return (
     <>
@@ -66,6 +68,11 @@ export function CategoryEntriesModal({ target, onClose }: Props) {
                     <span className="text-amber-500 dark:text-amber-400 font-medium">{t('bcat.oneOff')}</span>
                   ) : (
                     e.paidDate ? formatShortDate(e.paidDate) : `${monthName(e.month)}/${e.year}`
+                  )}
+                  {e.paidDate && (e.isQuickExpense || e.paidTime) && (
+                    <span className="block tabular-nums">
+                      {[e.isQuickExpense && formatShortDate(e.paidDate).slice(0, 5), e.paidTime].filter(Boolean).join(' ')}
+                    </span>
                   )}
                 </span>
                 <div className="flex-1 min-w-0 flex items-center gap-1.5">

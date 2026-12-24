@@ -9,6 +9,7 @@ const fw = require('./fitnessWrites');
 const fp = require('./fitnessPlan');
 const gw = require('./goalsWrites');
 const fwr = require('./financeWrites');
+const { withTimes } = require('./financeTimes');
 const fm = require('./financeManage');
 const fuel = require('./fuel');
 const iw = require('./investmentWrites');
@@ -22,6 +23,7 @@ const { taxReference } = require('./market');
 
 const MONTH_OR_DAY = /^\d{4}-\d{2}(-\d{2})?$/;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
+const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 const range = {
   from: z.string().regex(MONTH_OR_DAY).optional().describe('First month or day, inclusive: YYYY-MM or YYYY-MM-DD'),
   to: z.string().regex(MONTH_OR_DAY).optional().describe('Last month or day, inclusive: YYYY-MM or YYYY-MM-DD'),
@@ -42,6 +44,11 @@ const fail = (message) => ({ isError: true, content: [{ type: 'text', text: mess
 /** Today in the household's timezone, for default dates. */
 function today(tz = 'America/Sao_Paulo') {
   return new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+}
+
+/** The time now (HH:MM) in the household's timezone. */
+function timeNow(tz = 'America/Sao_Paulo') {
+  return new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date());
 }
 
 function buildServer({ backends, person, scopes, people }) {
@@ -87,7 +94,8 @@ function buildServer({ backends, person, scopes, people }) {
   const doc = async (app, scope, as = person.id) => (await backends.readDoc(as, app, scope)).data;
   const fitnessWrite = (a, fn) => backends.updateDoc(actor(a), 'fitness', actor(a), fn);
   const goalsWrite = (a, fn) => backends.updateDoc(actor(a), 'goals', actor(a), fn);
-  const financeWrite = (fn) => backends.updateDoc(person.id, 'finance', 'shared', fn);
+  const financeWrite = (fn) =>
+    backends.updateDoc(person.id, 'finance', 'shared', (data) => withTimes(data, fn, { date: today(), time: timeNow() }));
   const investmentWrite = (fn) => backends.updateDoc(person.id, 'investment', 'shared', fn);
   /** Today, as the ported rules take it. */
   const now = () => {
@@ -491,6 +499,7 @@ function buildServer({ backends, person, scopes, people }) {
         categoryId: z.string(),
         subcategoryId: z.string().optional(),
         date: z.string().regex(DAY).optional().describe('YYYY-MM-DD, default today'),
+        time: z.string().regex(TIME).optional().describe('HH:MM (24h) it was spent. Default: now, when the date is today'),
         comment: z.string().max(1000).optional(),
         ...paySource(people),
       },
@@ -868,7 +877,7 @@ function buildServer({ backends, person, scopes, people }) {
     'finance_update_entry',
     {
       title: 'Finança: edit an entry',
-      description: 'Changes an entry\'s name, amount, category/subcategory, month, due day, comment, paid date or who added it. For a one-off spending also how it was paid (paidWith, creditCardId, installments, walletPerson); its parcelas and faturas follow. null clears subcategoryId, dueDay or comment.',
+      description: 'Changes an entry\'s name, amount, category/subcategory, month, due day, comment, paid date and time or who added it. For a one-off spending also how it was paid (paidWith, creditCardId, installments, walletPerson); its parcelas and faturas follow. null clears subcategoryId, dueDay or comment.',
       inputSchema: {
         entryId: z.string(),
         name: z.string().min(1).max(200).optional(),
@@ -879,6 +888,7 @@ function buildServer({ backends, person, scopes, people }) {
         dueDay: z.number().int().min(1).max(31).nullable().optional(),
         comment: z.string().max(1000).nullable().optional(),
         paidDate: ymd.optional(),
+        paidTime: z.string().regex(TIME).nullable().optional().describe('HH:MM (24h) of paidDate; null = unknown'),
         addedBy: z.enum(personIds).optional(),
         ...paySource(people),
       },

@@ -137,6 +137,11 @@ ShoppingItem      id/name/categoryId/subcategoryId?/estimate (centavos)
 
 Finança's data is **shared** by Vadym and Joyce through `sync-server` (root `CLAUDE.md`
 § Accounts and sync; `src/sync/appSync.ts`, keys = every store below).
+- **Time of day**: `MonthlyEntry.paidTime` (and `time` on caixinha and Poupança movements), `'HH:MM'`, set by the
+  stores when something is logged on the day it happens (`utils/entryTime.ts` → `timeFor`); unset for a past day
+  and for everything logged before times existed. "Registrar gasto" and the entry form can change it. Lists by
+  day use `newestFirst`: timed rows newest first, then untimed ones, last logged first. mcp-server mirrors it
+  in `financeTimes.js`.
 - `MonthlyEntry.addedBy` is the person id of who added it. `financialStore.addEntry` sets it
   from `currentPersonId()` (`src/sync/people.ts`), so every creation path (MonthDetail,
   `useEntryEditor`, Registrar gasto / `cardPurchase.ts`, `vehicleBudgetLink.ts`) gets it.
