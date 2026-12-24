@@ -18,6 +18,7 @@ import { monthResto, unplannedBudgetPlan, dailyExpectedVsActual } from '../selec
 import type { MonthlyEntry } from '../types';
 import { useCaixinhaFlow } from '../hooks/useCaixinhaFlow';
 import { CaixinhasStrip } from '../components/caixinhas/CaixinhasStrip';
+import { PlanStrip } from '../components/plan/PlanStrip';
 import { AdvisorStrip } from '../components/advisor/AdvisorStrip';
 import { t } from '../i18n';
 import { lazyChart } from '../shell/lazyChart';
@@ -159,6 +160,8 @@ export function Dashboard() {
           <UnplannedBudgetCard plan={unplannedPlan} hasSalary={resto.hasSalary} />
         </div>
       )}
+
+      <PlanStrip year={year} month={month} className="mt-5" />
 
       {isCurrentMonth && <AdvisorStrip />}
 

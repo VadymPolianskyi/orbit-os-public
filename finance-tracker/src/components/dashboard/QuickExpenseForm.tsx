@@ -5,6 +5,7 @@ import { RefundModal } from '../refund/RefundModal';
 import { canRefund, refundedAmount } from '../../selectors/refundSelectors';
 import { Modal } from '../shared/Modal';
 import { AmountInput } from '../shared/AmountInput';
+import { LimitHint } from '../plan/LimitHint';
 import { useCategoryStore } from '../../store/categoryStore';
 import { useFinancialStore } from '../../store/financialStore';
 import { WhoSpentPicker } from '../shared/WhoSpentPicker';
@@ -311,6 +312,17 @@ export function QuickExpenseForm({ onClose, entry, initial, onSaved }: Props) {
             </select>
           </div>
         </div>
+
+        {date && (
+          // In parcelas nothing counts today: each fatura carries one, from the first on.
+          <LimitHint
+            month={parcelado && firstParcel ? firstParcel : { year: Number(date.slice(0, 4)), month: Number(date.slice(5, 7)) }}
+            categoryId={categoryId}
+            subcategoryId={subcategoryId}
+            amount={parcelado ? parcela : amount}
+            entry={entry}
+          />
+        )}
 
         <WhoSpentPicker value={addedBy} onChange={setAddedBy} />
 

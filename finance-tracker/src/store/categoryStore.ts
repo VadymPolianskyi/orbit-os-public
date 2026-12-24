@@ -6,7 +6,8 @@ import { nanoid } from './nanoid';
 import { useFinancialStore } from './financialStore';
 import { useTemplateStore } from './templateStore';
 import { useInstallmentStore } from './installmentStore';
-import type { Category, Subcategory } from '../types';
+import { withLimit, type LimitChange } from '../selectors/categoryPlan';
+import type { Category, CategoryLimit, Subcategory } from '../types';
 
 // A category/subcategory that's still referenced anywhere can't be deleted —
 // checked across every place a categoryId/subcategoryId is stored, not just
@@ -166,6 +167,13 @@ const SEED_SUBCATEGORIES: Subcategory[] = [
 interface CategoryState {
   categories: Category[];
   subcategories: Subcategory[];
+  /**
+   * Plano por categoria. In this store, not one of its own, so that deleting a category takes its
+   * limits along, and a tab still running an older build (which keeps fields it doesn't know, but
+   * drops a storage key it doesn't know) can't wipe them when it saves.
+   */
+  categoryLimits: CategoryLimit[];
+  setCategoryLimit: (change: LimitChange) => void;
   addCategory: (c: Omit<Category, 'id'>) => string;
   updateCategory: (id: string, c: Partial<Category>) => void;
   // Returns false (and deletes nothing) if any transaction, planned entry,
@@ -184,6 +192,9 @@ export const useCategoryStore = create<CategoryState>()(
     (set, get) => ({
       categories: SEED_CATEGORIES,
       subcategories: SEED_SUBCATEGORIES,
+      categoryLimits: [],
+
+      setCategoryLimit: (change) => set((s) => ({ categoryLimits: withLimit(s.categoryLimits, change) })),
 
       addCategory: (c) => {
         const id = nanoid();
@@ -199,6 +210,7 @@ export const useCategoryStore = create<CategoryState>()(
         set((s) => ({
           categories: s.categories.filter((x) => x.id !== id),
           subcategories: s.subcategories.filter((x) => x.categoryId !== id),
+          categoryLimits: s.categoryLimits.filter((x) => x.categoryId !== id),
         }));
         return true;
       },
@@ -215,7 +227,10 @@ export const useCategoryStore = create<CategoryState>()(
       deleteSubcategory: (id) => {
         const sub = get().subcategories.find((x) => x.id === id);
         if (!sub || isCategoryInUse(sub.categoryId, sub.id)) return false;
-        set((s) => ({ subcategories: s.subcategories.filter((x) => x.id !== id) }));
+        set((s) => ({
+          subcategories: s.subcategories.filter((x) => x.id !== id),
+          categoryLimits: s.categoryLimits.filter((x) => x.subcategoryId !== id),
+        }));
         return true;
       },
 

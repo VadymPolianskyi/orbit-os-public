@@ -28,8 +28,9 @@ import a_wallet from './dict/a-wallet';
 import a_refund from './dict/a-refund';
 import c_planning from './dict/c-planning';
 import c_advisor from './dict/c-advisor';
+import c_limits from './dict/c-limits';
 
-export const DICT_PARTS = { common, ai, sync, b_dates, a_garage, a_caixinhas, a_budget, a_insights, a_dashboard, a_savings, a_layout, b_backup, b_report, b_templates, b_payments, b_spending, b_categories, b_debts, b_shopping, b_taxes, b_forms, b_ledger, a_wallet, a_refund, c_planning, c_advisor };
+export const DICT_PARTS = { common, ai, sync, b_dates, a_garage, a_caixinhas, a_budget, a_insights, a_dashboard, a_savings, a_layout, b_backup, b_report, b_templates, b_payments, b_spending, b_categories, b_debts, b_shopping, b_taxes, b_forms, b_ledger, a_wallet, a_refund, c_planning, c_advisor, c_limits };
 
 const parts = Object.values(DICT_PARTS);
 type Parts = (typeof DICT_PARTS)[keyof typeof DICT_PARTS];

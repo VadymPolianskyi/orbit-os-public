@@ -49,6 +49,53 @@ function saveItem(data, { itemId, name, categoryId, subcategoryId, estimateBRL, 
   return { [itemId ? 'updated' : 'added']: itemView(x) };
 }
 
+/**
+ * Where an item is probably filed: as the same thing was last time, on the list or in the
+ * budget (the app's QuickAddBar guess); otherwise in "Outros".
+ */
+function guessItem(data, name) {
+  const { categories = [], subcategories = [] } = st(data, 'finance-categories');
+  const known = (x) => categories.some((c) => c.id === x.categoryId);
+  const past = [...itemsState(data).items].reverse().find((x) => norm(x.name) === norm(name) && known(x));
+  const entry = !past && (st(data, 'finance-entries').entries || []).filter((e) => norm(e.name) === norm(name) && known(e)).sort((a, b) => (b.year - a.year) * 12 + b.month - a.month)[0];
+  const hit = past || entry;
+  const other = categories.find((c) => c.id === 'cat-outros') || categories.find((c) => norm(c.name) === 'outros');
+  if (!hit && !other) throw new InputError(`"${name}" needs a categoryId (finance_reference)`);
+  const sub = hit && subcategories.find((s) => s.id === hit.subcategoryId && s.categoryId === hit.categoryId);
+  return { categoryId: hit ? hit.categoryId : other.id, subcategoryId: sub?.id, estimate: past ? past.actualAmount ?? past.estimate : undefined, fallback: !hit };
+}
+
+/** Several things to buy, a name being enough; one already open on the list is not added again. */
+function addItems(data, { items }, date) {
+  const s = itemsState(data);
+  const names = new Map((st(data, 'finance-categories').categories || []).map((c) => [c.id, c.name]));
+  const added = [];
+  const alreadyThere = [];
+  for (const i of items) {
+    if (!i.name.trim()) throw new InputError('an item needs a name');
+    const open = s.items.find((x) => x.status === 'open' && norm(x.name) === norm(i.name));
+    if (open) {
+      alreadyThere.push(itemView(open));
+      continue;
+    }
+    if (i.subcategoryId && !i.categoryId) throw new InputError(`"${i.name}": subcategoryId needs its categoryId`);
+    const g = i.categoryId ? { ...guessKnown(s, i.name), categoryId: i.categoryId, subcategoryId: i.subcategoryId } : guessItem(data, i.name);
+    const estimateBRL = i.estimateBRL ?? reais(g.estimate) ?? 0;
+    const { added: x } = saveItem(data, { name: i.name, categoryId: g.categoryId, subcategoryId: g.subcategoryId, estimateBRL, priority: i.priority, note: i.note, link: i.link, boughtDate: date });
+    added.push(compact({ ...x, category: names.get(g.categoryId), categoryGuessed: i.categoryId ? undefined : true, categoryUnknown: g.fallback, estimateMissing: estimateBRL === 0 || undefined, estimateFromLastTime: (i.estimateBRL === undefined && g.estimate > 0) || undefined }));
+  }
+  return compact({
+    note: 'categoryUnknown (filed under Outros) and estimateMissing can be fixed with finance_save_shopping_item (itemId): a category and an estimate are what let the item count in a plan (finance_category_plan).',
+    added,
+    alreadyOnTheList: alreadyThere.length ? alreadyThere : undefined,
+  });
+}
+/** The price paid last time, for an item whose category is given. */
+function guessKnown(s, name) {
+  const past = [...s.items].reverse().find((x) => norm(x.name) === norm(name));
+  return { estimate: past ? past.actualAmount ?? past.estimate : undefined };
+}
+
 /** Bought now: closes the item and logs the spending that paid for it, linked. */
 function buyItem(data, { itemId, paidBRL, date, ...source }, personId, ctx) {
   const x = byId(itemsState(data).items, itemId, 'shopping item', 'finance_shopping');
@@ -389,4 +436,4 @@ function deleteExpense(data, id, alsoInBudget, ctx) {
   return { deleted: expenseView(e), budgetEntry: entry ? (alsoInBudget ? 'deleted too' : `kept (${entry})`) : undefined };
 }
 
-module.exports = { PRIORITIES, shoppingView, saveItem, buyItem, deleteItem, EXPENSE_TYPES, garageView, saveVehicle, deleteVehicle, saveExpense, deleteExpense };
+module.exports = { PRIORITIES, shoppingView, addItems, saveItem, buyItem, deleteItem, EXPENSE_TYPES, garageView, saveVehicle, deleteVehicle, saveExpense, deleteExpense };

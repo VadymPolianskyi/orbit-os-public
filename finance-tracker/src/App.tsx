@@ -11,6 +11,7 @@ import { AppRoutes } from './shell/AppRoutes';
 const Dashboard = lazyPage(() => import('./pages/Dashboard'), 'Dashboard');
 const Transactions = lazyPage(() => import('./pages/Transactions'), 'Transactions');
 const Budget = lazyPage(() => import('./pages/Budget'), 'Budget');
+const CategoryPlan = lazyPage(() => import('./pages/CategoryPlan'), 'CategoryPlan');
 const Categories = lazyPage(() => import('./pages/Categories'), 'Categories');
 const Payments = lazyPage(() => import('./pages/Payments'), 'Payments');
 const Debts = lazyPage(() => import('./pages/Debts'), 'Debts');
@@ -38,6 +39,7 @@ export default function App() {
           <Route path="extrato" element={<Navigate to="/spending?view=all" replace />} />
           <Route path="shopping" element={<Shopping />} />
           <Route path="budget" element={<Budget />} />
+          <Route path="plan" element={<CategoryPlan />} />
           <Route path="categories" element={<Categories />} />
           <Route path="payments" element={<Payments />} />
           <Route path="debts" element={<Debts />} />

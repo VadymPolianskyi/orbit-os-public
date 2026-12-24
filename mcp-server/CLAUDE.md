@@ -32,6 +32,7 @@ npm test       # vitest + supertest; fake backends, no ports
 | `financeSetup.js` | Categories, credit cards, installment plans, lessons, caixinhas, Poupança (wallets, goals, plan, movements) and their deletes |
 | `financeLists.js` | Shopping list and Garagem (costs, km, revisions, consumption, expenses read live from the budget) |
 | `financeInsights.js` | `finance_debts`, `finance_budget`, `finance_plans`: ports of finance-tracker's `debtSelectors.ts`, `recurringDebtSelectors.ts`, `categorySpend.ts` (`spendCounter`) (keep in step) |
+| `financePlan.js` | Plano por categoria: `finance_category_plan`, `finance_set_category_plan`, and what a new spending leaves in its plan (`categoryPlan` in the answers). Port of finance-tracker's `categoryPlan.ts` (keep in step) |
 | `financeManage.js` | Debts (`finance-debts`), recurring bills (`finance-templates`, mirrors `updateTemplate` + `syncTemplateEntries` but never touches paid entries or past months), and `finance_taxes` (port of `taxSelectors.ts`: DAS by income month, paid the next month) |
 | `fuel.js` | Car fuel (Garagem): `finance_fuel` / `finance_log_fuel` / `_update_fuel` / `_delete_fuel`. Ports of finance-tracker's `fuelEconomy`, the budget feed's fuel rows and `saveVehicleExpense` (keep in step) |
 | `investmentWrites.js` | `investment_assets`, `investment_holdings` (from the transaction log), asset writes, a single transaction |
@@ -90,7 +91,8 @@ can't be undone carry `destructiveHint`.
 | Finança: Carteiras | `finance_wallet` | `send_to_wallet`, `return_from_wallet`, `add_wallet_earning`; spend with `add_spending` + `paidWith: wallet` |
 | Finança: cards, plans | `finance_cards`, `finance_plans`, `finance_lessons`, `finance_debts`, `finance_taxes` | `save_card`, `save_installment_plan`, `add_recurring`, `update_recurring`, `set_lessons`, `add_debt` / `update_debt` / `delete_debt` |
 | Finança: caixinhas, Poupança | `finance_caixinhas`, `finance_savings` | `save_caixinha`, `caixinha_guardar` / `resgatar` / `transfer` / `update_movement` / `delete_movement`, `save_savings_wallet`, `save_savings_goal`, `plan_savings`, `add_savings_movement` |
-| Finança: Compras, Garagem | `finance_shopping`, `finance_garage` | `save_shopping_item`, `buy_shopping_item`, `save_vehicle`, `save_vehicle_expense` |
+| Finança: Plano por categoria | `finance_category_plan` | `set_category_plan` (several at once) |
+| Finança: Compras, Garagem | `finance_shopping`, `finance_garage` | `add_to_shopping_list` (names are enough), `save_shopping_item`, `buy_shopping_item`, `save_vehicle`, `save_vehicle_expense` |
 | Finança: setup | `finance_reference` | `save_category`, `save_subcategory`, `move_category`; `finance_delete {kind, id}` deletes everything that has no delete tool of its own |
 | Investments | `investment_reference`, `_transactions`, `_history`, `_income`, `_assets`, `_holdings`, `_wallet_returns`; `market_rates`, `market_quote`, `tax_reference` | `add_transaction` (`settleCash`, `commission`, `stablecoinAssetId` book the other legs), `update_transaction`, `transfer`, `reassign_wallet`, `save_wallet`, `save_caixinha`, `add_asset`, `update_asset`, `set_staking`, `save_income`, `investment_delete {kind, id}` |
 | Fitness | `fitness_log`, `fitness_profile`, `fitness_check_food` | food, workouts, body (log / update / delete), `log_recipe`, `save_recipe`, `save_supplement`, plan, targets, profile, goals |
@@ -122,6 +124,11 @@ their next 10 s poll. A refused change throws before the PUT, so nothing is half
 - **Refused, with the tool to use instead**: editing a parcela (its plan), changing the amount of a bill
   paid per lesson (`finance_set_lessons`), deleting a category in use (`finance_move_category`).
 - **Recurring bills**: paid entries and past months are never touched. Lessons set the amount of each month.
+- **Plan by category**: a ceiling, never a refusal. `add_spending`, `add_planned` and `buy_shopping_item`
+  answer with `categoryPlan` (what is left, or how much over). Past months can't be changed. The plan's
+  answer brings the open shopping list per category, beside the figures and never inside them.
+- **Shopping list**: `finance_add_to_shopping_list` guesses the category and estimate from the last time
+  the item was on the list or bought, else "Outros"; an item already open is not added twice.
 - **Debts**: own currency (a payment without `nativePaidAmount` is converted at the rate actually paid and
   flagged); no live FX quote here, unlike the app.
 - **Salary receipt with `toInvestments`**: two documents. Finança is saved first; if Investments refuses,

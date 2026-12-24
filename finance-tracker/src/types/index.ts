@@ -586,3 +586,19 @@ export interface Caixinha {
   closedAt?: string;
   movements: CaixinhaMovement[];
 }
+
+/**
+ * Plano por categoria: how much the household wants to spend at most on a category (or on one
+ * of its subcategories) in a month. A row counts from its month on, until a later row changes
+ * it, so next month starts with this month's plan; an `onlyMonth` row counts in its month alone.
+ * Kept in categoryStore; read with selectors/categoryPlan.ts.
+ */
+export interface CategoryLimit {
+  id: string; // limitId(): one per category, month and kind, so two devices never double it
+  categoryId: string;
+  subcategoryId?: string;
+  from: string; // 'YYYY-MM'
+  onlyMonth?: boolean;
+  amount: number | null; // centavos; null = no limit (it ends the one before it)
+  note?: string;
+}
