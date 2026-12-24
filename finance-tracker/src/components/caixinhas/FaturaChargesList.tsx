@@ -10,6 +10,7 @@ const GROUPS: { kind: FaturaChargeKind; label: TKey }[] = [
   { kind: 'recorrente', label: 'caixinha.groupRecorrentes' },
   { kind: 'compra', label: 'caixinha.groupCompras' },
   { kind: 'outro', label: 'caixinha.groupOutros' },
+  { kind: 'estorno', label: 'refund.many' },
 ];
 
 function detail(c: FaturaCharge): string {

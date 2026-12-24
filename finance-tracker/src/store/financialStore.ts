@@ -16,6 +16,7 @@ import { useCaixinhaStore } from './caixinhaStore';
 import { normalizeName } from '../utils/normalizeName';
 import { getTodayISO } from '../utils/dateUtils';
 import { TAX_TYPES, predictTaxAmount } from '../selectors/taxSelectors';
+import { canRefund, refundableAmount } from '../selectors/refundSelectors';
 import { templateMonthAmount } from '../selectors/recurringDebtSelectors';
 
 /**
@@ -29,6 +30,33 @@ export function stableEntryId(base: string, entries: { id: string }[]): string {
 
 
 const creditOf = (e: MonthlyEntry) => (e.advanceCredits ?? []).reduce((s, c) => s + c.amount, 0);
+
+export interface RefundInput {
+  amount: number; // centavos, > 0
+  date: string; // YYYY-MM-DD, the day the money came back
+  comment?: string;
+}
+
+/** What an estorno shares with its purchase: edited there, it follows. */
+const REFUND_FOLLOWS = ['name', 'categoryId', 'subcategoryId', 'creditCardId', 'paidFromWallet', 'addedBy'] as const;
+
+function refundFields(purchase: MonthlyEntry | undefined, amount: number, r: RefundInput): Partial<MonthlyEntry> {
+  const [year, month, day] = r.date.split('-').map(Number);
+  const paid = purchase ? purchase.actualAmount ?? purchase.plannedAmount : 0;
+  return {
+    year, month, dueDayOfMonth: day, paidDate: r.date,
+    plannedAmount: -amount,
+    actualAmount: -amount,
+    comment: r.comment?.trim() || undefined,
+    // Paid in dollars: the dollars come back in the same proportion.
+    ...(purchase?.currency && purchase.nativePaidAmount && paid > 0
+      ? { currency: purchase.currency, nativePaidAmount: -Math.round((purchase.nativePaidAmount * amount) / paid) }
+      : {}),
+  };
+}
+
+/** Un-paid, a purchase has nothing to give back. A planned card charge exists ticked or not. */
+const dropsRefunds = (e: MonthlyEntry) => !e.creditCardId || !!e.paidOnCard;
 
 interface FinancialState {
   entries: MonthlyEntry[];
@@ -48,6 +76,14 @@ interface FinancialState {
    */
   salaryUSD: number;
   setSalaryUSD: (usdCents: number) => void;
+
+  /**
+   * Estorno: records money back from a purchase (selectors/refundSelectors.ts), all of it or
+   * part, on the day it came back. Never more than what is left to return. Null = not refundable.
+   */
+  refundEntry: (id: string, r: RefundInput) => string | null;
+  /** Changes an estorno's amount, date or note. */
+  updateRefund: (refundId: string, r: RefundInput) => void;
 
   // Entry CRUD
   addEntry: (e: Omit<MonthlyEntry, 'id'>) => string;
@@ -139,6 +175,7 @@ function isTrackedTaxEntry(entry: MonthlyEntry): boolean {
     .categories.find((c) => normalizeName(c.name) === normalizeName('Impostos'));
   return (
     !!impostos &&
+    !entry.refundOf &&
     entry.categoryId === impostos.id &&
     TAX_TYPES.some((t) => normalizeName(t) === normalizeName(entry.name))
   );
@@ -193,6 +230,34 @@ export const useFinancialStore = create<FinancialState>()(
         set((s) => ({
           entries: s.entries.map((x) => (x.id === id ? { ...x, ...e } : x)),
         }));
+        const follows = REFUND_FOLLOWS.filter((k) => k in e);
+        if (follows.length > 0 && get().entries.some((x) => x.refundOf === id)) {
+          const shared = Object.fromEntries(follows.map((k) => [k, e[k]]));
+          set((s) => ({ entries: s.entries.map((x) => (x.refundOf === id ? { ...x, ...shared } : x)) }));
+        }
+      },
+      refundEntry: (id, r) => {
+        const { entries, addEntry } = get();
+        const purchase = entries.find((e) => e.id === id);
+        if (!purchase || !r.date || !canRefund(purchase, entries, getTodayISO())) return null;
+        const amount = Math.min(Math.round(r.amount), refundableAmount(purchase, entries));
+        if (!(amount > 0)) return null;
+        return addEntry({
+          ...Object.fromEntries(REFUND_FOLLOWS.map((k) => [k, purchase[k]])),
+          ...refundFields(purchase, amount, r),
+          isPaid: true,
+          isQuickExpense: true,
+          refundOf: id,
+        } as Omit<MonthlyEntry, 'id'>);
+      },
+      updateRefund: (refundId, r) => {
+        const { entries, updateEntry } = get();
+        const refund = entries.find((e) => e.id === refundId);
+        if (!refund?.refundOf || !r.date) return;
+        const purchase = entries.find((e) => e.id === refund.refundOf);
+        const max = purchase ? refundableAmount(purchase, entries) - refund.plannedAmount : Infinity;
+        const amount = Math.min(Math.round(r.amount), max);
+        if (amount > 0) updateEntry(refundId, refundFields(purchase, amount, r));
       },
       deleteEntry: (id) => {
         const entry = get().entries.find((e) => e.id === id);
@@ -225,7 +290,8 @@ export const useFinancialStore = create<FinancialState>()(
         get().undoAdvance(id);
         set((s) => {
           // A fatura that carried a discount is gone: the faturas that paid it ahead forget it.
-          const entries = s.entries.filter((x) => x.id !== id).map((x) =>
+          // A purchase takes its estornos with it: alone, they would be money from nowhere.
+          const entries = s.entries.filter((x) => x.id !== id && x.refundOf !== id).map((x) =>
             x.advancedTo?.some((a) => a.entryId === id)
               ? { ...x, advancedTo: x.advancedTo.filter((a) => a.entryId !== id) }
               : x);
@@ -242,7 +308,7 @@ export const useFinancialStore = create<FinancialState>()(
       moveEntry: (id, year, month) => {
         set((s) => ({
           entries: s.entries.map((e) => {
-            if (e.id !== id || (e.year === year && e.month === month)) return e;
+            if (e.id !== id || e.refundOf || (e.year === year && e.month === month)) return e;
             // Detach from its recurring template / installment plan — moved entries
             // become standalone so the original series isn't disrupted and won't
             // later get wiped out by syncInstallmentEntries/generateFromTemplates.
@@ -266,7 +332,8 @@ export const useFinancialStore = create<FinancialState>()(
 
       togglePaid: (id, actualAmount, paidDate) => {
         const entry = get().entries.find((e) => e.id === id);
-        if (!entry) return;
+        // An estorno is money that came back: it is there or deleted, never "to pay".
+        if (!entry || entry.refundOf) return;
         const nowPaid = !entry.isPaid;
         // Un-paying: whatever a caixinha paid toward it goes back into the caixinha,
         // and a discount it gave later faturas (paid adiantado) is taken back.
@@ -276,7 +343,7 @@ export const useFinancialStore = create<FinancialState>()(
           get().undoAdvance(id);
         }
         set((s) => ({
-          entries: s.entries.map((x) =>
+          entries: s.entries.filter((x) => nowPaid || x.refundOf !== id || !dropsRefunds(entry)).map((x) =>
             x.id === id
               ? {
                   ...x,
@@ -294,7 +361,7 @@ export const useFinancialStore = create<FinancialState>()(
 
       recordPayment: (id, amountNow, markComplete, paidDate, nativeNow) => {
         const entry = get().entries.find((e) => e.id === id);
-        if (!entry) return;
+        if (!entry || entry.refundOf) return;
         const cumulative = (entry.actualAmount ?? 0) + amountNow;
         // A foreign-currency bill is settled by the dollars, not by however
         // many reais they happened to cost that day.
@@ -371,11 +438,13 @@ export const useFinancialStore = create<FinancialState>()(
       },
 
       resetPayment: (id) => {
+        const before = get().entries.find((e) => e.id === id);
+        if (before?.refundOf) return;
         get().undoCardPayment(id);
         useCaixinhaStore.getState().clearEntryPayments(id);
         get().undoAdvance(id);
         set((s) => ({
-          entries: s.entries.map((x) =>
+          entries: s.entries.filter((x) => x.refundOf !== id || !before || !dropsRefunds(before)).map((x) =>
             x.id === id ? { ...x, isPaid: false, actualAmount: undefined, paidDate: undefined, nativePaidAmount: undefined, paidFromWallet: x.isQuickExpense ? x.paidFromWallet : undefined } : x
           ),
         }));
@@ -554,7 +623,7 @@ export const useFinancialStore = create<FinancialState>()(
         const { entries, monthConfigs, skippedTaxMonths } = get();
         if (skippedTaxMonths[year]?.includes(month)) return; // prediction deleted by the user
         const existing = entries.filter(
-          (e) => e.year === year && e.month === month && e.categoryId === impostosCategory.id
+          (e) => e.year === year && e.month === month && e.categoryId === impostosCategory.id && !e.refundOf
         );
 
         const toAdd: MonthlyEntry[] = [];

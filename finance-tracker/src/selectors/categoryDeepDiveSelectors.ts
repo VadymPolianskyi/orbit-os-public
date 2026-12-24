@@ -99,9 +99,9 @@ export function monthSeries(txns: CategoryTxn[], months: WindowMonth[]): SeriesP
   for (const t of txns) {
     const p = points[t.slot];
     if (t.kind === 'planejado' || t.kind === 'cartao') p.planned += Math.max(0, t.entry.plannedAmount - t.itemised);
-    if (t.spend <= 0) continue;
+    if (t.spend === 0) continue;
     p.total += t.spend;
-    p.count += 1;
+    if (t.spend > 0) p.count += 1;
     p.bySub[t.subKey] = (p.bySub[t.subKey] ?? 0) + t.spend;
   }
   return points;
@@ -125,7 +125,7 @@ function priorAverage(points: number[]): number {
 export function subcategoryBreakdown(txns: CategoryTxn[], monthsCount: number): SubcategoryRow[] {
   const bySub = new Map<string, number[]>();
   for (const t of txns) {
-    if (t.spend <= 0) continue;
+    if (t.spend === 0) continue;
     let pts = bySub.get(t.subKey);
     if (!pts) {
       pts = new Array(monthsCount).fill(0);
@@ -142,7 +142,7 @@ export function subcategoryBreakdown(txns: CategoryTxn[], monthsCount: number): 
         total,
         current: points[points.length - 1] ?? 0,
         priorAverage: priorAverage(points),
-        share: grand > 0 ? total / grand : 0,
+        share: grand > 0 ? Math.max(0, total / grand) : 0,
         points,
       };
     })
@@ -169,7 +169,7 @@ export function nameBreakdown(txns: CategoryTxn[], monthsCount: number): NameRow
   const byName = new Map<string, { row: NameRow; slots: Set<number> }>();
   // txns are newest first, so the first one seen carries the current spelling.
   for (const t of txns) {
-    if (t.spend <= 0) continue;
+    if (t.spend === 0) continue;
     let g = byName.get(t.nameKey);
     if (!g) {
       g = {
@@ -179,14 +179,15 @@ export function nameBreakdown(txns: CategoryTxn[], monthsCount: number): NameRow
       byName.set(t.nameKey, g);
     }
     g.row.total += t.spend;
-    g.row.count += 1;
+    if (t.spend > 0) g.row.count += 1; // an estorno isn't one more purchase
     if (t.slot === monthsCount - 1) g.row.current += t.spend;
+    if (t.spend > 0) g.slots.add(t.slot);
     g.row.firstSlot = Math.min(g.row.firstSlot, t.slot);
     if (t.date > g.row.lastDate) g.row.lastDate = t.date;
-    g.slots.add(t.slot);
   }
   return Array.from(byName.values())
-    .map(({ row, slots }) => ({ ...row, monthsPresent: slots.size, averageTicket: Math.round(row.total / row.count) }))
+    .map(({ row, slots }) => ({ ...row, monthsPresent: slots.size, averageTicket: Math.round(row.total / Math.max(1, row.count)) }))
+    .filter((row) => row.total !== 0)
     .sort((a, b) => b.total - a.total);
 }
 

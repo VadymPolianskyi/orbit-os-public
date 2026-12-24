@@ -29,6 +29,7 @@ function monthKey(year: number, month: number): string {
 // Mirrors the icon conventions used across the app (Budget/Categories pages)
 // for marking where an entry came from.
 function entryTypeLabel(e: MonthlyEntry): string {
+  if (e.refundOf) return t('refund.one');
   if (e.isQuickExpense) return t('breport.typeQuick');
   if (e.linkedCreditCardId) return t('breport.typeBill');
   if (e.creditCardId) return t('breport.typeCard');

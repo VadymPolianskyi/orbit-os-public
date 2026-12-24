@@ -60,7 +60,7 @@ export function PaymentMethodChart({ rows, year, title, month }: Props) {
         </div>
       ) : (
         <ResponsiveContainer width="100%" height={220}>
-          <BarChart data={data} margin={{ top: 4, right: 4, bottom: 0, left: 0 }}>
+          <BarChart data={data} stackOffset="sign" margin={{ top: 4, right: 4, bottom: 0, left: 0 }}>
             <CartesianGrid stroke={ct.grid} vertical={false} />
             <XAxis
               dataKey="label"

@@ -141,6 +141,10 @@ their next 10 s poll. A refused change throws before the PUT, so nothing is half
   `saude_update_medicine`.
 - The market tools are the only ones that reach the internet (`openWorldHint`).
 
+Estornos (refunds, `refundOf`, a negative one-off) are made in Finança; here they are read (kind `refund`),
+netted in the card's faturas (`financeRules.cardRefunds`, a port of `caixinhaSelectors.cardRefunds`) and
+kept with their purchase: edited with it, deleted with it, dropped when it is un-paid.
+
 ## Connecting ChatGPT
 ChatGPT → Settings → Apps & Connectors → Advanced → **Developer mode** on → Create connector:
 URL `https://mcp.orbitos.live/mcp`, authentication **OAuth**. Sign in to Orbit, Allow. Each

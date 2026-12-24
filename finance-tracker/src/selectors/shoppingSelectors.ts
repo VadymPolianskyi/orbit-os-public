@@ -240,7 +240,7 @@ function tokens(name: string): string[] {
  */
 function canPayForItem(e: MonthlyEntry, kind: EntryKind, recurring: Set<string>): boolean {
   if (kind === 'fatura' || kind === 'parcela') return false;
-  if (e.templateId || e.isTaxPrediction) return false;
+  if (e.templateId || e.isTaxPrediction || e.refundOf) return false;
   // A planned entry typed by hand every month (no template) is still a bill.
   // Avulsos stay eligible even when they repeat: a Mercado trip can pay for list items.
   return kind === 'avulso' || !recurring.has(recurringKey(e));
@@ -339,7 +339,7 @@ export function searchEntries(entries: MonthlyEntry[], query: string, limit = 30
   return entries
     .map((e) => ({ e, kind: entryKind(e, plans) }))
     .filter(({ e, kind }) => {
-      if (kind === 'fatura' || kind === 'parcela') return false;
+      if (kind === 'fatura' || kind === 'parcela' || e.refundOf) return false;
       const hay = normalizeName(`${e.name} ${e.comment ?? ''}`);
       return words.every((w) => hay.includes(w));
     })

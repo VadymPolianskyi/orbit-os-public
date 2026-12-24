@@ -36,6 +36,7 @@ function rank(entries: MonthlyEntry[], q: string, limit: number): DescriptionSug
   type Bucket = { name: string; lastKey: string; pairs: Map<string, { count: number; lastKey: string; e: MonthlyEntry }> };
   const byName = new Map<string, Bucket>();
   for (const e of entries) {
+    if (e.refundOf) continue;
     const n = normalizeName(e.name);
     if (!n.includes(q)) continue;
     const key = e.paidDate ?? `${e.year}-${String(e.month).padStart(2, '0')}-${String(e.dueDayOfMonth ?? 1).padStart(2, '0')}`;

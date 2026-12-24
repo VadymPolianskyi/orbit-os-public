@@ -1,5 +1,6 @@
 import type { MonthlyEntry, Subcategory, Vehicle, VehicleExpense, VehicleExpenseType } from '../types';
 import { fuelKindFromText } from '../utils/fuelKinds';
+import { refundedByEntry } from './refundSelectors';
 import { normalizeName } from '../utils/normalizeName';
 
 /**
@@ -58,15 +59,21 @@ export function budgetVehicleExpenses(
   // A parcelado card purchase counts once, on the day it was bought — its parcelas would repeat it.
   const purchasePlans = new Set(entries.map((e) => e.purchaseInstallmentPlanId).filter(Boolean));
 
+  // An estorno comes off its purchase's cost; a purchase fully returned cost nothing.
+  const refunded = refundedByEntry(entries);
+
   const out: VehicleExpense[] = [];
   for (const e of entries) {
     if (e.categoryId !== catId) continue;
     if (e.subcategoryId && excludedSubs.has(e.subcategoryId)) continue;
     if (excludedEntries.has(e.id) || linkedEntryIds.has(e.id)) continue;
-    if (e.linkedCreditCardId) continue;
+    if (e.linkedCreditCardId || e.refundOf) continue;
     if (e.installmentPlanId && purchasePlans.has(e.installmentPlanId)) continue;
 
     const paid = e.isPaid || (e.actualAmount ?? 0) > 0;
+    const back = refunded.get(e.id) ?? 0;
+    const cost = (paid ? (e.actualAmount ?? e.plannedAmount) : e.plannedAmount) - back;
+    if (back > 0 && cost <= 0) continue;
     const extras = vehicle.budgetExtras?.[e.id] ?? {};
     const day = String(Math.min(e.dueDayOfMonth ?? 1, 28)).padStart(2, '0');
     const date = e.paidDate ?? `${e.year}-${String(e.month).padStart(2, '0')}-${day}`;
@@ -77,7 +84,7 @@ export function budgetVehicleExpenses(
       date,
       type: extras.type ?? budgetExpenseType(e.name, subName.get(e.subcategoryId ?? '')),
       title: e.name,
-      amount: paid ? (e.actualAmount ?? e.plannedAmount) : e.plannedAmount,
+      amount: cost,
       odometer: extras.odometer,
       liters: extras.liters ?? (isFuel ? litersFromText(`${e.name} ${e.comment ?? ''}`) : undefined),
       fullTank: extras.fullTank,

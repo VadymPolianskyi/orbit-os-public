@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Plus, Pencil, Trash2, ChevronDown, ChevronRight, CheckCircle2, Circle } from 'lucide-react';
+import { coveredByRefunds } from '../../selectors/caixinhaSelectors';
 import { useInstallmentStore } from '../../store/installmentStore';
 import { useFinancialStore } from '../../store/financialStore';
 import { useCategoryStore } from '../../store/categoryStore';
@@ -57,18 +58,22 @@ export function InstallmentsTab() {
     return out;
   }
 
+  // What an estorno of the purchase cancelled counts as settled, not as money paid.
+  const covered = coveredByRefunds(entries, cards);
+  const cancelled = (e?: MonthlyEntry) => !!e && !e.isPaid && (covered.get(e.id) ?? 0) >= e.plannedAmount;
+
   function summarise(plan: InstallmentPlan) {
     const months = planMonths(plan);
-    const paidMonths = months.filter((m) => m.entry?.isPaid);
-    const totalPaid = paidMonths.reduce((s, m) => s + (m.entry?.actualAmount ?? m.entry?.plannedAmount ?? 0), 0);
+    const paidMonths = months.filter((m) => m.entry?.isPaid || cancelled(m.entry));
+    const totalPaid = paidMonths.reduce((s, m) => s + (cancelled(m.entry) ? 0 : m.entry?.actualAmount ?? m.entry?.plannedAmount ?? 0), 0);
     const thisMonth = months.find((m) => m.year === year && m.month === month);
     const started = plan.startYear < year || (plan.startYear === year && plan.startMonth <= month);
-    const next = months.find((m) => !m.entry?.isPaid);
+    const next = months.find((m) => !m.entry?.isPaid && !cancelled(m.entry));
     const group: Group = paidMonths.length >= plan.numberOfMonths
       ? 'settled'
       : !started
         ? 'upcoming'
-        : thisMonth && !thisMonth.entry?.isPaid
+        : thisMonth && !thisMonth.entry?.isPaid && !cancelled(thisMonth.entry)
           ? 'due'
           : 'active';
     return { months, paidMonths, totalPaid, thisMonth, next, group };

@@ -59,6 +59,7 @@ export function CategoryMonthBars({ series, stacks, color, average, highlightSlo
   return (
     <ResponsiveContainer width="100%" height={280}>
       <ComposedChart
+        stackOffset="sign"
         data={data}
         margin={{ top: 8, right: 40, bottom: 0, left: 4 }}
         onClick={(s) => {

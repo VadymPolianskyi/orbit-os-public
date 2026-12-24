@@ -38,7 +38,7 @@ export function paymentMonthFor(year: number, month: number): { year: number; mo
 
 export function taxEntriesOfType(entries: MonthlyEntry[], categoryId: string, taxType: TaxType): MonthlyEntry[] {
   const normalized = normalizeName(taxType);
-  return entries.filter((e) => e.categoryId === categoryId && normalizeName(e.name) === normalized);
+  return entries.filter((e) => e.categoryId === categoryId && !e.refundOf && normalizeName(e.name) === normalized);
 }
 
 /**
@@ -218,7 +218,7 @@ export function yearlyTaxSummary(
     }
 
     const contadorEntry = entries.find(
-      (e) => e.year === year && e.month === month && normalizeName(e.name) === CONTADOR_NAME
+      (e) => e.year === year && e.month === month && !e.refundOf && normalizeName(e.name) === CONTADOR_NAME
     );
     const contador = contadorEntry
       ? {

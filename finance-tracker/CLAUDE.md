@@ -1070,6 +1070,29 @@ accent-insensitive via `normalizeName`). While it's non-empty it searches ad-hoc
 expenses across **all** months, not just the selected one, and shows the match count
 and total. Clearing it returns to the month view.
 
+## Estornos (refunds)
+
+"Estornar" records money back from a cancelled purchase, all of it or part, on the day it came back.
+
+- **Data**: an estorno is an entry of its own: a paid avulso with a **negative** `plannedAmount` /
+  `actualAmount`, dated the return day, `refundOf: <purchase id>`, sharing the purchase's name, category,
+  card, wallet and `addedBy`. The purchase is not changed. So every sum of amounts nets out by itself, in
+  the month of the return: the account gets it in Resto, a wallet in its balance.
+- **Store**: `refundEntry` / `updateRefund` (never more than what is left). Editing the purchase updates
+  what they share; deleting or un-paying it deletes its estornos; an estorno can't be un-paid or moved.
+  `canRefund` (`selectors/refundSelectors.ts`): anything paid, except a fatura, a wallet transfer, a
+  parcela (refund the purchase) and another estorno.
+- **Card** (`caixinhaSelectors.cardRefunds`): the credit starts in the fatura open on the return day. A
+  parcelado purchase's parcelas still to come are cancelled first, each in its own fatura; the rest is
+  credit, rolling to the next faturas when it is more than the charges. The limit comes back at once,
+  and caixinha money reserved for the cancelled part is livre. An automatic fatura goes down with it; a
+  typed amount never does (same rule as § Credit Cards). mcp-server's `financeRules.js` has a port.
+- **Reports**: anything that counts, averages, ranks or suggests purchases must skip `refundOf`; anything
+  that can't be negative nets it (`moneyFlowSelectors.netRefunds`; what is left from an earlier month's
+  purchase shows as money in). The Extrato shows it as money in.
+- **UI**: `components/refund/`: `RefundButton` (any row), `RefundBadge`, `RefundModal` (also opened by
+  `QuickExpenseForm` / `EntryForm` for an entry with `refundOf`).
+
 ## Money flow (Dashboard + Gastos avulsos → Análise)
 
 "Where did the money go", drawn as an animated flow. One tree from

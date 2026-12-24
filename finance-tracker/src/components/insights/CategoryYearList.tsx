@@ -187,7 +187,7 @@ function CategoryYearDetail({
             >
               <span className="truncate text-slate-600 dark:text-slate-300">{subName(s.subcategoryId)}</span>
               <span className="h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
-                <span className="block h-full rounded-full bg-blue-400 dark:bg-blue-400/80" style={{ width: `${(s.total / subMax) * 100}%` }} />
+                <span className="block h-full rounded-full bg-blue-400 dark:bg-blue-400/80" style={{ width: `${Math.max(0, (s.total / subMax) * 100)}%` }} />
               </span>
               <span className="tabular-nums font-medium text-slate-700 dark:text-slate-200">{formatBRL(s.total)}</span>
             </button>

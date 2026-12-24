@@ -33,6 +33,7 @@ function view(e) {
     installmentPlanId: e.purchaseInstallmentPlanId || e.installmentPlanId,
     paidFromWallet: e.paidFromWallet,
     sentToWallet: e.walletTransferTo,
+    refundOf: e.refundOf,
     comment: e.comment,
     addedBy: e.addedBy,
   });
@@ -156,11 +157,19 @@ function payEntry(data, input, { today, people } = {}) {
 
 const monthOf = (e) => ymKey(e.year, e.month);
 
+/** An estorno goes with its purchase: alone it would be money from nowhere. */
+function dropRefunds(data, id) {
+  const s = entriesState(data);
+  s.entries = s.entries.filter((x) => x.refundOf !== id);
+}
+
 /** Back to unpaid (resetPayment): caixinha money returns, a card or wallet payment and an adiantado are undone. */
 function unpayEntry(data, { entryId }, { today } = {}) {
   const e = findEntry(data, entryId);
   if (e.isQuickExpense) throw new InputError(`"${e.name}" is a one-off spending: delete it instead`);
   const wasOnCard = e.paidOnCard;
+  // Un-paid, it has nothing to give back; a planned card charge exists ticked or not.
+  if (!e.creditCardId || wasOnCard) dropRefunds(data, e.id);
   C.undoCardPayment(data, e);
   const returned = C.returnCaixinhaPayments(data, e.id);
   C.undoAdvance(data, e);
@@ -174,6 +183,7 @@ function unpayEntry(data, { entryId }, { today } = {}) {
 function updateEntry(data, input, { today, people } = {}) {
   const { entryId, name, amountBRL, categoryId, subcategoryId, month, dueDay, comment, paidDate, addedBy } = input;
   const e = findEntry(data, entryId);
+  if (e.refundOf) throw new InputError(`"${e.name}" is an estorno (refund): change it in Finança, or delete it with finance_delete_entry`);
   const source = input.paidWith || input.creditCardId || input.installments || input.walletPerson;
   if (e.installmentPlanId && (name || amountBRL !== undefined || categoryId)) {
     throw new InputError(`"${e.name}" is a parcela: change the whole plan with finance_save_installment_plan`);
@@ -197,6 +207,8 @@ function updateEntry(data, input, { today, people } = {}) {
     e.plannedAmount = c;
     // A one-off spending, or a fully paid bill whose amount is being corrected, moves both.
     if (e.isQuickExpense || (e.isPaid && e.actualAmount === prevPlanned)) e.actualAmount = c;
+    const refunded = R.refundedByEntry(entriesState(data).entries).get(e.id) || 0;
+    if (R.amountOf(e) < refunded) throw new InputError(`R$ ${reais(refunded)} of "${e.name}" was already refunded: the amount cannot be lower`);
   }
   if (paidDate) {
     if (!e.isPaid && !e.actualAmount) throw new InputError('paidDate is only for a paid entry');
@@ -226,12 +238,21 @@ function updateEntry(data, input, { today, people } = {}) {
   }
   if (addedBy) e.addedBy = addedBy;
   if (e.isQuickExpense && !e.walletTransferTo && (source || e.creditCardId)) C.setSource(data, e, input, people);
+  // Its estornos keep what they share with it (financialStore REFUND_FOLLOWS).
+  for (const x of entriesState(data).entries) {
+    if (x.refundOf !== e.id) continue;
+    for (const k of ['name', 'categoryId', 'subcategoryId', 'creditCardId', 'paidFromWallet', 'addedBy']) {
+      if (e[k] === undefined) delete x[k];
+      else x[k] = e[k];
+    }
+  }
   if (today && (wasOnCard || e.creditCardId)) C.followFaturas(data, today);
   return { before, after: view(e), detachedFrom: detached };
 }
 
 const isTaxEntry = (data, e) => {
   const cat = (st(data, 'finance-categories').categories || []).find((c) => c.id === e.categoryId);
+  if (e.refundOf) return false;
   return e.isTaxPrediction || (norm(cat?.name) === 'impostos' && norm(e.name) === 'receita federal');
 };
 
@@ -248,6 +269,7 @@ function deleteEntry(data, { entryId }, { today } = {}) {
   C.undoAdvance(data, e);
   const returned = C.returnCaixinhaPayments(data, e.id);
   s.entries = s.entries.filter((x) => x.id !== e.id);
+  dropRefunds(data, e.id);
   for (const x of s.entries) {
     if (!x.advancedTo?.some((a) => a.entryId === e.id)) continue;
     x.advancedTo = x.advancedTo.filter((a) => a.entryId !== e.id);
