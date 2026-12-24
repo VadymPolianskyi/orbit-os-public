@@ -122,8 +122,10 @@ export interface CategoryPlan {
   rows: PlanCategory[];
   /** Sum of the limits; a category with limits only on its subcategories counts those. */
   limit: number;
-  /** Used within what has a limit. */
+  /** Used within what has a limit: spent + toPay. */
   used: number;
+  spent: number;
+  toPay: number;
   /** Used where there is no limit. */
   outside: number;
   /** What the month costs if every limit is used up: limits (or more, where passed) + outside. */
@@ -186,12 +188,14 @@ export function categoryPlan({ limits, entries, categories, subcategories, cards
     return { ...line(c.id), subs, subsLimit: subs.reduce((n, s) => n + (s.limit ?? 0), 0) };
   });
 
-  const total = { limit: 0, used: 0, outside: 0, ifAllUsed: 0 };
+  const total = { limit: 0, used: 0, spent: 0, toPay: 0, outside: 0, ifAllUsed: 0 };
   for (const r of rows) {
     const limited = r.limit !== undefined ? [r] : r.subs.filter((s) => s.limit !== undefined);
     const used = limited.reduce((n, l) => n + l.used, 0);
     total.limit += limited.reduce((n, l) => n + l.limit!, 0);
     total.used += used;
+    total.spent += limited.reduce((n, l) => n + l.spent, 0);
+    total.toPay += limited.reduce((n, l) => n + l.toPay, 0);
     total.outside += r.used - used;
     total.ifAllUsed += limited.reduce((n, l) => n + Math.max(l.limit!, l.used), 0) + r.used - used;
   }
@@ -203,6 +207,21 @@ export function categoryPlan({ limits, entries, categories, subcategories, cards
     total.ifAllUsed += u.spent + u.toPay;
   }
   return { rows, ...total };
+}
+
+export const totalStatus = (plan: CategoryPlan): LimitStatus => statusOf(plan.limit, plan.used);
+
+/**
+ * The figures of a category's own line. Without a limit of its own it stands for the
+ * subcategories that have one (as in the totals), so 'left' is about the same money.
+ */
+export function categorySummary(row: PlanCategory): PlanLine {
+  const limited = row.subs.filter((s) => s.limit !== undefined);
+  if (row.limit !== undefined || limited.length === 0) return row;
+  const spent = limited.reduce((n, s) => n + s.spent, 0);
+  const toPay = limited.reduce((n, s) => n + s.toPay, 0);
+  const used = spent + toPay;
+  return { ...row, spent, toPay, used, limit: row.subsLimit, left: row.subsLimit - used, status: statusOf(row.subsLimit, used) };
 }
 
 const RANK: Record<LimitStatus, number> = { over: 0, near: 1, ok: 2, none: 3 };

@@ -16,3 +16,7 @@ export const STATUS_BAR: Record<LimitStatus, string> = {
 
 export const INPUT =
   'w-full border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-800 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500';
+
+/** R$ 5.000 instead of R$ 5.000,00: these lines are for comparing, not for the cents. */
+export const formatWhole = (centavos: number): string =>
+  (centavos / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
