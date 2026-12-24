@@ -12,6 +12,7 @@ import { useWalletStore } from '../store/walletStore';
 import { useSnapshotStore } from '../store/snapshotStore';
 import { EmptyState } from '../components/shared/EmptyState';
 import { TransactionForm } from '../components/transactions/TransactionForm';
+import { TransactionAssetLabel } from '../components/transactions/TransactionAssetLabel';
 import { DistributionPieChart } from '../components/dashboard/DistributionPieChart';
 import { CurrencyExposureCard } from '../components/assets/CurrencyExposureCard';
 import { MarketContextCard } from '../components/assets/MarketContextCard';
@@ -1666,9 +1667,7 @@ export function AssetClassPage({ assetClass }: { assetClass: AssetClass }) {
                     </td>
                     <td className="px-3 py-2 text-slate-500 dark:text-slate-400">{walletLabel(t, wallets)}</td>
                     <td className="px-3 py-2 font-medium">
-                      <Link to={`/asset/${t.assetId}`} className="text-slate-700 dark:text-slate-200 hover:text-emerald-600 hover:dark:text-emerald-400 transition-colors">
-                        {assetSymbol(t)}
-                      </Link>
+                      <TransactionAssetLabel transaction={t} assets={assets} />
                     </td>
                     <td className="px-3 py-2 text-right text-slate-600 dark:text-slate-300">{formatQuantity(t.amount)}</td>
                     <CostPerUnitCell cost={cost} />
@@ -1883,6 +1882,7 @@ function ComparisonView({
   maxEstimatedShare,
   valuationSource,
 }: ComparisonViewProps) {
+  const { assets } = useAssetStore();
   const { updateTransaction, deleteTransactionWithLinked } = useTransactionStore();
   const wallets = useWalletStore((s) => s.wallets);
   const [editingTransaction, setEditingTransaction] = useState<Transaction | undefined>();
@@ -2189,9 +2189,7 @@ function ComparisonView({
                   </td>
                   <td className="px-3 py-2 text-slate-500 dark:text-slate-400">{walletLabel(t, wallets)}</td>
                   <td className="px-3 py-2 font-medium">
-                    <Link to={`/asset/${t.assetId}`} className="text-slate-700 dark:text-slate-200 hover:text-emerald-600 hover:dark:text-emerald-400 transition-colors">
-                      {assetSymbol(t)}
-                    </Link>
+                    <TransactionAssetLabel transaction={t} assets={assets} />
                   </td>
                   <td className="px-3 py-2 text-right text-slate-600 dark:text-slate-300">{formatQuantity(t.amount)}</td>
                   <CostPerUnitCell cost={cost} />
