@@ -75,7 +75,7 @@ function monthSummary(doc, { month }, today) {
   return compact({
     note: RESTO_NOTE,
     ...monthRow(x),
-    salaryUSD: r.salaryUSD ? reais(r.salaryUSD) : undefined,
+    salaryUSD: x.config?.plannedSalaryUSD ? reais(x.config.plannedSalaryUSD) : undefined,
     salaryRate: x.config?.plannedRate,
     receipts: (x.config?.receipts || []).map((s) => compact({ id: s.id, date: s.date, amountBRL: reais(s.amountBRL), amountUSD: s.amountUSD, sentToInvestments: s.syncedToInvestment })),
     unpaidBills: x.open.map((e) =>
@@ -252,27 +252,27 @@ function setSalary(data, { month, plannedBRL, salaryUSD, complete, keptLeftoverB
   if ([plannedBRL, salaryUSD, complete, keptLeftoverBRL].every((x) => x === undefined)) throw new InputError('nothing to change');
   const { year, month: mm } = month ? parseYm(month) : today;
   const s = C.entriesState(data);
+  const over = ymIndex(year, mm) < ymIndex(today.year, today.month);
+  if (salaryUSD > 0 && over) throw new InputError('that month is over: give its expected salary in reais (plannedBRL)');
+  const c = configOf(data, year, mm);
   let usd;
+  if (salaryUSD !== undefined || plannedBRL !== undefined) delete s.salaryUSD; // the old one-for-every-month salary (finance-tracker v3)
   if (salaryUSD !== undefined) {
-    s.salaryUSD = salaryUSD > 0 ? cents(salaryUSD) : 0;
-    if (!s.salaryUSD) for (const c of s.monthConfigs || []) delete c.plannedSalaryUSD, delete c.plannedRate;
-    else {
+    delete c.plannedSalaryUSD;
+    delete c.plannedRate;
+    if (salaryUSD > 0) {
+      c.plannedSalaryUSD = cents(salaryUSD);
       const rate = st(data, 'finance-investment-savings').usdRate?.brlPerUsd;
-      if (rate > 0) {
-        configOf(data, today.year, today.month);
-        for (const c of s.monthConfigs) {
-          if (ymIndex(c.year, c.month) < ymIndex(today.year, today.month)) continue;
-          Object.assign(c, { plannedSalary: Math.round(s.salaryUSD * rate), plannedSalaryUSD: s.salaryUSD, plannedRate: rate });
-        }
-      }
-      usd = { salaryUSD: reais(s.salaryUSD), rateBRLPerUSD: rate, note: rate > 0 ? 'This month and the later ones follow it at this rate.' : 'Finança applies it as soon as it has a dollar rate from Investments.' };
+      if (rate > 0) Object.assign(c, { plannedSalary: Math.round(c.plannedSalaryUSD * rate), plannedRate: rate });
+      usd = { salaryUSD: reais(c.plannedSalaryUSD), rateBRLPerUSD: rate, note: rate > 0 ? 'Only this month; it follows the rate until the month ends.' : 'Finança applies it as soon as it has a dollar rate from Investments.' };
     }
   }
-  const c = configOf(data, year, mm);
   if (plannedBRL !== undefined) {
-    if (s.salaryUSD > 0 && ymIndex(year, mm) >= ymIndex(today.year, today.month)) {
-      throw new InputError('the expected salary follows a salary in dollars: change salaryUSD, or set it to 0 first to type reais');
+    if (c.plannedSalaryUSD && !over) {
+      throw new InputError('this month\'s expected salary is set in dollars: change salaryUSD, or set it to 0 first to type reais');
     }
+    delete c.plannedSalaryUSD;
+    delete c.plannedRate;
     c.plannedSalary = cents(plannedBRL);
   }
   if (complete !== undefined) {

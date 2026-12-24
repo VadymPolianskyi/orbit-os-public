@@ -332,9 +332,9 @@ export interface MonthConfig {
   month: number;
   plannedSalary: number; // centavos
   /**
-   * Set when the expected salary follows a salary configured in dollars
-   * (financialStore.salaryUSD): the US cents and the BRL-per-USD rate (from the
-   * Investment app) that plannedSalary was worked out from. See utils/usdSalary.ts.
+   * Set when this month's expected salary was given in dollars: the US cents and the
+   * BRL-per-USD rate (from the Investment app; missing until there is one) that
+   * plannedSalary was worked out from. This month only. See utils/usdSalary.ts.
    */
   plannedSalaryUSD?: number;
   plannedRate?: number;

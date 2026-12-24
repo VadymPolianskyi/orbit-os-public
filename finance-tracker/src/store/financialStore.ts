@@ -14,7 +14,8 @@ import { useShoppingStore } from './shoppingStore';
 import { useVehicleStore } from './vehicleStore';
 import { useCaixinhaStore } from './caixinhaStore';
 import { normalizeName } from '../utils/normalizeName';
-import { getTodayISO } from '../utils/dateUtils';
+import { getCurrentYearMonth, getTodayISO } from '../utils/dateUtils';
+import { salaryUSDPerMonth } from '../utils/usdSalary';
 import { timeFor } from '../utils/entryTime';
 import { TAX_TYPES, predictTaxAmount } from '../selectors/taxSelectors';
 import { canRefund, refundableAmount } from '../selectors/refundSelectors';
@@ -70,14 +71,6 @@ interface FinancialState {
   walletEarnings: WalletEarning[];
   addWalletEarning: (e: Omit<WalletEarning, 'id' | 'addedBy'>) => string;
   deleteWalletEarning: (id: string) => void;
-  /**
-   * Monthly salary in US cents; 0 = off (the expected salary is typed in reais per
-   * month, as before). When set, the current and later months' expected salary is
-   * this × the Investment app's USD rate (components/shared/UsdSalarySync.tsx).
-   */
-  salaryUSD: number;
-  setSalaryUSD: (usdCents: number) => void;
-
   /**
    * Estorno: records money back from a purchase (selectors/refundSelectors.ts), all of it or
    * part, on the day it came back. Never more than what is left to return. Null = not refundable.
@@ -197,26 +190,6 @@ export const useFinancialStore = create<FinancialState>()(
         return id;
       },
       deleteWalletEarning: (id) => set((s) => ({ walletEarnings: s.walletEarnings.filter((x) => x.id !== id) })),
-      salaryUSD: 0,
-
-      setSalaryUSD: (usdCents) => {
-        const salaryUSD = Number.isFinite(usdCents) && usdCents > 0 ? Math.round(usdCents) : 0;
-        set((s) => {
-          if (salaryUSD > 0) return { salaryUSD };
-          // Off again: months stop claiming to follow the dollar salary and keep
-          // their last BRL figure as a typed one.
-          return {
-            salaryUSD,
-            monthConfigs: s.monthConfigs.map((c) => {
-              if (c.plannedSalaryUSD === undefined && c.plannedRate === undefined) return c;
-              const rest = { ...c };
-              delete rest.plannedSalaryUSD;
-              delete rest.plannedRate;
-              return rest;
-            }),
-          };
-        });
-      },
 
       addEntry: (e) => {
         const id = nanoid();
@@ -769,11 +742,16 @@ export const useFinancialStore = create<FinancialState>()(
       name: 'finance-entries',
       storage: createJSONStorage(() => guardedStorage),
       // v2: `addedBy`. Everything tracked before accounts existed was added by the owner.
-      version: 2,
+      // v3: the salary in dollars belongs to each month (it was one `salaryUSD` for all).
+      version: 3,
       migrate: (persisted, version) => {
-        const state = persisted as FinancialState;
+        let state = persisted as FinancialState & { salaryUSD?: number };
         if (version < 2 && Array.isArray(state?.entries)) {
-          return { ...state, entries: markEntriesAddedBy(state.entries, OWNER_ID) };
+          state = { ...state, entries: markEntriesAddedBy(state.entries, OWNER_ID) };
+        }
+        if (version < 3 && state?.salaryUSD !== undefined) {
+          const { salaryUSD, ...rest } = state;
+          state = { ...rest, monthConfigs: salaryUSDPerMonth(rest.monthConfigs ?? [], salaryUSD, getCurrentYearMonth()) };
         }
         return state;
       },

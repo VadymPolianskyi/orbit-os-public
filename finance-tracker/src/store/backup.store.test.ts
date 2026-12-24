@@ -29,7 +29,7 @@ const fileFrom = () => JSON.parse(JSON.stringify(buildExportPayload(snapshotStor
 describe('full backup round trip through the stores', () => {
   it('restores every store, including the ones v1 never imported', () => {
     useFinancialStore.getState().addEntry({ year: 2026, month: 9, categoryId: 'cat-casa', name: 'Luz', plannedAmount: 100, isPaid: false, addedBy: 'joyce' });
-    useFinancialStore.setState({ skippedTaxMonths: { 2026: [3] }, salaryUSD: 300_000 });
+    useFinancialStore.setState({ skippedTaxMonths: { 2026: [3] }, monthConfigs: [{ year: 2999, month: 1, plannedSalary: 1_500_000, plannedSalaryUSD: 300_000, plannedRate: 5 }] });
     useFinancialStore.getState().addWalletEarning({ person: 'joyce', date: '2026-12-01', amount: 12_000, note: 'Roupas' });
     useInvestmentSavingsStore.getState().setUsdRate({ brlPerUsd: 5.4, asOf: '2026-12-01T10:00:00.000Z' });
     useCategoryStore.getState().addCategory({ name: 'Pets', color: '#123' });
@@ -55,8 +55,15 @@ describe('full backup round trip through the stores', () => {
 
     expect(snapshotStores()).toEqual(before);
     expect(useFinancialStore.getState().walletEarnings).toHaveLength(1);
-    expect(useFinancialStore.getState().salaryUSD).toBe(300_000);
+    expect(useFinancialStore.getState().getMonthConfig(2999, 1)?.plannedSalaryUSD).toBe(300_000);
     expect(useInvestmentSavingsStore.getState().usdRate?.brlPerUsd).toBe(5.4);
+  });
+
+  it('an older backup with one dollar salary for every month: its months get it as their own', () => {
+    const result = validateImport({ version: 2, entries: [], monthConfigs: [{ year: 2999, month: 1, plannedSalary: 1 }], salaryUSD: 300_000 });
+    if (!result.ok) throw new Error(result.error);
+    applyImport(result.data);
+    expect(useFinancialStore.getState().getMonthConfig(2999, 1)?.plannedSalaryUSD).toBe(300_000);
   });
 
   it('refuses a malformed dollar salary', () => {

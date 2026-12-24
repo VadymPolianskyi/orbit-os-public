@@ -27,13 +27,11 @@ export function SalaryModal({ year, month, onClose }: Props) {
   const receipts = config?.receipts ?? [];
 
   const [planned, setPlanned] = useState(config?.plannedSalary ?? 0);
-  const storedSalaryUSD = useFinancialStore((s) => s.salaryUSD);
-  const setSalaryUSD = useFinancialStore((s) => s.setSalaryUSD);
   const usdRate = useInvestmentSavingsStore((s) => s.usdRate);
-  const [salaryUSD, setSalaryUSDDraft] = useState(storedSalaryUSD);
+  const [salaryUSD, setSalaryUSDDraft] = useState(config?.plannedSalaryUSD ?? 0);
   const now = getCurrentYearMonth();
   const notPast = year * 12 + month >= now.year * 12 + now.month;
-  // The expected salary follows the dollar salary for this month: it is worked out, not typed.
+  // This month was set in dollars: its expected salary is worked out, not typed.
   const followsUSD = salaryUSD > 0 && notPast && isUsableRate(usdRate);
   const plannedFromUSD = followsUSD ? usdToBRLCentavos(salaryUSD, usdRate!.brlPerUsd) : planned;
 
@@ -77,9 +75,14 @@ export function SalaryModal({ year, month, onClose }: Props) {
   }
 
   function handleSavePlanned() {
-    if (salaryUSD !== storedSalaryUSD) setSalaryUSD(salaryUSD);
-    // UsdSalarySync writes this month's figure (and the rate behind it) itself.
-    if (!followsUSD) setMonthConfig(year, month, { plannedSalary: planned });
+    // A finished month is typed in reais; left as it was, it keeps the dollars behind it.
+    if (!notPast && planned === (config?.plannedSalary ?? 0)) return;
+    setMonthConfig(year, month, {
+      plannedSalary: plannedFromUSD,
+      plannedSalaryUSD: notPast && salaryUSD > 0 ? salaryUSD : undefined,
+      // Without a rate yet, UsdSalarySync works the reais out when one arrives.
+      plannedRate: followsUSD ? usdRate!.brlPerUsd : undefined,
+    });
   }
 
   function handleAddReceipt() {
@@ -149,15 +152,17 @@ export function SalaryModal({ year, month, onClose }: Props) {
           )}
         </div>
 
-        <div>
-          <label className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">
-            {t('dash.salaryUsd')}
-          </label>
-          <AmountInput value={salaryUSD} onChange={setSalaryUSDDraft} currency="USD" placeholder={formatCurrency(0, 'USD')} className="w-full" aria-label={t('dash.salaryUsd')} />
-          <p className="text-xs text-slate-400 dark:text-slate-500 mt-1">
-            {salaryUSD > 0 && !isUsableRate(usdRate) ? t('dash.salaryUsdNoRate') : t('dash.salaryUsdHint')}
-          </p>
-        </div>
+        {notPast && (
+          <div>
+            <label className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">
+              {t('dash.salaryUsd')}
+            </label>
+            <AmountInput value={salaryUSD} onChange={setSalaryUSDDraft} currency="USD" placeholder={formatCurrency(0, 'USD')} className="w-full" aria-label={t('dash.salaryUsd')} />
+            <p className="text-xs text-slate-400 dark:text-slate-500 mt-1">
+              {salaryUSD > 0 && !isUsableRate(usdRate) ? t('dash.salaryUsdNoRate') : t('dash.salaryUsdHint')}
+            </p>
+          </div>
+        )}
 
         <div className="border-t border-slate-100 dark:border-slate-800 pt-4">
           <div className="flex items-center justify-between mb-2">

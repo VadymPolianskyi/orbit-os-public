@@ -429,9 +429,9 @@ what actually got invested.
   forwards `{source: 'orbit-hub', type: 'request-savings-data'}` to investment.
   `SavingsBridge` answers only when the source is `orbit-hub` or `finance-tracker`.
 - The payload also carries `fx: {brlPerUsd, asOf}`, Investment's live USD rate. Finança keeps it
-  (`investmentSavingsStore.usdRate`) and, when a salary is set in dollars
-  (`financialStore.salaryUSD`, in the Salary modal), `UsdSalarySync` sets the current and later
-  months' expected salary to dollars × rate (`utils/usdSalary.ts`); past months keep theirs.
+  (`investmentSavingsStore.usdRate`) and, for each month whose salary is
+  set in dollars (`MonthConfig.plannedSalaryUSD`, in the Salary modal; that month only),
+  `UsdSalarySync` keeps its expected salary at dollars × rate (`utils/usdSalary.ts`); past months keep theirs.
   A caixinha inside an investment wallet (e.g. NuBank → Carro) is reported as a destination
   of its own, under the id it had back when it was a wallet, so a goal linked to it keeps
   working — see `investment-tracker/CLAUDE.md` § Caixinhas.
