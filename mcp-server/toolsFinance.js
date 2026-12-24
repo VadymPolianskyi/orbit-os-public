@@ -127,7 +127,7 @@ function registerFinance({ tool, READ, WRITE, canWrite, people, actor, readFinan
     {
       title: 'Finança: plan the salary',
       description:
-        'Sets a month\'s expected salary in reais (plannedBRL), or the monthly salary in dollars (salaryUSD, followed by this and later months at the current rate; 0 turns it off). ' +
+        'Sets a month\'s expected salary in reais (plannedBRL), or in dollars (salaryUSD, converted at the current rate; 0 goes back to reais). Only that month changes: call it once per month. ' +
         'complete: no more salary is coming this month, even below the plan (false reopens). keptLeftoverBRL: for a finished month, how much of the leftover really stayed in the account.',
       inputSchema: { month: ym.optional().describe('Default this month'), plannedBRL: z.number().min(0).max(10_000_000).optional(), salaryUSD: z.number().min(0).max(1_000_000).optional(), complete: z.boolean().optional(), keptLeftoverBRL: z.number().min(0).max(10_000_000).nullable().optional() },
       annotations: IDEMPOTENT,

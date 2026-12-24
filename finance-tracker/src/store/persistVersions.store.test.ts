@@ -65,10 +65,10 @@ describe.each(stores)('$key persist options', ({ key, store, state }) => {
   });
 });
 
-// finance-entries is on v2: `addedBy` (who added a spending). Every hand-added entry from
+// finance-entries is on v3. v3: each month has its own salary in dollars. v2: `addedBy` (who added a spending). Every hand-added entry from
 // before accounts existed is the owner's; generated ones (templates, parcelas, tax
 // forecasts) carry no author.
-describe('finance-entries persist options (v2)', () => {
+describe('finance-entries persist options (v3)', () => {
   const options = () => useFinancialStore.persist.getOptions();
   const v1 = {
     entries: [
@@ -81,9 +81,9 @@ describe('finance-entries persist options (v2)', () => {
     skippedTaxMonths: { 2026: [7] },
   };
 
-  it('keeps its storage key and is on version 2', () => {
+  it('keeps its storage key and is on version 3', () => {
     expect(options().name).toBe('finance-entries');
-    expect(options().version).toBe(2);
+    expect(options().version).toBe(3);
   });
 
   it('v1 → v2 marks hand-added entries as the owner\'s and leaves the rest alone', () => {
@@ -93,11 +93,21 @@ describe('finance-entries persist options (v2)', () => {
     expect(migrated.skippedTaxMonths).toEqual(v1.skippedTaxMonths);
   });
 
-  it('a v1 payload in storage hydrates with authors and is re-saved as v2', async () => {
+  it('a v1 payload in storage hydrates with authors and is re-saved as v3', async () => {
     localStorage.setItem('finance-entries', JSON.stringify({ state: v1, version: 1 }));
     await useFinancialStore.persist.rehydrate();
     expect(useFinancialStore.getState().entries[0].addedBy).toBe('vadym');
-    expect(JSON.parse(localStorage.getItem('finance-entries')!).version).toBe(2);
+    expect(JSON.parse(localStorage.getItem('finance-entries')!).version).toBe(3);
+  });
+
+  it('v2 → v3 hands the single dollar salary to its months, keeping what a month already had', () => {
+    const own = { year: 2999, month: 1, plannedSalary: 4_000_000, plannedSalaryUSD: 800_000, plannedRate: 5 };
+    const v2 = { ...v1, salaryUSD: 900_000, monthConfigs: [...v1.monthConfigs, own, { year: 2999, month: 2, plannedSalary: 1 }] };
+    const migrated = options().migrate!(JSON.parse(JSON.stringify(v2)), 2) as typeof v2;
+    expect(migrated).not.toHaveProperty('salaryUSD');
+    expect(migrated.monthConfigs[0]).toEqual(v1.monthConfigs[0]);
+    expect(migrated.monthConfigs[1]).toEqual(own);
+    expect(migrated.monthConfigs[2]).toMatchObject({ plannedSalaryUSD: 900_000 });
   });
 
   it('a v2 payload is left exactly as it is (Joyce\'s entries stay hers)', () => {

@@ -13,7 +13,6 @@ const sections: ExportSections = {
   entries: [{ id: 'e1', year: 2026, month: 9, categoryId: 'c1', name: 'Luz', plannedAmount: 15050, isPaid: true, actualAmount: 15050, paidDate: '2026-09-10' }],
   monthConfigs: [{ year: 2026, month: 9, plannedSalary: 1000000, actualSalary: 400000, receipts: [{ id: 'r1', date: '2026-09-05', amountBRL: 400000 }] }],
   skippedTaxMonths: { 2026: [7] },
-  salaryUSD: 0,
   walletEarnings: [{ id: 'we1', person: 'joyce', date: '2026-09-12', amount: 8000, note: 'Roupas' }],
   savingGoals: [{ id: 'g1', name: 'Reserva', color: '#fff' }],
   savingsTargets: [{ id: 't1', name: '50k', color: '#fff', targetAmount: 5000000, walletIds: ['g1'] }],

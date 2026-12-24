@@ -21,7 +21,6 @@ export interface UsdSalaryUpdate {
   year: number;
   month: number;
   plannedSalary: number;
-  plannedSalaryUSD: number;
   plannedRate: number;
 }
 
@@ -31,37 +30,39 @@ export interface UsdSalaryUpdate {
  */
 const MIN_CHANGE_CENTAVOS = 100;
 
+const monthKey = (m: { year: number; month: number }) => m.year * 12 + m.month;
+
 /**
- * The months whose expected salary should follow a salary set in dollars, and
- * what it becomes at `rate`: the current month (created if it has no config yet)
- * and every later month that already has one. Past months keep the value they
- * had — the rate of the day they ended, which is what was expected then.
- *
- * Nothing when the dollar salary is off (0) or there is no usable rate.
+ * What the expected salary of each month set in dollars becomes at `rate`. Every month
+ * follows its own dollars (MonthConfig.plannedSalaryUSD); one month never touches another.
+ * Past months keep the value they had: the rate of the day they ended.
  */
 export function usdSalaryUpdates(
   configs: MonthConfig[],
-  salaryUSD: number,
   rate: UsdRate | null | undefined,
   now: { year: number; month: number }
 ): UsdSalaryUpdate[] {
-  if (!(salaryUSD > 0) || !isUsableRate(rate)) return [];
-  const plannedSalary = usdToBRLCentavos(salaryUSD, rate.brlPerUsd);
-  const key = (y: number, m: number) => y * 12 + m;
-  const nowKey = key(now.year, now.month);
-
-  const targets = configs.filter((c) => key(c.year, c.month) >= nowKey);
-  const months: { year: number; month: number; config?: MonthConfig }[] = targets.map((c) => ({ year: c.year, month: c.month, config: c }));
-  if (!targets.some((c) => c.year === now.year && c.month === now.month)) months.push({ ...now });
-
+  if (!isUsableRate(rate)) return [];
   const updates: UsdSalaryUpdate[] = [];
-  for (const { year, month, config } of months) {
-    const unchanged =
-      config &&
-      config.plannedSalaryUSD === salaryUSD &&
-      Math.abs((config.plannedSalary ?? 0) - plannedSalary) < MIN_CHANGE_CENTAVOS;
-    if (unchanged) continue;
-    updates.push({ year, month, plannedSalary, plannedSalaryUSD: salaryUSD, plannedRate: rate.brlPerUsd });
+  for (const c of configs) {
+    if (!c.plannedSalaryUSD || monthKey(c) < monthKey(now)) continue;
+    const plannedSalary = usdToBRLCentavos(c.plannedSalaryUSD, rate.brlPerUsd);
+    if (c.plannedRate !== undefined && Math.abs(c.plannedSalary - plannedSalary) < MIN_CHANGE_CENTAVOS) continue;
+    updates.push({ year: c.year, month: c.month, plannedSalary, plannedRate: rate.brlPerUsd });
   }
   return updates;
+}
+
+/**
+ * There used to be one dollar salary for every month (`salaryUSD`). Data and backups from
+ * then: the current and later months without dollars of their own get it as theirs.
+ */
+export function salaryUSDPerMonth(
+  configs: MonthConfig[],
+  salaryUSD: number | undefined,
+  now: { year: number; month: number }
+): MonthConfig[] {
+  if (!salaryUSD || !(salaryUSD > 0)) return configs;
+  const months = configs.some((c) => monthKey(c) === monthKey(now)) ? configs : [...configs, { ...now, plannedSalary: 0 }];
+  return months.map((c) => (monthKey(c) < monthKey(now) || c.plannedSalaryUSD ? c : { ...c, plannedSalaryUSD: salaryUSD }));
 }

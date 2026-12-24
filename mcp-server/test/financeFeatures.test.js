@@ -193,6 +193,23 @@ describe('wallet and month', () => {
     expect(cfg.plannedRate).toBeUndefined();
   });
 
+  test('a salary in dollars belongs to its month', () => {
+    const d = doc();
+    d['finance-investment-savings'] = k({ months: {}, usdRate: { brlPerUsd: 5 } });
+    const s = S(d, 'finance-entries');
+    s.salaryUSD = 700000; // the old one-for-every-month salary
+    fin.setSalary(d, { month: '2027-01', salaryUSD: 8000 }, today);
+    fin.setSalary(d, { month: '2027-02', salaryUSD: 9000 }, today);
+    const of = (year, month) => s.monthConfigs.find((c) => c.year === year && c.month === month);
+    expect(of(2027, 1)).toMatchObject({ plannedSalary: 4000000, plannedSalaryUSD: 800000 });
+    expect(of(2027, 2)).toMatchObject({ plannedSalary: 4500000, plannedSalaryUSD: 900000 });
+    expect(of(2026, 12)).toMatchObject({ plannedSalary: 1000000 });
+    expect(s.salaryUSD).toBeUndefined();
+    fin.setSalary(d, { month: '2027-02', salaryUSD: 0 }, today);
+    expect(of(2027, 1).plannedSalaryUSD).toBe(800000);
+    expect(() => fin.setSalary(d, { month: '2026-11', salaryUSD: 1 }, today)).toThrow(/reais/);
+  });
+
   test('card statement itemizes the fatura', () => {
     const d = doc();
     fw.addSpending(d, { name: 'Livro', amountBRL: 80, categoryId: 'casa', date: '2026-12-10', creditCardId: 'nu' }, 'vadym', ctx);

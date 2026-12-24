@@ -19,7 +19,6 @@ function read(doc) {
     entries: fe.entries || [],
     configs: fe.monthConfigs || [],
     earnings: fe.walletEarnings || [],
-    salaryUSD: fe.salaryUSD || 0,
     cards: st(doc, 'finance-credit-cards').cards || [],
     caixinhas: st(doc, 'finance-caixinhas').caixinhas || [],
     plans: st(doc, 'finance-installments').plans || [],

@@ -46,8 +46,6 @@ export interface ExportSections {
   entries: MonthlyEntry[];
   monthConfigs: MonthConfig[];
   skippedTaxMonths: Record<number, number[]>;
-  /** Monthly salary in US cents, 0 = off (financialStore.salaryUSD). */
-  salaryUSD: number;
   savingGoals: SavingGoal[];
   savingsTargets: SavingsTarget[];
   monthlySavings: MonthlySaving[];
@@ -74,7 +72,10 @@ export interface ExportData extends ExportSections {
  * (older files) — a missing section means "leave that store as it is".
  */
 export type ImportData = Pick<ExportSections, 'entries' | 'monthConfigs'> &
-  Partial<Omit<ExportSections, 'entries' | 'monthConfigs'>>;
+  Partial<Omit<ExportSections, 'entries' | 'monthConfigs'>> & {
+    /** Older backups only: one salary in US cents for every month (now MonthConfig.plannedSalaryUSD). */
+    salaryUSD?: number;
+  };
 
 export type ImportResult = { ok: true; data: ImportData } | { ok: false; error: string };
 
@@ -218,13 +219,14 @@ export function validateImport(json: unknown): ImportResult {
     monthConfigs: json.monthConfigs as MonthConfig[],
   };
   for (const k of [
-    'categories', 'subcategories', 'templates', 'skippedTaxMonths', 'salaryUSD', 'savingGoals', 'savingsTargets', 'monthlySavings',
+    'categories', 'subcategories', 'templates', 'skippedTaxMonths', 'savingGoals', 'savingsTargets', 'monthlySavings',
     'installmentPlans', 'creditCards', 'debts', 'investmentSavings', 'dismissedSuggestions', 'shoppingItems',
     'vehicles', 'vehicleExpenses', 'caixinhas', 'walletEarnings', 'categoryLimits',
   ] as const) {
     const v = pick(k);
     if (v !== undefined) (data as Record<string, unknown>)[k] = v;
   }
+  if (json.salaryUSD !== undefined) data.salaryUSD = json.salaryUSD;
   return { ok: true, data };
 }
 

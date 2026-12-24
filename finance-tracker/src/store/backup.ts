@@ -14,6 +14,8 @@ import { repairAluguelSubcategory } from '../migrations/fixAluguelSubcategoryPar
 import { withUniqueIds } from '../migrations/dedupeStoredIds';
 import type { ExportSections, ImportData } from '../utils/exportImport';
 import { markEntriesAddedBy, OWNER_ID } from '../utils/addedBy';
+import { salaryUSDPerMonth } from '../utils/usdSalary';
+import { getCurrentYearMonth } from '../utils/dateUtils';
 
 /** Current contents of every persisted store, in export-file shape. */
 export function snapshotStores(): ExportSections {
@@ -29,7 +31,6 @@ export function snapshotStores(): ExportSections {
     entries: fin.entries,
     monthConfigs: fin.monthConfigs,
     skippedTaxMonths: fin.skippedTaxMonths,
-    salaryUSD: fin.salaryUSD,
     savingGoals: sav.goals,
     savingsTargets: sav.targets,
     monthlySavings: sav.monthlySavings,
@@ -76,8 +77,9 @@ export function subscribeAllStores(cb: () => void): () => void {
  */
 export function applyImport(data: ImportData): void {
   // A backup from before accounts existed: its spendings were all added by the owner.
-  useFinancialStore.getState().importData(markEntriesAddedBy(data.entries, OWNER_ID), data.monthConfigs, data.skippedTaxMonths);
-  if (data.salaryUSD !== undefined) useFinancialStore.setState({ salaryUSD: data.salaryUSD });
+  // One from before each month had its own dollar salary: the single one goes to its months.
+  const monthConfigs = salaryUSDPerMonth(data.monthConfigs, data.salaryUSD, getCurrentYearMonth());
+  useFinancialStore.getState().importData(markEntriesAddedBy(data.entries, OWNER_ID), monthConfigs, data.skippedTaxMonths);
   if (data.categories) useCategoryStore.setState({ categories: data.categories });
   if (data.subcategories) useCategoryStore.setState({ subcategories: data.subcategories });
   if (data.categoryLimits) useCategoryStore.setState({ categoryLimits: data.categoryLimits });
