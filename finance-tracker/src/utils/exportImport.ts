@@ -3,6 +3,7 @@ import { downloadBlob } from './downloadBlob';
 import { t, type TKey } from '../i18n';
 import type {
   Category,
+  CategoryLimit,
   Subcategory,
   SpendingTemplate,
   MonthlyEntry,
@@ -39,6 +40,8 @@ export interface InvestmentSavingsSnapshot {
 export interface ExportSections {
   categories: Category[];
   subcategories: Subcategory[];
+  /** Plano por categoria. */
+  categoryLimits: CategoryLimit[];
   templates: SpendingTemplate[];
   entries: MonthlyEntry[];
   monthConfigs: MonthConfig[];
@@ -126,6 +129,7 @@ const SHAPES = {
   monthConfigs: { shape: { year: 'number', month: 'month', plannedSalary: 'number' } },
   categories: { shape: { id: 'string', name: 'string', color: 'string' } },
   subcategories: { shape: { id: 'string', categoryId: 'string', name: 'string' } },
+  categoryLimits: { shape: { id: 'string', categoryId: 'string', from: 'string' } },
   templates: { shape: { id: 'string', categoryId: 'string', name: 'string', plannedAmount: 'number', isRecurring: 'boolean', recurringMonths: 'array' } },
   savingGoals: { shape: { id: 'string', name: 'string', color: 'string' } },
   savingsTargets: { shape: { id: 'string', name: 'string', color: 'string', targetAmount: 'number', walletIds: 'array' } },
@@ -216,7 +220,7 @@ export function validateImport(json: unknown): ImportResult {
   for (const k of [
     'categories', 'subcategories', 'templates', 'skippedTaxMonths', 'salaryUSD', 'savingGoals', 'savingsTargets', 'monthlySavings',
     'installmentPlans', 'creditCards', 'debts', 'investmentSavings', 'dismissedSuggestions', 'shoppingItems',
-    'vehicles', 'vehicleExpenses', 'caixinhas', 'walletEarnings',
+    'vehicles', 'vehicleExpenses', 'caixinhas', 'walletEarnings', 'categoryLimits',
   ] as const) {
     const v = pick(k);
     if (v !== undefined) (data as Record<string, unknown>)[k] = v;
@@ -227,7 +231,7 @@ export function validateImport(json: unknown): ImportResult {
 type Section = Exclude<ListKey, 'entries' | 'monthConfigs'>;
 const OPTIONAL_SECTIONS: Section[] = [
   'categories', 'subcategories', 'templates', 'savingGoals', 'savingsTargets', 'monthlySavings', 'installmentPlans',
-  'creditCards', 'debts', 'shoppingItems', 'vehicles', 'vehicleExpenses', 'caixinhas', 'walletEarnings',
+  'creditCards', 'debts', 'shoppingItems', 'vehicles', 'vehicleExpenses', 'caixinhas', 'walletEarnings', 'categoryLimits',
 ];
 
 /** Confirmation text: what the import is about to overwrite, and what it keeps. */

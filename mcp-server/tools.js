@@ -15,6 +15,7 @@ const fuel = require('./fuel');
 const iw = require('./investmentWrites');
 const im = require('./investmentManage');
 const { restoRows, RESTO_NOTE } = require('./financeMonth');
+const { planAfter, planAfterSpending } = require('./financePlan');
 const { savingsView } = require('./financeSetup');
 const { recipeView } = require('./fitnessExtras');
 const { registerFinance, paySource } = require('./toolsFinance');
@@ -61,11 +62,13 @@ function buildServer({ backends, person, scopes, people }) {
         'Saúde (medicine cabinet, medical records) and Events are common. Start with the *_reference / overview tools to learn ids, ' +
         "then query with date ranges. " +
         'The household shares this connection: when the person says something is for another household member (e.g. "log this lunch for my wife", "Joyce\'s habit"), pass forPerson with that member\'s id (whoami lists them) to Fitness and Goals tools, and to finance_add_spending / finance_add_planned / finance_log_fuel so the entry says who added it. Never guess: without a clear "for her/him", it is the signed-in person\'s. ' +
-        'Finança: "how much is left / can I spend" is finance_month (Resto); plan vs actual finance_budget; debts finance_debts; recurring bills and installments finance_plans; card bills finance_cards; a person\'s wallet finance_wallet; savings finance_savings; shopping list finance_shopping; vehicles finance_garage; car fuel and km/L finance_fuel. Filling up the car goes through finance_log_fuel (it also adds the spending to the budget), never finance_add_spending. ' +
+        'Finança: "how much is left / can I spend" is finance_month (Resto); plan vs actual finance_budget; debts finance_debts; recurring bills and installments finance_plans; card bills finance_cards; a person\'s wallet finance_wallet; savings finance_savings; shopping list finance_shopping; how much to spend at most per category, and what is left of it, finance_category_plan; vehicles finance_garage; car fuel and km/L finance_fuel. Filling up the car goes through finance_log_fuel (it also adds the spending to the budget), never finance_add_spending. ' +
+        'Planning a month: read finance_category_plan for it (limits, averages, bills already planned, income, open shopping list), include what is on the shopping list, agree the amounts, then finance_set_category_plan. ' +
+        'When a spending or planned bill is logged, the answer carries what is left of its category\'s plan: say it, above all when it is over. ' +
         'Money is never counted twice: a card purchase is paid by its fatura, and a wallet spend by the transfer to the wallet. When logging a spending, ask how it was paid if the person did not say and it may be a card or a wallet. ' +
         'Explain figures with the notes each answer carries. Amounts are in currency units (not cents). ' +
         (scopes.includes('write')
-          ? 'Changes are real and seen at once by the whole household: read first to get exact ids, confirm with the person before changing, and always before deleting. Not possible here: uploading files or photos, paid AI look-ups, app settings and backups.'
+          ? 'Changes are real and seen at once by the whole household: read first to get exact ids, confirm with the person before changing, and always before deleting. Exception: things for the shopping list (finance_add_to_shopping_list) are added at once, without confirming. Not possible here: uploading files or photos, paid AI look-ups, app settings and backups.'
           : 'This connection is read-only.'),
     }
   );
@@ -505,7 +508,12 @@ function buildServer({ backends, person, scopes, people }) {
       },
       annotations: WRITE,
     },
-    async (a) => financeWrite((data) => fwr.addSpending(data, { ...a, date: a.date || today() }, actor(a), ctx()))
+    async (a) =>
+      financeWrite((data) => {
+        const date = a.date || today();
+        const r = fwr.addSpending(data, { ...a, date }, actor(a), ctx());
+        return { ...r, categoryPlan: planAfterSpending(data, { ...a, date, firstFatura: r.firstFatura }, now()) };
+      })
   );
   tool(
     'fitness_log_food',
@@ -844,7 +852,7 @@ function buildServer({ backends, person, scopes, people }) {
       inputSchema: { name: z.string().min(1).max(200), amountBRL: brl, month: ym.describe('YYYY-MM'), categoryId: z.string(), subcategoryId: z.string().optional(), dueDay: z.number().int().min(1).max(31).optional(), comment: z.string().max(1000).optional() },
       annotations: WRITE,
     },
-    async (a) => financeWrite((data) => fwr.addPlanned(data, a, actor(a)))
+    async (a) => financeWrite((data) => ({ ...fwr.addPlanned(data, a, actor(a)), categoryPlan: planAfter(data, a, now()) }))
   );
   tool(
     'finance_pay_entry',

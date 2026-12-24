@@ -9,6 +9,7 @@ import { splitBoardByCard } from '../../selectors/cardBoardSelectors';
 import { useCaixinhaPlan } from '../../hooks/useCaixinhaFlow';
 import { EntryTableRow } from './EntryTableRow';
 import { EntryForm } from './EntryForm';
+import { PlanStrip } from '../plan/PlanStrip';
 import { SalaryModal } from '../dashboard/SalaryModal';
 import { formatBRL } from '../../utils/formatters';
 import { totalPlanned, totalPaid, monthResto } from '../../selectors/monthSelectors';
@@ -339,6 +340,8 @@ export function MonthDetail({ year, month, filterCategoryIds = [] }: Props) {
               </div>
             );
           })()}
+
+          <PlanStrip year={year} month={month} className="m-3" />
 
           {/* Category summary chips */}
           {catSummary.length > 0 && (

@@ -509,4 +509,4 @@ function financePlans(doc, { year } = {}, today) {
   };
 }
 
-module.exports = { financeDebts, financeBudget, financePlans, templateBilledMonths, addMonths };
+module.exports = { categorySpend, entryKind, purchasePlanIds, financeDebts, financeBudget, financePlans, templateBilledMonths, addMonths };

@@ -73,6 +73,7 @@ function deleteCategory(data, id) {
   if (filed(data).some((l) => l.some((x) => x.categoryId === id))) throw new InputError(`"${c.name}" is in use: move what is in it first (finance_move_category)`);
   s.categories = s.categories.filter((x) => x !== c);
   s.subcategories = s.subcategories.filter((x) => x.categoryId !== id);
+  if (s.categoryLimits) s.categoryLimits = s.categoryLimits.filter((x) => x.categoryId !== id);
   return { deleted: c };
 }
 
@@ -81,6 +82,7 @@ function deleteSubcategory(data, id) {
   const x = byId(s.subcategories, id, 'subcategory', 'finance_reference');
   if (filed(data).some((l) => l.some((e) => e.subcategoryId === id))) throw new InputError(`"${x.name}" is in use: move what is in it first (finance_move_category)`);
   s.subcategories = s.subcategories.filter((y) => y !== x);
+  if (s.categoryLimits) s.categoryLimits = s.categoryLimits.filter((l) => l.subcategoryId !== id);
   return { deleted: x };
 }
 

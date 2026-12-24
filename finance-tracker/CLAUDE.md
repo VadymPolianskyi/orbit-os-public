@@ -52,6 +52,7 @@ No backend — localStorage via Zustand `persist`. Currency: BRL (R$), all amoun
 | `/extrato` | Extrato | Every money movement in one list (`selectors/ledgerSelectors.ts` → `buildLedger`): gastos avulsos, planned lançamentos (paid, and what is still to pay on its due day), caixinha movements and Poupança movements. A parcelado purchase is listed once (its parcelas are left out). Mês/Ano/Tudo + navigator, search across every month, type chips, Pagos/A pagar, Pago com (conta or a card), category. Totals count money leaving the **account**: a card charge counts through its fatura. Clicking a row opens its editor (a pending one the PayModal), a caixinha row the caixinha detail, a Poupança row `/savings` |
 | `/shopping` | Lista de compras | What the household still needs to buy: quick-add with estimate/category/priority, "Onde está a necessidade" stats per category, a "Montar compra" budget planner, and a bought-flow that links each item to the lançamento that paid for it (see § Lista de compras below) |
 | `/budget` | Orçamento | "Para onde vai o dinheiro" panel + one expandable list of the year's months (see § Orçamento page below) |
+| `/plan` | Plano por categoria | The most the household wants to spend per category / subcategory, this month and the next ones, and how the month is keeping to it (see § Plano por categoria below) |
 | `/payments` | Pagamentos | Everything that comes back every month, four subtabs — **Cartões** (faturas, how much of each is itemised, that card's parcelamentos), **Parcelamentos** (grouped by what to do about them), **Recorrentes** (contas fixas vs. assinaturas), **Caixinhas** (temporary pots that set money aside for next month's fatura — see § Caixinhas de fatura). See § Pagamentos below |
 | `/debts` | Dívidas | Per-debt total/paid/remaining, payoff ETA, and the lançamentos paying it down (see § Dívidas below) |
 | `/savings` | Poupança | Two levels: **savings wallets** (the grid's columns — where money is planned/logged month by month, each optionally connected to Investment-app wallets) and **goals** (a target amount funded by one or more wallets, with progress + ETA). See § Savings wallets vs. goals |
@@ -129,6 +130,10 @@ ShoppingItem      id/name/categoryId/subcategoryId?/estimate (centavos)
                   // Never counted anywhere: the linked MonthlyEntry is the real
                   // money. actualAmount is frozen at purchase so it survives the
                   // lançamento being deleted. See § Lista de compras.
+
+CategoryLimit     id/categoryId/subcategoryId?/from ('YYYY-MM')/onlyMonth?
+                  /amount (centavos, null = the plan ends here)/note?
+                  // A ceiling, never money. See § Plano por categoria.
 ```
 
 ---
@@ -164,7 +169,7 @@ Finança's data is **shared** by Vadym and Joyce through `sync-server` (root `CL
 
 | localStorage key | File | Owns |
 |---|---|---|
-| `finance-categories` | `categoryStore.ts` | Category, Subcategory |
+| `finance-categories` | `categoryStore.ts` | Category, Subcategory, CategoryLimit (`categoryLimits`) |
 | `finance-templates` | `templateStore.ts` | SpendingTemplate |
 | `finance-entries` | `financialStore.ts` | MonthlyEntry, MonthConfig |
 | `finance-savings` | `savingsStore.ts` | SavingGoal, MonthlySaving |
@@ -811,6 +816,27 @@ a past lançamento, until picked by hand; keeps category/priority between adds),
 `QuickExpenseForm` with `initial` + `onSaved(entryId)`, which links the item to whatever was
 saved. Then `LinkEntryModal` (re-link from Comprados), `BasketPlannerModal`, `NeedPanel`,
 `BoughtList`. The active tab lives in `?tab=bought`.
+
+## Plano por categoria (`/plan`)
+
+"Supermercado up to R$ 5.000": a ceiling per category or subcategory. With R$ 2.000 already planned it
+shows R$ 3.000 left. It never blocks a spending and is not counted in Resto or any total.
+
+- **Data**: `CategoryLimit` rows in `categoryStore.categoryLimits`, inside `finance-categories` on
+  purpose. A tab still running an older build keeps fields it doesn't know in a store, but would drop a
+  whole new storage key on its next save. A row applies from its month **until a later row changes it**,
+  or to one month (`onlyMonth`, which wins for that month). `amount: null` ends the plan; `0` is a real
+  plan ("nothing"). Ids are derived from month + category, so two devices setting the same plan merge
+  into one row. Deleting a category or subcategory deletes its rows.
+- **Math** (`selectors/categoryPlan.ts`, unit-tested): used = spent + still to pay; left = limit − used.
+  Spending follows `spendCounter` (a card purchase counts in its own category, parcelas month by month,
+  the fatura 0). The shopping list is shown ("buying it leaves…") but **never counted**. Amber from 85%,
+  red above 100%. "Usually" is the average of the last three finished months that have data.
+- A category and its subcategories can both have a plan; the page totals never add the two together.
+- Past months are read-only.
+- UI (`components/plan/`): the page (`?ym=YYYY-MM`), `PlanStrip` on the Dashboard and in each open month
+  of the Orçamento, `LimitHint` in both spending forms (what the plan has left after this one).
+- ChatGPT does the same through `mcp-server/financePlan.js`, a port of the selector: keep them in step.
 
 ## Garagem (`/garage`)
 

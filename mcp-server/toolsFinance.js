@@ -6,6 +6,7 @@ const { st, byId } = require('./lib');
 const month = require('./financeMonth');
 const setup = require('./financeSetup');
 const lists = require('./financeLists');
+const plan = require('./financePlan');
 const { salaryIncome } = require('./investmentManage');
 
 const ymd = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/);
@@ -70,6 +71,18 @@ function registerFinance({ tool, READ, WRITE, canWrite, people, actor, readFinan
     async (a) => ({
       bills: (st(await readFinance(), 'finance-templates').templates || []).filter((t) => t.lessons).map((t) => setup.lessonsView(t, a.months || [now().ym])),
     })
+  );
+  tool(
+    'finance_category_plan',
+    {
+      title: 'Finança: plan by category',
+      description:
+        'How much the household wants to spend at most per category and subcategory in a month (default: this one; also next months), and how it is going: spent, already planned, left, over, the usual monthly average, ' +
+        'the open shopping list per category and in full, and the income left if every limit is used. Read this before planning a month, or to answer "can I still spend on X". BRL.',
+      inputSchema: { month: ym.optional() },
+      annotations: READ,
+    },
+    async (a) => plan.planView(await readFinance(), { month: a.month || now().ym }, now())
   );
   tool(
     'finance_shopping',
@@ -214,16 +227,53 @@ function registerFinance({ tool, READ, WRITE, canWrite, people, actor, readFinan
     async (a) => financeWrite((data) => setup.addSavingMovement(data, { ...a, date: a.date || now().date }))
   );
 
+  // ── Plan by category ──
+  tool(
+    'finance_set_category_plan',
+    {
+      title: 'Finança: set the plan by category',
+      description:
+        'Sets how much to spend at most (limitBRL) on one or more categories or subcategories, in one call. It holds from the month on, every month, until changed; onlyThisMonth keeps it to that month. ' +
+        'limitBRL null removes a limit. Read finance_category_plan first (averages, bills already planned, income, shopping list) and agree the amounts with the person. It is a ceiling: it adds no bills (finance_add_planned does).',
+      inputSchema: {
+        month: ym.optional().describe('Default this month; not a finished one'),
+        onlyThisMonth: z.boolean().optional(),
+        limits: z.array(z.object({ categoryId: id, subcategoryId: id.optional(), limitBRL: z.number().min(0).max(10_000_000).nullable(), note: note.nullable().optional() })).min(1).max(100),
+      },
+      annotations: IDEMPOTENT,
+    },
+    async (a) => financeWrite((data) => plan.setLimits(data, { ...a, month: a.month || now().ym }, now()))
+  );
+
   // ── Shopping list, Garagem ──
   tool(
+    'finance_add_to_shopping_list',
+    {
+      title: 'Finança: add to the shopping list',
+      description:
+        'Adds one or more things to buy ("add milk to the shopping list"). Only the name is required, so add it right away without asking for the rest: give the category from finance_reference and a rough estimate when you can tell them; ' +
+        'without them the last time it was bought is used. Something already open on the list is not added twice.',
+      inputSchema: {
+        items: z.array(z.object({ name, categoryId: id.optional(), subcategoryId: id.optional(), estimateBRL: z.number().min(0).max(10_000_000).optional(), priority: z.enum(lists.PRIORITIES).optional().describe('Default need'), note: note.optional(), link: z.string().max(2000).optional() })).min(1).max(100),
+      },
+      annotations: IDEMPOTENT,
+    },
+    async (a) => financeWrite((data) => lists.addItems(data, a, now().date))
+  );
+  tool(
     'finance_save_shopping_item',
-    { title: 'Finança: add or edit a shopping item', description: 'An item to buy: estimate, category, priority, link. status open / dropped / bought (already paid elsewhere: paidBRL, boughtDate, or entryId of the spending). To buy it and log the spending in one go use finance_buy_shopping_item.' + NEW_OR_EDIT, inputSchema: { itemId: id.optional(), name: name.optional(), categoryId: id.optional(), subcategoryId: id.nullable().optional(), estimateBRL: z.number().min(0).max(10_000_000).optional(), priority: z.enum(lists.PRIORITIES).optional(), note: note.nullable().optional(), link: z.string().max(2000).nullable().optional(), status: z.enum(['open', 'bought', 'dropped']).optional(), paidBRL: brl.optional(), boughtDate: ymd.optional(), entryId: id.nullable().optional() }, annotations: WRITE },
+    { title: 'Finança: add or edit a shopping item', description: 'An item to buy: estimate, category, priority, link. status open / dropped / bought (already paid elsewhere: paidBRL, boughtDate, or entryId of the spending). To put new things on the list use finance_add_to_shopping_list; to buy one and log the spending in one go, finance_buy_shopping_item.' + NEW_OR_EDIT, inputSchema: { itemId: id.optional(), name: name.optional(), categoryId: id.optional(), subcategoryId: id.nullable().optional(), estimateBRL: z.number().min(0).max(10_000_000).optional(), priority: z.enum(lists.PRIORITIES).optional(), note: note.nullable().optional(), link: z.string().max(2000).nullable().optional(), status: z.enum(['open', 'bought', 'dropped']).optional(), paidBRL: brl.optional(), boughtDate: ymd.optional(), entryId: id.nullable().optional() }, annotations: WRITE },
     async (a) => financeWrite((data) => lists.saveItem(data, { ...a, boughtDate: a.boughtDate || now().date }))
   );
   tool(
     'finance_buy_shopping_item',
     { title: 'Finança: buy a shopping item', description: 'Marks an item of the shopping list as bought and logs its spending (default: the estimate) in the budget, linked to it.', inputSchema: { itemId: id, paidBRL: brl.optional(), date: ymd.optional(), ...paySource(people) }, annotations: WRITE },
-    async (a) => financeWrite((data) => lists.buyItem(data, { itemId: a.itemId, paidBRL: a.paidBRL, date: a.date || now().date, paidWith: a.paidWith, creditCardId: a.creditCardId, installments: a.installments, walletPerson: a.walletPerson }, actor(a), ctx()))
+    async (a) =>
+      financeWrite((data) => {
+        const date = a.date || now().date;
+        const r = lists.buyItem(data, { itemId: a.itemId, paidBRL: a.paidBRL, date, paidWith: a.paidWith, creditCardId: a.creditCardId, installments: a.installments, walletPerson: a.walletPerson }, actor(a), ctx());
+        return { ...r, categoryPlan: plan.planAfterSpending(data, { ...r.spending, date, installments: a.installments, firstFatura: r.firstFatura }, now()) };
+      })
   );
   const km = z.number().min(0).max(3_000_000);
   tool(

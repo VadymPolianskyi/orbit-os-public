@@ -24,6 +24,7 @@ export function snapshotStores(): ExportSections {
   return {
     categories: cat.categories,
     subcategories: cat.subcategories,
+    categoryLimits: cat.categoryLimits,
     templates: useTemplateStore.getState().templates,
     entries: fin.entries,
     monthConfigs: fin.monthConfigs,
@@ -79,6 +80,7 @@ export function applyImport(data: ImportData): void {
   if (data.salaryUSD !== undefined) useFinancialStore.setState({ salaryUSD: data.salaryUSD });
   if (data.categories) useCategoryStore.setState({ categories: data.categories });
   if (data.subcategories) useCategoryStore.setState({ subcategories: data.subcategories });
+  if (data.categoryLimits) useCategoryStore.setState({ categoryLimits: data.categoryLimits });
   if (data.templates) useTemplateStore.setState({ templates: data.templates });
   if (data.savingGoals) useSavingsStore.setState({ goals: data.savingGoals });
   if (data.savingsTargets) useSavingsStore.setState({ targets: data.savingsTargets });

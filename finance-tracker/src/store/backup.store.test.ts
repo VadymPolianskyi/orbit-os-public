@@ -33,6 +33,7 @@ describe('full backup round trip through the stores', () => {
     useFinancialStore.getState().addWalletEarning({ person: 'joyce', date: '2026-12-01', amount: 12_000, note: 'Roupas' });
     useInvestmentSavingsStore.getState().setUsdRate({ brlPerUsd: 5.4, asOf: '2026-12-01T10:00:00.000Z' });
     useCategoryStore.getState().addCategory({ name: 'Pets', color: '#123' });
+    useCategoryStore.getState().setCategoryLimit({ categoryId: 'cat-casa', month: '2026-12', amount: 500000 });
     useTemplateStore.setState({ templates: [{ id: 't', categoryId: 'cat-casa', name: 'Net', plannedAmount: 1, isRecurring: true, recurringMonths: [], recurringYears: [] }] });
     useInstallmentStore.setState({ plans: [{ id: 'p', name: 'Sofá', categoryId: 'cat-casa', totalAmount: 2, monthlyAmount: 1, startYear: 2026, startMonth: 1, numberOfMonths: 2, color: '#000' }] });
     useCreditCardStore.getState().addCard({ name: 'Nubank', color: '#8b5cf6' });
@@ -44,6 +45,7 @@ describe('full backup round trip through the stores', () => {
     useCaixinhaStore.getState().addMovement(cx, { type: 'deposit', date: '2026-12-02', amount: 50000 });
     const before = snapshotStores();
     expect(before.caixinhas).toHaveLength(1);
+    expect(before.categoryLimits).toHaveLength(1);
     const file = fileFrom();
 
     for (const s of stores) (s as { setState: (x: unknown, r: true) => void; getInitialState: () => unknown }).setState(s.getInitialState(), true);

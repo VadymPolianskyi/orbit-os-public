@@ -8,6 +8,7 @@ beforeEach(() => setLang('pt'));
 const sections: ExportSections = {
   categories: [{ id: 'c1', name: 'Casa', color: '#000', icon: '🏠' }],
   subcategories: [{ id: 's1', categoryId: 'c1', name: 'Luz' }],
+  categoryLimits: [{ id: 'l1', categoryId: 'c1', from: '2026-09', amount: 50000 }],
   templates: [{ id: 't1', categoryId: 'c1', name: 'Internet', plannedAmount: 100, isRecurring: true, recurringMonths: [], recurringYears: [] }],
   entries: [{ id: 'e1', year: 2026, month: 9, categoryId: 'c1', name: 'Luz', plannedAmount: 15050, isPaid: true, actualAmount: 15050, paidDate: '2026-09-10' }],
   monthConfigs: [{ year: 2026, month: 9, plannedSalary: 1000000, actualSalary: 400000, receipts: [{ id: 'r1', date: '2026-09-05', amountBRL: 400000 }] }],

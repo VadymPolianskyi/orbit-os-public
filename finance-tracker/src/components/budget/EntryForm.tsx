@@ -16,6 +16,7 @@ import { getTodayISO } from '../../utils/dateUtils';
 import { t } from '../../i18n';
 import { WhoSpentPicker } from '../shared/WhoSpentPicker';
 import { currentPersonId } from '../../sync/people';
+import { LimitHint } from '../plan/LimitHint';
 import { PaidFromFields } from './PaidFromFields';
 import { caixinhaPaidFor, caixinhaSplitValid } from './paidFrom';
 import { useCaixinhaStore } from '../../store/caixinhaStore';
@@ -202,6 +203,8 @@ export function EntryForm({ year, month, entry, initial, onSave, onClose }: Prop
             />
           </div>
         </div>
+
+        <LimitHint month={{ year, month }} categoryId={categoryId} subcategoryId={subcategoryId} amount={entry?.isPaid ? actualAmount : plannedAmount} entry={entry} />
 
         {entry?.isPaid && (
           <div>
