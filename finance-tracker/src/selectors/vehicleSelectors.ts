@@ -259,8 +259,9 @@ export function kmByYear(points: OdometerPoint[]): { year: number; km: number }[
 }
 
 export interface FuelSegment {
-  /** The full tank that closed it. */
+  /** The full tank whose fuel was burned (it opened the stretch), not the later fill-up that measured it. */
   fillId: string;
+  /** When that tank was filled. */
   date: string;
   distance: number;
   liters: number;
@@ -335,7 +336,7 @@ export function fuelEconomy(vehicleId: string, expenses: VehicleExpense[]): Fuel
       if (anchor && !unknown && f.odometer! > anchor.odometer!) {
         const distance = f.odometer! - anchor.odometer!;
         const kind = kinds.size === 1 ? ([...kinds][0] ?? null) : null;
-        segments.push({ fillId: f.id, date: f.date, distance, liters, kmPerL: distance / liters, kind });
+        segments.push({ fillId: anchor.id, date: anchor.date, distance, liters, kmPerL: distance / liters, kind });
       }
       anchor = f;
       liters = 0;
