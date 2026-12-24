@@ -82,7 +82,7 @@ export function categoryTxns(
       nameKey: normalizeName(e.name),
     });
   }
-  return out.sort((a, b) => b.date.localeCompare(a.date) || b.spend - a.spend);
+  return out.sort((a, b) => b.date.localeCompare(a.date) || (b.entry.paidTime ?? '').localeCompare(a.entry.paidTime ?? '') || b.spend - a.spend);
 }
 
 export interface SeriesPoint extends WindowMonth {

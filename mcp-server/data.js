@@ -110,6 +110,7 @@ function entryRow(e, names) {
     actualBRL: reais(e.actualAmount),
     paid: e.isPaid,
     paidDate: e.paidDate,
+    paidTime: e.paidTime,
     dueDay: e.dueDayOfMonth,
     kind: e.isQuickExpense
       ? 'quick-spending'
@@ -152,7 +153,7 @@ function financeEntries(doc, { from, to, categoryId, subcategoryId, creditCardId
     .map((e) => entryRow(e, names))
     .filter((r) => !kind || r.kind === kind)
     .filter((r) => !needle || `${r.name} ${r.comment || ''} ${r.category} ${r.subcategory || ''}`.toLowerCase().includes(needle))
-    .sort((a, b) => b.month.localeCompare(a.month) || (b.paidDate || '').localeCompare(a.paidDate || ''));
+    .sort((a, b) => b.month.localeCompare(a.month) || `${b.paidDate || ''} ${b.paidTime || ''}`.localeCompare(`${a.paidDate || ''} ${a.paidTime || ''}`));
   return {
     note:
       'kind: card-charge = a purchase on a credit card, already counted inside that card\'s card-bill; ' +

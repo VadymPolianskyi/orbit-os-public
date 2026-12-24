@@ -11,6 +11,7 @@ import { useInstallmentStore } from '../../store/installmentStore';
 import { saveCardPurchase, firstInstallmentMonth, installmentAmount, MAX_INSTALLMENTS } from '../../store/cardPurchase';
 import { formatBRL, monthNameFull } from '../../utils/formatters';
 import { getTodayISO } from '../../utils/dateUtils';
+import { nowTime } from '../../utils/entryTime';
 import { descriptionSuggestions, exactDescriptionMatch, type DescriptionSuggestion } from '../../selectors/descriptionSuggestions';
 import type { MonthlyEntry } from '../../types';
 import { useCaixinhaStore } from '../../store/caixinhaStore';
@@ -59,6 +60,11 @@ export function QuickExpenseForm({ onClose, entry, initial, onSaved }: Props) {
   const [subcategoryId, setSubcategoryId] = useState(entry?.subcategoryId ?? initial?.subcategoryId ?? '');
   const [amount, setAmount] = useState(entry ? (entry.actualAmount ?? entry.plannedAmount) : initial?.amount ?? 0);
   const [date, setDate] = useState(defaultDate);
+  // New: the time the form was opened, while the date is today (another day's time isn't known).
+  // Editing keeps the saved one. Typing in the field overrides both.
+  const [openedAt] = useState(nowTime);
+  const [typedTime, setTypedTime] = useState<string | null>(null);
+  const time = typedTime ?? (entry ? entry.paidTime ?? '' : date === getTodayISO() ? openedAt : '');
   // '' = paid from the bank account (debit/pix/cash). Set to a card and this
   // becomes a card charge instead: it still shows in the category breakdown,
   // but every money-out total (Resto included) ignores it, because the real
@@ -172,7 +178,7 @@ export function QuickExpenseForm({ onClose, entry, initial, onSaved }: Props) {
     e.preventDefault();
     if (!name.trim() || amount <= 0 || !date) return;
     const id = saveCardPurchase(
-      { name, categoryId, subcategoryId, amount, date, creditCardId, installments: creditCardId ? installments : 1 },
+      { name, categoryId, subcategoryId, amount, date, time: time || undefined, creditCardId, installments: creditCardId ? installments : 1 },
       entry,
     );
     updateEntry(id, { addedBy, paidFromWallet: fromWallet });
@@ -239,8 +245,8 @@ export function QuickExpenseForm({ onClose, entry, initial, onSaved }: Props) {
           )}
         </div>
 
-        <div className="grid grid-cols-2 gap-3">
-          <div>
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+          <div className="col-span-2 sm:col-span-1">
             <label className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">{t('dash.amount')} *</label>
             <AmountInput value={amount} onChange={setAmount} className="w-full" />
           </div>
@@ -250,6 +256,16 @@ export function QuickExpenseForm({ onClose, entry, initial, onSaved }: Props) {
               type="date"
               value={date}
               onChange={(e) => setDate(e.target.value)}
+              className="w-full border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-800 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500"
+            />
+          </div>
+          <div>
+            <label htmlFor="expense-time" className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">{t('dash.time')}</label>
+            <input
+              id="expense-time"
+              type="time"
+              value={time}
+              onChange={(e) => setTypedTime(e.target.value)}
               className="w-full border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-800 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500"
             />
           </div>

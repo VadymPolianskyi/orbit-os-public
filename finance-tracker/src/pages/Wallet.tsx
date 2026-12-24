@@ -304,7 +304,7 @@ function List({ title, empty, groups, icon, categoryLabel, onDelete, showDate }:
           )}
           <ul className="divide-y divide-slate-100 dark:divide-slate-800">
             {g.rows.map((e) => {
-              const sub = [showDate && e.paidDate ? formatDayHeader(e.paidDate.slice(0, 10)) : '', categoryLabel(e)].filter(Boolean).join(' · ');
+              const sub = [showDate && e.paidDate ? formatDayHeader(e.paidDate.slice(0, 10)) : '', e.paidTime, categoryLabel(e)].filter(Boolean).join(' · ');
               return (
                 <li key={e.id} className="group flex items-center gap-2 px-4 py-2">
                   {icon}

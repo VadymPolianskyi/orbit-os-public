@@ -11,6 +11,7 @@ const entryLine = (e, r) =>
   compact({
     id: e.id,
     date: e.paidDate?.slice(0, 10),
+    time: e.paidTime,
     dueDay: e.isPaid ? undefined : e.dueDayOfMonth,
     name: e.name,
     category: r.categories.find((c) => c.id === e.categoryId)?.name || e.categoryId,

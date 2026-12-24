@@ -1,5 +1,6 @@
 import type { Caixinha, MonthlyEntry, MonthlySaving, SavingGoal } from '../types';
 import { owedOn } from './caixinhaSelectors';
+import { newestFirst } from '../utils/entryTime';
 
 /**
  * The Extrato page: every money movement of the app in one list — gastos avulsos,
@@ -17,6 +18,8 @@ export interface LedgerRow {
   flow: LedgerFlow;
   /** 'YYYY-MM-DD' — when it was paid/moved, or when it is due. */
   date: string;
+  /** 'HH:MM' when known; only on what was already paid/moved. */
+  time?: string;
   year: number;
   month: number;
   name: string;
@@ -71,7 +74,7 @@ export function buildLedger({ entries, caixinhas, savings, goals }: LedgerInput)
       addedBy: e.addedBy, comment: e.comment, entry: e,
     };
     if (paid) {
-      rows.push({ ...base, key: `e:${e.id}`, date: entryDate(e), amount: e.isPaid ? (e.actualAmount ?? e.plannedAmount) : paidPart, status: 'paid' });
+      rows.push({ ...base, key: `e:${e.id}`, date: entryDate(e), time: e.paidDate ? e.paidTime : undefined, amount: e.isPaid ? (e.actualAmount ?? e.plannedAmount) : paidPart, status: 'paid' });
     }
     const owed = owedOn(e);
     if (!e.isPaid && owed > 0) {
@@ -89,7 +92,7 @@ export function buildLedger({ entries, caixinhas, savings, goals }: LedgerInput)
         key: `c:${c.id}:${m.id}`,
         kind: 'caixinha',
         flow: m.type === 'deposit' ? 'out' : m.type === 'withdrawal' ? 'in' : 'neutral',
-        date: m.date, year: y, month: mo,
+        date: m.date, time: m.time, year: y, month: mo,
         name: c.name,
         amount: m.amount,
         status: 'paid',
@@ -108,7 +111,7 @@ export function buildLedger({ entries, caixinhas, savings, goals }: LedgerInput)
         key: `s:${s.id}:${m.id}`,
         kind: 'savings',
         flow: m.type === 'deposit' ? 'out' : 'in',
-        date: m.date.slice(0, 10), year: y, month: mo,
+        date: m.date.slice(0, 10), time: m.time, year: y, month: mo,
         name: goalName.get(s.goalId) ?? '—',
         amount: m.amount,
         status: 'paid',
@@ -118,7 +121,7 @@ export function buildLedger({ entries, caixinhas, savings, goals }: LedgerInput)
     }
   }
 
-  return rows.sort((a, b) => b.date.localeCompare(a.date) || a.name.localeCompare(b.name));
+  return newestFirst(rows, (r) => r);
 }
 
 export interface LedgerTotals {

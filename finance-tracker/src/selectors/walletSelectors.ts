@@ -1,4 +1,5 @@
 import type { MonthlyEntry, WalletEarning } from '../types';
+import { newestFirst } from '../utils/entryTime';
 
 /**
  * Wallets: money sent to a person (Joyce's own card) and what she spent from it.
@@ -72,8 +73,9 @@ export interface WalletSummary {
 export function walletSummary(entries: MonthlyEntry[], person: string, allEarnings: WalletEarning[] = []): WalletSummary {
   const earnings = allEarnings.filter((e) => e.person === person).sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
   const earned = earnings.reduce((s, e) => s + e.amount, 0);
-  const transfers = entries.filter((e) => e.walletTransferTo === person).sort(byDate).reverse();
-  const spends = entries.filter((e) => e.paidFromWallet === person).sort(byDate).reverse();
+  const when = (e: MonthlyEntry) => ({ date: dateOf(e), time: e.paidTime });
+  const transfers = newestFirst(entries.filter((e) => e.walletTransferTo === person), when);
+  const spends = newestFirst(entries.filter((e) => e.paidFromWallet === person), when);
   const sent = transfers.reduce((s, e) => s + amountOf(e), 0);
   const spent = spends.reduce((s, e) => s + amountOf(e), 0);
   return { person, sent, spent, earned, balance: sent + earned - spent, transfers, spends, earnings };

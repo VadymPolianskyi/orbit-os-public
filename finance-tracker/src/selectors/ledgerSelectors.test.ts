@@ -27,8 +27,8 @@ describe('buildLedger', () => {
     expect(rows.map((r) => [r.key, r.kind, r.status, r.amount, r.date])).toEqual([
       ['e:faxina', 'planned', 'pending', 30000, '2026-12-20'],
       ['c:oz:p', 'caixinha', 'paid', 23000, '2026-12-16'],
-      ['e:luz:rest', 'planned', 'pending', 15000, '2026-12-15'],
       ['c:oz:w', 'caixinha', 'paid', 14000, '2026-12-15'],
+      ['e:luz:rest', 'planned', 'pending', 15000, '2026-12-15'],
       ['c:oz:d', 'caixinha', 'paid', 53200, '2026-12-13'],
       ['e:uber', 'avulso', 'paid', 3000, '2026-12-10'],
       ['e:luz', 'planned', 'paid', 5000, '2026-12-05'],

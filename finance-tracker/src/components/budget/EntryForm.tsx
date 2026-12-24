@@ -41,6 +41,7 @@ export function EntryForm({ year, month, entry, initial, onSave, onClose }: Prop
   const [comment, setComment] = useState(entry?.comment ?? initial?.comment ?? '');
   const [creditCardId, setCreditCardId] = useState(entry?.creditCardId ?? '');
   const [paidDate, setPaidDate] = useState(entry?.paidDate ?? '');
+  const [paidTime, setPaidTime] = useState(entry?.paidTime ?? '');
   const [addedBy, setAddedBy] = useState<string | undefined>(entry ? entry.addedBy : currentPersonId() ?? undefined);
 
   const lessonTemplate = entry?.templateId ? templates.find((tpl) => tpl.id === entry.templateId && tpl.lessons) : undefined;
@@ -93,6 +94,7 @@ export function EntryForm({ year, month, entry, initial, onSave, onClose }: Prop
       plannedAmount,
       isPaid: entry?.isPaid ?? false,
       paidDate: entry?.isPaid ? paidDate || entry.paidDate : entry?.paidDate,
+      paidTime: entry?.isPaid ? paidTime || undefined : entry?.paidTime,
       actualAmount: entry?.isPaid ? actualAmount : entry?.actualAmount,
       dueDayOfMonth: dueDayOfMonth ? parseInt(dueDayOfMonth) : undefined,
       comment: comment.trim() || undefined,
@@ -194,16 +196,28 @@ export function EntryForm({ year, month, entry, initial, onSave, onClose }: Prop
         )}
 
         {entry?.isPaid && (
-          <div>
-            <label htmlFor="entry-paid-date" className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">{t('budgetA.form.paidDate')}</label>
-            <input
-              id="entry-paid-date"
-              type="date"
-              value={paidDate}
-              max={getTodayISO()}
-              onChange={(e) => setPaidDate(e.target.value)}
-              className="w-full border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
-            />
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label htmlFor="entry-paid-date" className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">{t('budgetA.form.paidDate')}</label>
+              <input
+                id="entry-paid-date"
+                type="date"
+                value={paidDate}
+                max={getTodayISO()}
+                onChange={(e) => setPaidDate(e.target.value)}
+                className="w-full border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
+              />
+            </div>
+            <div>
+              <label htmlFor="entry-paid-time" className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">{t('budgetA.form.paidTime')}</label>
+              <input
+                id="entry-paid-time"
+                type="time"
+                value={paidTime}
+                onChange={(e) => setPaidTime(e.target.value)}
+                className="w-full border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
+              />
+            </div>
           </div>
         )}
 

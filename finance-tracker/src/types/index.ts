@@ -68,6 +68,8 @@ export interface MonthlyEntry {
   actualAmount?: number; // centavos
   isPaid: boolean;
   paidDate?: string; // ISO date
+  /** 'HH:MM' on `paidDate`. Unset when unknown: a past day, or logged before times were recorded. */
+  paidTime?: string;
   dueDayOfMonth?: number;
   comment?: string;
   // Credit card fields
@@ -189,6 +191,7 @@ export interface SavingsTarget {
 export interface SavingMovement {
   id: string;
   date: string; // ISO date
+  time?: string; // 'HH:MM', unset when unknown
   /**
    * Centavos of BRL that actually left (or returned to) the account on this
    * date. Always BRL, even on a foreign wallet, and never recalculated later:
@@ -542,6 +545,7 @@ export interface CaixinhaMovement {
   id: string;
   type: CaixinhaMovementType;
   date: string; // 'YYYY-MM-DD'
+  time?: string; // 'HH:MM', unset when unknown
   amount: number;
   note?: string;
   /** payment only: the lançamento paid with this money. */
