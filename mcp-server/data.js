@@ -8,7 +8,7 @@
 // - Ids are returned so a follow-up call (or a change) can name the exact item.
 
 const { InputError, st, reais, compact, newId, ymKey: ym } = require('./lib');
-const { isCountable, amountOf, faturaCardOf } = require('./financeRules');
+const { isWalletReturn, isCountable, amountOf, faturaCardOf } = require('./financeRules');
 
 const round = (n, d = 2) => (Number.isFinite(n) ? Math.round(n * 10 ** d) / 10 ** d : n);
 
@@ -131,7 +131,8 @@ function entryRow(e, names) {
     installmentPlanId: e.purchaseInstallmentPlanId || e.installmentPlanId,
     recurringId: e.templateId,
     paidFromWallet: e.paidFromWallet,
-    sentToWallet: e.walletTransferTo,
+    sentToWallet: isWalletReturn(e) ? undefined : e.walletTransferTo,
+    returnedFromWallet: isWalletReturn(e) ? e.walletTransferTo : undefined,
     refundOf: e.refundOf,
     currency: e.currency,
     nativePlanned: e.currency ? reais(e.nativePlannedAmount) : undefined,
@@ -162,7 +163,8 @@ function financeEntries(doc, { from, to, categoryId, subcategoryId, creditCardId
       'kind: card-charge = a purchase on a credit card, already counted inside that card\'s card-bill; ' +
       'never add both or the money is counted twice. quick-spending = logged ad-hoc, outside the planned board. ' +
       'refund = an estorno: money back from the purchase in refundOf, a negative amount in the month it came back. ' +
-      'paidFromWallet = spent from that person\'s wallet (the money already left the account when it was sent there: sentToWallet), so never add those two either.',
+      'paidFromWallet = spent from that person\'s wallet (the money already left the account when it was sent there: sentToWallet), so never add those two either. ' +
+      'returnedFromWallet = money that person sent back to the account: a negative amount in the month it came back.',
     ...page(rows, { limit, offset }),
   };
 }

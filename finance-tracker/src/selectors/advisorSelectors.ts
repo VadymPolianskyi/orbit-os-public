@@ -1,6 +1,7 @@
 import type { Category, CreditCard, MonthConfig, MonthlyEntry, MonthlySaving } from '../types';
 import type { Insight } from '../ai/InsightList';
 import { spendCounter } from './categorySpend';
+import { isWalletReturn } from './walletSelectors';
 import { countableEntries, isMonthOver, monthResto, overdueEntries } from './monthSelectors';
 import { financeHistory } from './hubSummarySelectors';
 import { refundedByEntry } from './refundSelectors';
@@ -70,7 +71,7 @@ export function monthForecast({ entries, monthConfigs, savings, caixinhaNet, tod
   if (!r.hasSalary) return null;
   const tails: number[] = [];
   for (const p of monthsBefore(year, month, 6)) {
-    const oneOffs = countableEntries(inMonth(entries, p.year, p.month)).filter((e) => e.isQuickExpense && e.isPaid && !e.refundOf);
+    const oneOffs = countableEntries(inMonth(entries, p.year, p.month)).filter((e) => e.isQuickExpense && e.isPaid && !e.refundOf && !isWalletReturn(e));
     if (oneOffs.length) tails.push(sum(oneOffs.filter((e) => dayOf(e) > day).map(amountOf)));
   }
   if (tails.length < 2) return null;

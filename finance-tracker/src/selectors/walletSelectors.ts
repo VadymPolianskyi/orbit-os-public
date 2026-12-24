@@ -11,10 +11,18 @@ import { newestFirst } from '../utils/entryTime';
  * - By purpose, a transfer counts only what her logged spends do not explain: spends use up
  *   transfers oldest first (by date), and whatever is left of a transfer is "sem detalhe".
  *   So over time the money counts exactly once.
+ * - Money sent back (`isWalletReturn`) is a transfer with a negative amount: it returns to
+ *   Resto in the month it came back. By purpose it is never spending; it uses up transfers
+ *   like a spend does.
  */
 
 export function isWalletTransfer(e: MonthlyEntry): boolean {
   return !!e.walletTransferTo;
+}
+
+/** Money the person sent back to the account: a transfer with a negative amount. */
+export function isWalletReturn(e: MonthlyEntry): boolean {
+  return !!e.walletTransferTo && amountOf(e) < 0;
 }
 
 export function isWalletSpend(e: MonthlyEntry): boolean {
@@ -35,16 +43,21 @@ function byDate(a: MonthlyEntry, b: MonthlyEntry): number {
 
 /**
  * Transfer id → the part of it no logged spend explains (oldest transfers are used up
- * first). What `spendCounter` counts for a transfer.
+ * first; money sent back uses them up too, and counts 0 itself). What `spendCounter`
+ * counts for a transfer.
  */
 export function walletRemainders(entries: MonthlyEntry[]): Map<string, number> {
   const out = new Map<string, number>();
   const people = new Set<string>();
   for (const e of entries) if (e.walletTransferTo) people.add(e.walletTransferTo);
   for (const person of people) {
-    const transfers = entries.filter((e) => e.walletTransferTo === person).sort(byDate);
-    let spent = entries.filter((e) => e.paidFromWallet === person).reduce((s, e) => s + amountOf(e), 0);
-    for (const tr of transfers) {
+    const moves = entries.filter((e) => e.walletTransferTo === person).sort(byDate);
+    const returns = moves.filter(isWalletReturn);
+    let spent = entries.filter((e) => e.paidFromWallet === person).reduce((s, e) => s + amountOf(e), 0)
+      - returns.reduce((s, e) => s + amountOf(e), 0);
+    for (const e of returns) out.set(e.id, 0);
+    for (const tr of moves) {
+      if (isWalletReturn(tr)) continue;
       const amount = amountOf(tr);
       const used = Math.min(amount, spent);
       spent -= used;
@@ -62,8 +75,11 @@ export interface WalletSummary {
   spent: number;
   /** What they earned on their own (clothes sold, her site…). */
   earned: number;
-  /** sent + earned − spent: what they still have, as far as anyone knows. Negative = spent more than came in. */
+  /** What they sent back to the account (positive). */
+  returned: number;
+  /** sent + earned − spent − returned: what they still have, as far as anyone knows. Negative = spent more than came in. */
   balance: number;
+  /** Both ways: money sent, and money sent back (negative amounts, isWalletReturn). */
   transfers: MonthlyEntry[];
   spends: MonthlyEntry[];
   /** Newest first. */
@@ -76,9 +92,19 @@ export function walletSummary(entries: MonthlyEntry[], person: string, allEarnin
   const when = (e: MonthlyEntry) => ({ date: dateOf(e), time: e.paidTime });
   const transfers = newestFirst(entries.filter((e) => e.walletTransferTo === person), when);
   const spends = newestFirst(entries.filter((e) => e.paidFromWallet === person), when);
-  const sent = transfers.reduce((s, e) => s + amountOf(e), 0);
+  const { sent, returned } = transferTotals(transfers);
   const spent = spends.reduce((s, e) => s + amountOf(e), 0);
-  return { person, sent, spent, earned, balance: sent + earned - spent, transfers, spends, earnings };
+  return { person, sent, spent, earned, returned, balance: sent + earned - spent - returned, transfers, spends, earnings };
+}
+
+function transferTotals(transfers: MonthlyEntry[]): { sent: number; returned: number } {
+  let sent = 0;
+  let returned = 0;
+  for (const e of transfers) {
+    if (isWalletReturn(e)) returned -= amountOf(e);
+    else sent += amountOf(e);
+  }
+  return { sent, returned };
 }
 
 /** Wallet people: everyone the app knows except `self`; Joyce when nobody is known (sync off). */
@@ -96,11 +122,13 @@ export interface WalletMonthStats {
   transfers: MonthlyEntry[];
   spends: MonthlyEntry[];
   sent: number;
+  /** Sent back to the account this month (positive). */
+  returned: number;
   spent: number;
   /** Earned on their own this month, and the records. */
   earned: number;
   earnings: WalletEarning[];
-  /** What was sent this month and no spend this month explains (never below 0). */
+  /** What was sent this month, did not come back, and no spend this month explains (never below 0). */
   unexplained: number;
   count: number;
   /** Spent ÷ days of the month so far (the whole month once it is over). */
@@ -117,7 +145,7 @@ export function walletMonthStats(summary: WalletSummary, year: number, month: nu
   const inMonth = (e: MonthlyEntry) => e.year === year && e.month === month;
   const transfers = summary.transfers.filter(inMonth);
   const spends = summary.spends.filter(inMonth);
-  const sent = transfers.reduce((s, e) => s + amountOf(e), 0);
+  const { sent, returned } = transferTotals(transfers);
   const spent = spends.reduce((s, e) => s + amountOf(e), 0);
   const key0 = `${year}-${String(month).padStart(2, '0')}`;
   const earnings = summary.earnings.filter((e) => e.date.slice(0, 7) === key0);
@@ -135,8 +163,8 @@ export function walletMonthStats(summary: WalletSummary, year: number, month: nu
     if (!biggest || amountOf(e) > amountOf(biggest)) biggest = e;
   }
   return {
-    transfers, spends, sent, spent, earned, earnings,
-    unexplained: Math.max(0, sent - spent),
+    transfers, spends, sent, returned, spent, earned, earnings,
+    unexplained: Math.max(0, sent - returned - spent),
     count: spends.filter((e) => !e.refundOf).length,
     perDay: days > 0 ? Math.round(spent / days) : 0,
     biggest,
@@ -147,7 +175,8 @@ export function walletMonthStats(summary: WalletSummary, year: number, month: nu
 }
 
 /**
- * What each wallet person still has from this month's transfers: sent this month minus
+ * What each wallet person still has from this month's transfers: sent this month (less what
+ * came back) minus
  * spent from it this month (never below 0), keyed by person. Household money, not spent:
  * Insights counts it as leftover (selectors/salaryFlow.ts).
  */

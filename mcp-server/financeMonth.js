@@ -99,7 +99,12 @@ function walletView(doc, { person, month }, today, people) {
   const transfers = r.entries.filter((e) => e.walletTransferTo === who);
   const spends = r.entries.filter((e) => e.paidFromWallet === who);
   const earnings = r.earnings.filter((e) => e.person === who);
-  const totals = (t, s, e) => ({ sent: sum(t, R.amountOf), spent: sum(s, R.amountOf), earned: sum(e, (x) => x.amount) });
+  const totals = (t, s, e) => ({
+    sent: sum(t.filter((x) => !R.isWalletReturn(x)), R.amountOf),
+    returned: -sum(t.filter(R.isWalletReturn), R.amountOf) || 0,
+    spent: sum(s, R.amountOf),
+    earned: sum(e, (x) => x.amount),
+  });
   const all = totals(transfers, spends, earnings);
   const months = [...new Set([...transfers, ...spends].map((e) => ymKey(e.year, e.month)).concat(earnings.map((e) => e.date.slice(0, 7))))].sort().reverse();
   const key = month || ymKey(today.year, today.month);
@@ -115,43 +120,46 @@ function walletView(doc, { person, month }, today, people) {
   return {
     note:
       'A wallet is money sent to a person\'s own card/account. Sending counts in that month\'s Resto; their spends do not (the money had already left), they only count in their own categories. ' +
-      'balanceBRL = sent + earned − spent, over all time. notDetailedBRL = sent this month and not explained by a logged spend.',
+      'Money sent back (returnedBRL) returns to the Resto of the month it came back in; it is not spending. ' +
+      'balanceBRL = sent + earned − spent − returned, over all time. notDetailedBRL = sent this month, not sent back and not explained by a logged spend.',
     person: who,
-    balanceBRL: reais(all.sent + all.earned - all.spent),
-    allTime: { sentBRL: reais(all.sent), earnedBRL: reais(all.earned), spentBRL: reais(all.spent) },
+    balanceBRL: reais(all.sent + all.earned - all.spent - all.returned),
+    allTime: { sentBRL: reais(all.sent), earnedBRL: reais(all.earned), spentBRL: reais(all.spent), returnedBRL: reais(all.returned) },
     month: {
       month: key,
       sentBRL: reais(m.sent),
       earnedBRL: reais(m.earned),
       spentBRL: reais(m.spent),
-      notDetailedBRL: reais(Math.max(0, m.sent - m.spent)),
+      returnedBRL: reais(m.returned),
+      notDetailedBRL: reais(Math.max(0, m.sent - m.returned - m.spent)),
       byCategoryBRL: Object.fromEntries([...cats].sort((a, b) => b[1] - a[1]).map(([id, c]) => [r.categories.find((x) => x.id === id)?.name || id, reais(c)])),
-      transfers: t.sort(newest).map((x) => entryLine(x, r)),
+      transfers: t.filter((x) => !R.isWalletReturn(x)).sort(newest).map((x) => entryLine(x, r)),
+      returns: t.filter(R.isWalletReturn).sort(newest).map((x) => ({ ...entryLine(x, r), amountBRL: reais(-R.amountOf(x)) })),
       spends: s.sort(newest).map((x) => entryLine(x, r)),
       earnings: e.sort((a, b) => b.date.localeCompare(a.date)).map((x) => compact({ id: x.id, date: x.date, amountBRL: reais(x.amount), from: x.note, addedBy: x.addedBy })),
     },
     months: months.map((k) => {
       const n = totals(...pick(k));
-      return { month: k, sentBRL: reais(n.sent), earnedBRL: reais(n.earned), spentBRL: reais(n.spent) };
+      return { month: k, sentBRL: reais(n.sent), earnedBRL: reais(n.earned), spentBRL: reais(n.spent), returnedBRL: reais(n.returned) };
     }),
   };
 }
 
-/** Money sent from the account to a person's wallet (addWalletTransfer), under their own category. */
-function sendToWallet(data, { person, amountBRL, date, note }, personId, people) {
+/** A move between the account and a wallet, under that person's own category; back = a negative one. */
+function walletMove(data, { person, amountBRL, date, note }, personId, people, back) {
   const who = C.walletPerson(people, person);
   const first = (people.find((p) => p.id === who)?.name || who[0].toUpperCase() + who.slice(1)).split(' ')[0];
   const categoryId = `cat-wallet-${who}`;
   data['finance-categories'] ||= { state: { categories: [], subcategories: [] }, version: 3 };
   const cats = data['finance-categories'].state;
   if (!cats.categories.some((c) => c.id === categoryId)) cats.categories.push({ id: categoryId, name: `Carteira ${first}`, color: '#db2777', icon: '👛' });
-  const amount = positive(amountBRL);
+  const amount = positive(amountBRL) * (back ? -1 : 1);
   const e = {
     id: newId(),
     addedBy: personId,
     ...parseYm(date),
     categoryId,
-    name: note?.trim() || `→ ${first}`,
+    name: note?.trim() || `${back ? '←' : '→'} ${first}`,
     plannedAmount: amount,
     actualAmount: amount,
     isPaid: true,
@@ -160,7 +168,23 @@ function sendToWallet(data, { person, amountBRL, date, note }, personId, people)
     walletTransferTo: who,
   };
   C.entriesState(data).entries.push(e);
-  return { sent: { id: e.id, to: who, amountBRL: reais(amount), date }, balanceBRL: walletView(data, { person: who, month: date.slice(0, 7) }, parseYm(date), people).balanceBRL };
+  return { id: e.id, who, balanceBRL: walletView(data, { person: who, month: date.slice(0, 7) }, parseYm(date), people).balanceBRL };
+}
+
+/** Money sent from the account to a person's wallet (addWalletTransfer). */
+function sendToWallet(data, a, personId, people) {
+  const { id, who, balanceBRL } = walletMove(data, a, personId, people, false);
+  return { sent: { id, to: who, amountBRL: a.amountBRL, date: a.date }, balanceBRL };
+}
+
+/** Money a person sent back from their wallet to the account (addWalletReturn). */
+function returnFromWallet(data, a, personId, people) {
+  const { id, who, balanceBRL } = walletMove(data, a, personId, people, true);
+  return compact({
+    returned: { id, from: who, amountBRL: a.amountBRL, date: a.date },
+    balanceBRL,
+    warning: balanceBRL < 0 ? 'More came back than the wallet held as far as was logged: money sent or earned may be missing.' : undefined,
+  });
 }
 
 function addEarning(data, { person, amountBRL, date, from }, personId, people) {
@@ -292,4 +316,4 @@ function deleteReceipt(data, id) {
   return { deleted: { date: gone.date, amountBRL: reais(gone.amountBRL) }, note: gone.syncedToInvestment ? 'Its income record in Investments stays: delete it with investment_delete if it is wrong too.' : undefined, ...configView(c) };
 }
 
-module.exports = { monthSummary, restoRows, RESTO_NOTE, walletView, sendToWallet, addEarning, cardStatements, setSalary, addReceipt, deleteReceipt };
+module.exports = { monthSummary, restoRows, RESTO_NOTE, walletView, sendToWallet, returnFromWallet, addEarning, cardStatements, setSalary, addReceipt, deleteReceipt };

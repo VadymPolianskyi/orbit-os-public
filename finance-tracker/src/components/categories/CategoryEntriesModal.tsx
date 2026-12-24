@@ -8,6 +8,7 @@ import { formatBRL, monthName, monthNameFull } from '../../utils/formatters';
 import { newestFirst } from '../../utils/entryTime';
 import type { MonthlyEntry } from '../../types';
 import { t } from '../../i18n';
+import { isWalletReturn } from '../../selectors/walletSelectors';
 
 function formatShortDate(iso: string): string {
   const [y, m, d] = iso.split('-');
@@ -76,7 +77,7 @@ export function CategoryEntriesModal({ target, onClose }: Props) {
                   )}
                 </span>
                 <div className="flex-1 min-w-0 flex items-center gap-1.5">
-                  <span className={`text-sm truncate ${e.isPaid && !e.refundOf ? 'text-slate-400 dark:text-slate-500 line-through' : 'text-slate-700 dark:text-slate-200'}`}>
+                  <span className={`text-sm truncate ${e.isPaid && !e.refundOf && !isWalletReturn(e) ? 'text-slate-400 dark:text-slate-500 line-through' : 'text-slate-700 dark:text-slate-200'}`}>
                     {e.name}
                   </span>
                   <RefundBadge entry={e} />
@@ -88,7 +89,7 @@ export function CategoryEntriesModal({ target, onClose }: Props) {
                 </span>
                 <div className="flex gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0">
                   <RefundButton entry={e} />
-                  {e.isQuickExpense && !e.refundOf && (
+                  {e.isQuickExpense && !e.refundOf && !isWalletReturn(e) && (
                     <button
                       onClick={() => editor.promote(e)}
                       className="p-1.5 text-slate-400 dark:text-slate-500 hover:text-emerald-600 hover:dark:text-emerald-400 hover:bg-emerald-50 hover:dark:bg-emerald-400/10 rounded-lg transition-colors"

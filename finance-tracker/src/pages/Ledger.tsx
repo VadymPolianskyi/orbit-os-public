@@ -16,6 +16,7 @@ import { matchesQuery } from '../selectors/caixinhaSelectors';
 import { formatBRL, monthNameFull } from '../utils/formatters';
 import { formatDayHeader, getCurrentYearMonth } from '../utils/dateUtils';
 import { t, type TKey } from '../i18n';
+import { isWalletReturn } from '../selectors/walletSelectors';
 
 type Period = 'month' | 'year' | 'all';
 type KindFilter = 'all' | LedgerKind;
@@ -239,7 +240,7 @@ function KindIcon({ r }: { r: LedgerRow }) {
     return r.flow === 'in' ? <ArrowUpFromLine size={15} /> : r.flow === 'neutral' ? <Receipt size={15} /> : <ArrowDownToLine size={15} />;
   }
   if (r.kind === 'savings') return <PiggyBank size={15} />;
-  if (r.entry?.refundOf) return <Undo2 size={15} />;
+  if (r.entry?.refundOf || (r.entry && isWalletReturn(r.entry))) return <Undo2 size={15} />;
   if (r.status === 'pending') return <CalendarClock size={15} />;
   return r.kind === 'avulso' ? <Wallet size={15} /> : <Receipt size={15} />;
 }
@@ -251,6 +252,7 @@ function kindLabel(r: LedgerRow): string {
   if (r.kind === 'savings') return t(r.flow === 'out' ? 'ledger.svDeposit' : 'ledger.svWithdrawal');
   if (r.status === 'pending') return t('ledger.toPay');
   if (r.entry?.refundOf) return t('refund.one');
+  if (r.entry && isWalletReturn(r.entry)) return t('wallet.returnOne');
   return t(r.kind === 'avulso' ? 'ledger.kindAvulsoOne' : 'ledger.kindPlannedOne');
 }
 

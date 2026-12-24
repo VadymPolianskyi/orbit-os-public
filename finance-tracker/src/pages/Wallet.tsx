@@ -1,12 +1,12 @@
 import { RefundButton } from '../components/refund/RefundButton';
 import { RefundBadge } from '../components/refund/RefundBadge';
 import { useMemo, useState, useSyncExternalStore } from 'react';
-import { ArrowDownLeft, ChevronDown, ChevronLeft, ChevronRight, ShoppingBag, Send, Trash2, Sparkles } from 'lucide-react';
+import { ArrowDownLeft, ChevronDown, ChevronLeft, ChevronRight, ShoppingBag, Send, Trash2, Sparkles, Undo2 } from 'lucide-react';
 import { useFinancialStore } from '../store/financialStore';
 import { useCategoryStore } from '../store/categoryStore';
 import { getMe, personName, subscribeMe } from '../sync/people';
-import { walletMonthStats, walletPeople, walletSummary } from '../selectors/walletSelectors';
-import { addWalletTransfer } from '../store/walletActions';
+import { isWalletReturn, walletMonthStats, walletPeople, walletSummary } from '../selectors/walletSelectors';
+import { WalletMoveForm } from '../components/wallet/WalletMoveForm';
 import { monthResto } from '../selectors/monthSelectors';
 import { useResolvedSavings } from '../hooks/useResolvedSavings';
 import { useCaixinhaFlow } from '../hooks/useCaixinhaFlow';
@@ -26,7 +26,8 @@ const LABEL = 'block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1
 
 /**
  * Carteiras: Vadym's side (the account: this month's Resto) next to Joyce's (money sent minus
- * what she spent from it). Sending counts in Resto like any money out; her spends are logged
+ * what she spent from it). Sending counts in Resto like any money out, and what she sends back
+ * returns to it; her spends are logged
  * in Gastos avulsos with "Como pagou? → Carteira da Joyce" and only say what it was for.
  */
 export function Wallet() {
@@ -52,7 +53,7 @@ export function Wallet() {
   });
   const summary = useMemo(() => walletSummary(entries, person, walletEarnings), [entries, person, walletEarnings]);
   const st = useMemo(() => walletMonthStats(summary, year, month, getTodayISO()), [summary, year, month]);
-  const [sending, setSending] = useState(false);
+  const [moving, setMoving] = useState<'send' | 'back' | null>(null);
   // The daily chart is extra: folded away unless the person opened it (remembered per browser).
   const [showChart, setShowChart] = useState(() => localStorage.getItem('finance:wallet-chart') === 'open');
   const toggleChart = () => setShowChart((v) => {
@@ -99,7 +100,10 @@ export function Wallet() {
           <button onClick={() => setEarning(true)} className="flex items-center gap-1.5 px-3 py-2 text-sm font-medium rounded-lg border border-pink-300 dark:border-pink-500/40 text-pink-700 dark:text-pink-300 hover:bg-pink-50 hover:dark:bg-pink-500/10">
             <Sparkles size={15} /> {t('wallet.earn', { name: first })}
           </button>
-          <button onClick={() => setSending(true)} className="flex items-center gap-1.5 px-3 py-2 text-sm font-medium rounded-lg bg-pink-600 text-white hover:bg-pink-700">
+          <button onClick={() => setMoving('back')} className="flex items-center gap-1.5 px-3 py-2 text-sm font-medium rounded-lg border border-pink-300 dark:border-pink-500/40 text-pink-700 dark:text-pink-300 hover:bg-pink-50 hover:dark:bg-pink-500/10">
+            <Undo2 size={15} /> {t('wallet.sendBack', { name: ownerName })}
+          </button>
+          <button onClick={() => setMoving('send')} className="flex items-center gap-1.5 px-3 py-2 text-sm font-medium rounded-lg bg-pink-600 text-white hover:bg-pink-700">
             <Send size={15} /> {t('wallet.send', { name: first })}
           </button>
         </div>
@@ -116,6 +120,7 @@ export function Wallet() {
               stats={[
                 [t('wallet.statOneOffs'), formatBRL(resto.quickSpent)],
                 [t('wallet.statSentTo', { name: first }), formatBRL(st.sent)],
+                ...(st.returned > 0 ? [[t('wallet.statBackFrom', { name: first }), formatBRL(st.returned)] as [string, string]] : []),
               ]}
             />
             <Side
@@ -127,10 +132,14 @@ export function Wallet() {
                 [t('wallet.statReceived', { month: monthLabel }), formatBRL(st.sent)],
                 ...(st.earned > 0 ? [[t('wallet.statEarned', { month: monthLabel }), formatBRL(st.earned)] as [string, string]] : []),
                 [t('wallet.statSpent'), formatBRL(st.spent)],
+                ...(st.returned > 0 ? [[t('wallet.statReturned', { name: ownerName }), formatBRL(st.returned)] as [string, string]] : []),
                 [t('wallet.statTop'), top ? `${catLabel(top[0])} · ${formatBRL(top[1])}` : '—'],
-                [t('wallet.statAllTime'), summary.earned > 0
-                  ? t('wallet.allTimeEarned', { sent: formatBRL(summary.sent), earned: formatBRL(summary.earned), spent: formatBRL(summary.spent) })
-                  : t('wallet.allTimeValue', { sent: formatBRL(summary.sent), spent: formatBRL(summary.spent) })],
+                [t('wallet.statAllTime'), [
+                  t('wallet.allTimeSent', { amount: formatBRL(summary.sent) }),
+                  ...(summary.earned > 0 ? [t('wallet.allTimeEarned', { amount: formatBRL(summary.earned) })] : []),
+                  t('wallet.allTimeSpent', { amount: formatBRL(summary.spent) }),
+                  ...(summary.returned > 0 ? [t('wallet.allTimeReturned', { amount: formatBRL(summary.returned) })] : []),
+                ].join(' · ')],
               ]}
             />
           </div>
@@ -140,7 +149,7 @@ export function Wallet() {
                 title={t('wallet.transfersMonth', { month: monthLabel })}
                 empty={t('wallet.noTransfersMonth')}
                 groups={st.transfers.length ? [{ date: '', total: st.sent, rows: st.transfers }] : []}
-                icon={<ArrowDownLeft size={14} className="text-pink-500" />}
+                icon={(e) => isWalletReturn(e) ? <Undo2 size={14} className="text-emerald-500" /> : <ArrowDownLeft size={14} className="text-pink-500" />}
                 categoryLabel={() => ''}
                 showDate
                 onDelete={setPendingDelete}
@@ -173,7 +182,7 @@ export function Wallet() {
                 title={t('wallet.spends')}
                 empty={t('wallet.noSpendsMonth', { month: monthLabel })}
                 groups={st.byDay}
-                icon={<ShoppingBag size={14} className="text-slate-400" />}
+                icon={() => <ShoppingBag size={14} className="text-slate-400" />}
                 categoryLabel={(e) => catLabel(e.categoryId)}
                 onDelete={setPendingDelete}
               />
@@ -188,7 +197,7 @@ export function Wallet() {
             <Tile label={t('wallet.tilePurchases')} value={String(st.count)} hint={st.count ? t('wallet.tileAvgTicket', { amount: formatBRL(Math.round(st.spent / st.count)) }) : ''} />
             <Tile label={t('wallet.tilePerDay')} value={formatBRL(st.perDay)} hint={isCurrent ? t('wallet.tileSoFar') : ''} />
             <Tile label={t('wallet.tileBiggest')} value={st.biggest ? formatBRL(amt(st.biggest)) : '—'} hint={st.biggest?.name ?? ''} />
-            <Tile label={t('wallet.tileUnexplained')} value={formatBRL(st.unexplained)} hint={st.sent ? t('wallet.tileExplainedPct', { pct: String(Math.min(100, Math.round((st.spent / st.sent) * 100))) }) : ''} />
+            <Tile label={t('wallet.tileUnexplained')} value={formatBRL(st.unexplained)} hint={st.sent > st.returned ? t('wallet.tileExplainedPct', { pct: String(Math.min(100, Math.round((st.spent / (st.sent - st.returned)) * 100))) }) : ''} />
           </div>
           <div className="bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 rounded-2xl p-4 shadow-sm">
               <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-200 mb-3">{t('wallet.byCategory')}</h3>
@@ -235,7 +244,7 @@ export function Wallet() {
         </aside>
       </div>
 
-      {sending && <TransferForm person={person} onClose={() => setSending(false)} />}
+      {moving && <WalletMoveForm person={person} back={moving === 'back'} onClose={() => setMoving(null)} />}
       {earning && <EarningForm person={person} onClose={() => setEarning(false)} />}
       {pendingEarningDelete && (
         <ConfirmDialog
@@ -278,7 +287,7 @@ function Side({ title, value, valueHint, tone, stats }: { title: string; value: 
       <dl className="mt-3 space-y-1.5">
         {stats.map(([k, v]) => (
           <div key={k} className="flex justify-between gap-3 text-sm">
-            <dt className="text-slate-500 dark:text-slate-400">{k}</dt>
+            <dt className="shrink-0 text-slate-500 dark:text-slate-400">{k}</dt>
             <dd className="tabular-nums text-slate-700 dark:text-slate-200 text-right">{v}</dd>
           </div>
         ))}
@@ -288,7 +297,7 @@ function Side({ title, value, valueHint, tone, stats }: { title: string; value: 
 }
 
 function List({ title, empty, groups, icon, categoryLabel, onDelete, showDate }: {
-  title: string; empty: string; groups: { date: string; total: number; rows: MonthlyEntry[] }[]; icon: React.ReactNode;
+  title: string; empty: string; groups: { date: string; total: number; rows: MonthlyEntry[] }[]; icon: (e: MonthlyEntry) => React.ReactNode;
   categoryLabel: (e: MonthlyEntry) => string; onDelete: (e: MonthlyEntry) => void; showDate?: boolean;
 }) {
   return (
@@ -309,7 +318,7 @@ function List({ title, empty, groups, icon, categoryLabel, onDelete, showDate }:
               const sub = [showDate && e.paidDate ? formatDayHeader(e.paidDate.slice(0, 10)) : '', e.paidTime, categoryLabel(e)].filter(Boolean).join(' · ');
               return (
                 <li key={e.id} className="group flex items-center gap-2 px-4 py-2">
-                  {icon}
+                  {icon(e)}
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5 text-sm text-slate-700 dark:text-slate-200"><span className="truncate">{e.name}</span><RefundBadge entry={e} /></div>
                     {sub && <div className="text-xs text-slate-400 dark:text-slate-500 truncate">{sub}</div>}
@@ -326,41 +335,6 @@ function List({ title, empty, groups, icon, categoryLabel, onDelete, showDate }:
         </section>
       ))}
     </div>
-  );
-}
-
-function TransferForm({ person, onClose }: { person: string; onClose: () => void }) {
-  const [amount, setAmount] = useState(0);
-  const [date, setDate] = useState(getTodayISO());
-  const [note, setNote] = useState('');
-  const first = personName(person).split(' ')[0];
-  function save() {
-    if (amount <= 0 || !date) return;
-    addWalletTransfer(person, amount, date, note);
-    onClose();
-  }
-  return (
-    <Modal title={t('wallet.send', { name: first })} onClose={onClose} size="sm">
-      <div className="space-y-3">
-        <div>
-          <label className={LABEL}>{t('wallet.amount')} *</label>
-          <AmountInput value={amount} onChange={setAmount} autoFocus aria-label={t('wallet.amount')} className={INPUT} />
-        </div>
-        <div>
-          <label className={LABEL}>{t('wallet.date')}</label>
-          <input type="date" value={date} max={getTodayISO()} onChange={(e) => setDate(e.target.value)} className={INPUT} />
-        </div>
-        <div>
-          <label className={LABEL}>{t('wallet.note')}</label>
-          <input value={note} onChange={(e) => setNote(e.target.value)} placeholder={t('wallet.notePlaceholder', { name: first })} className={INPUT} />
-        </div>
-        <p className="text-xs text-slate-400 dark:text-slate-500">{t('wallet.transferHint')}</p>
-        <div className="flex justify-end gap-2 pt-1">
-          <button onClick={onClose} className="px-3 py-2 text-sm rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800">{t('wallet.cancel')}</button>
-          <button onClick={save} disabled={amount <= 0} className="px-3 py-2 text-sm font-medium rounded-lg bg-pink-600 text-white hover:bg-pink-700 disabled:opacity-40">{t('wallet.save')}</button>
-        </div>
-      </div>
-    </Modal>
   );
 }
 

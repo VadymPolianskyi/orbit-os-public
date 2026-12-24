@@ -136,6 +136,35 @@ describe('walletMonthStats', () => {
   });
 });
 
+describe('money sent back to the account', () => {
+  const back = (amount: number, date: string) => transfer(-amount, date);
+
+  it('returns to Resto in its month, leaves the balance, and is money in on the Extrato', () => {
+    const entries = [transfer(R(1000), '2026-11-05'), back(R(400), '2026-12-02'), spend(R(100), '2026-11-10')];
+    const nov = entries.filter((x) => x.month === 11);
+    const dec = entries.filter((x) => x.month === 12);
+    expect(monthResto(undefined, nov, []).quickSpent).toBe(R(1000));
+    expect(monthResto(undefined, dec, []).resto).toBe(R(400));
+    expect(walletSummary(entries, 'joyce')).toMatchObject({ sent: R(1000), returned: R(400), spent: R(100), balance: R(500) });
+    const row = buildLedger({ entries, caixinhas: [], savings: [], goals: [] })[0];
+    expect(row).toMatchObject({ flow: 'in', amount: R(400) });
+    expect(quickExpenseEntries(entries)).toHaveLength(1);
+  });
+
+  it('by purpose uses up what was sent and is never spending itself', () => {
+    const entries = [transfer(R(1000), '2026-11-05'), back(R(400), '2026-12-02'), spend(R(100), '2026-11-10')];
+    const { spend: counted } = spendCounter(entries, TODAY);
+    expect(entries.map((x) => counted(x))).toEqual([R(500), 0, R(100)]);
+  });
+
+  it('counts in the month: sent stays whole, what came back is not "unexplained" nor left with her', () => {
+    const entries = [transfer(R(1000), '2026-12-05'), back(R(400), '2026-12-08'), spend(R(100), '2026-12-10')];
+    expect(walletMonthStats(walletSummary(entries, 'joyce'), 2026, 12, '2026-12-18'))
+      .toMatchObject({ sent: R(1000), returned: R(400), spent: R(100), unexplained: R(500) });
+    expect(walletLeftInMonth(entries).get('joyce')).toEqual({ left: R(500), inQuick: R(500), earnedLeft: 0 });
+  });
+});
+
 describe('wallet earnings', () => {
   it('add to what the person has and show in their month, never in Resto', () => {
     const earnings = [

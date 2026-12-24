@@ -28,7 +28,7 @@ npm test       # vitest + supertest; fake backends, no ports
 | `financeRules.js` | **Pure ports of finance-tracker's selectors**: countable / payable entries, wallet remainders, faturas and their charges (`caixinhaSelectors`, `cardBillSelectors`, `faturaFollowsCharges`), the caixinha reservation plan, savings per month, Resto and untracked (`monthSelectors`), lessons. Keep in step |
 | `financeCards.js` | Card purchases, parcelas (`purchaseInstallmentPlanId`), paying a bill on a card, adiantado, source changes; `followFaturas` re-totals the bills after every change |
 | `financeWrites.js` | Budget entries (spend, plan, pay from account / card / wallet / caixinhas / USD, undo, edit, delete) and caixinha movements |
-| `financeMonth.js` | `finance_month` (Resto), `finance_wallet` (Carteiras), `finance_cards`, salary plan and receipts, money sent to a wallet, wallet earnings |
+| `financeMonth.js` | `finance_month` (Resto), `finance_wallet` (Carteiras), `finance_cards`, salary plan and receipts, money sent to a wallet and back, wallet earnings |
 | `financeSetup.js` | Categories, credit cards, installment plans, lessons, caixinhas, Poupança (wallets, goals, plan, movements) and their deletes |
 | `financeLists.js` | Shopping list and Garagem (costs, km, revisions, consumption, expenses read live from the budget) |
 | `financeInsights.js` | `finance_debts`, `finance_budget`, `finance_plans`: ports of finance-tracker's `debtSelectors.ts`, `recurringDebtSelectors.ts`, `categorySpend.ts` (`spendCounter`) (keep in step) |
@@ -87,7 +87,7 @@ can't be undone carry `destructiveHint`.
 | App | Reads | Changes |
 |---|---|---|
 | Finança: month | `finance_month` (Resto, salary, unpaid bills), `finance_months`, `finance_entries`, `finance_budget`, `finance_reference` | `add_spending`, `add_planned`, `pay_entry`, `unpay_entry`, `update_entry`, `delete_entry`, `set_salary`, `add_salary_receipt` |
-| Finança: Carteiras | `finance_wallet` | `send_to_wallet`, `add_wallet_earning`; spend with `add_spending` + `paidWith: wallet` |
+| Finança: Carteiras | `finance_wallet` | `send_to_wallet`, `return_from_wallet`, `add_wallet_earning`; spend with `add_spending` + `paidWith: wallet` |
 | Finança: cards, plans | `finance_cards`, `finance_plans`, `finance_lessons`, `finance_debts`, `finance_taxes` | `save_card`, `save_installment_plan`, `add_recurring`, `update_recurring`, `set_lessons`, `add_debt` / `update_debt` / `delete_debt` |
 | Finança: caixinhas, Poupança | `finance_caixinhas`, `finance_savings` | `save_caixinha`, `caixinha_guardar` / `resgatar` / `transfer` / `update_movement` / `delete_movement`, `save_savings_wallet`, `save_savings_goal`, `plan_savings`, `add_savings_movement` |
 | Finança: Compras, Garagem | `finance_shopping`, `finance_garage` | `save_shopping_item`, `buy_shopping_item`, `save_vehicle`, `save_vehicle_expense` |

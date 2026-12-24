@@ -48,7 +48,7 @@ function registerFinance({ tool, READ, WRITE, canWrite, people, actor, readFinan
     'finance_wallet',
     {
       title: 'Finança: wallet (Carteiras)',
-      description: 'A person\'s wallet: balance, money sent to it, what they earned and spent from it (by category, item by item) for a month, and every month\'s totals. BRL.',
+      description: 'A person\'s wallet: balance, money sent to it and sent back, what they earned and spent from it (by category, item by item) for a month, and every month\'s totals. BRL.',
       inputSchema: { person: person.optional().describe('Default: the household member who has one'), month: ym.optional() },
       annotations: READ,
     },
@@ -94,6 +94,11 @@ function registerFinance({ tool, READ, WRITE, canWrite, people, actor, readFinan
     'finance_send_to_wallet',
     { title: 'Finança: send money to a wallet', description: 'Records money sent from the account to a person\'s wallet. It counts in the month\'s Resto. What they then spend from it is logged with finance_add_spending, paidWith wallet.', inputSchema: { person: person.optional(), amountBRL: brl, date: ymd.optional().describe('Default today'), note: name.optional() }, annotations: WRITE },
     async (a) => financeWrite((data) => month.sendToWallet(data, { ...a, date: a.date || now().date }, addedBy(a), people))
+  );
+  tool(
+    'finance_return_from_wallet',
+    { title: 'Finança: send money back from a wallet', description: 'Records money a person sent back from their wallet to the account (the opposite of finance_send_to_wallet). It returns to the Resto of the month of its date and leaves the wallet\'s balance; it is not income or salary. Give a positive amount. Fix it with finance_update_entry, remove it with finance_delete_entry.', inputSchema: { person: person.optional().describe('Whose wallet it came from'), amountBRL: brl, date: ymd.optional().describe('Default today'), note: name.optional() }, annotations: WRITE },
+    async (a) => financeWrite((data) => month.returnFromWallet(data, { ...a, date: a.date || now().date }, addedBy(a), people))
   );
   tool(
     'finance_add_wallet_earning',
