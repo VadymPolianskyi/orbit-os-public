@@ -702,9 +702,9 @@ avulsos → Registrar gasto, "Como pagou? → 👛 Carteira da Joyce" (`paidFrom
 - **Her spend** (`paidFromWallet: 'joyce'`, `isQuickExpense`): never from the account. Like a card charge
   it is left out of `countableEntries` (Resto, Mensal, Anual, hub), recurring suggestions, the Extrato and the CSV
   category totals. Gastos avulsos lists it (counted as à vista in the payment split). By purpose it counts in its own category.
-- **By purpose** (`categorySpend(e, plans, today, walletRemainders(entries))`): a transfer counts only the
+- **By purpose** (`spendCounter(entries, today, cards).spend(e)`): a transfer counts only the
   part no spend explains. Spends use up the oldest transfers first, so the money counts exactly once; the
-  rest shows under "Carteira Joyce" as "sem detalhe". Every `categorySpend` caller passes the map.
+  rest shows under "Carteira Joyce" as "sem detalhe". `spendCounter` works the map out itself.
 - Balance = sent − logged spends; negative means more was logged than sent (her own money).
 
 **Não rastreado** (`monthSelectors.untrackedOf` / `untrackedByMonth`, `hooks/useUntrackedByMonth.ts`): once a
@@ -1116,10 +1116,10 @@ sunburst, so the three always agree:
   Ano (any year with data, `yearsWithData`) / Tudo, and Real / Planejado. On the
   Dashboard both live in the query string (`?flow=2026|all&basis=planned`).
 - **Real**: income = `actualSalary` (received only); spending = **by purpose**
-  (`categorySpend`: card purchases in their category, faturas and parcelas count 0);
+  (`spendCounter`: card purchases in their category, a parcelado one by its parcelas, faturas count 0);
   savings = `walletMonthActual` per wallet (sync for connected wallets, else the log —
   same reading as Poupança). **Planejado**: `plannedSalary`, planned board entries
-  (no avulsos, faturas or parcelas), `MonthlySaving.plannedAmount`.
+  (parcelas included; no avulsos or faturas), `MonthlySaving.plannedAmount`.
 - **Always balances**: a wallet that netted negative becomes a "Resgate" inflow, and
   overspending becomes a "Faltou" inflow. Because spending is by purpose, Sobra can differ
   from the Resto card (cash out) — the card says so.
@@ -1172,7 +1172,7 @@ Two parts, one selection. `Budget.tsx` holds the year and the picked categories.
   no salary set has no Resto and stays out of the year's Resto too. With a filter on, "Gasto" and
   "Pago" are those categories; the dimmed columns are still the whole month.
 
-The panel counts by purpose (`categorySpend`), the months by cash out, so their totals differ when
+The panel counts by purpose (`spendCounter`), the months by cash out, so their totals differ when
 cards are used. It agrees with Insights → Categorias.
 
 ## Monthly insights (`/insights` → "Mensal" tab, default)
@@ -1258,15 +1258,21 @@ showed under Restaurantes. Here, per `entryKind()`:
   So a category holding faturas (e.g. Dívidas) shows a smaller total here than in Mensal.
 - a fatura's account payment (`faturaCardOf`, the usual kind) → only the part its logged charges
   don't explain (`itemisedFaturas()` in `caixinhaSelectors.ts`); the charges count in their own
-  categories. Every `categorySpend` caller passes that map, and plans are netted the same way.
-- `parcela` (an `installmentPlanId` that some entry names as `purchaseInstallmentPlanId`)
-  → 0: the parcelado purchase already counts in full on the day it was bought.
+  categories. Plans are netted the same way.
+- `parcelado` (a card purchase split into parcelas, `purchaseInstallmentPlanId`) → 0, and each
+  `parcela` of it → its amount, planned and spent, in the month of the fatura that carries it, once
+  that month has started. A yearly subscription in 12x costs a twelfth a month, not all of it in
+  December (it used to count in full on the day it was bought). An estorno cancels the parcelas still
+  to come, so those count less and only the rest is money back (`cancelledByRefunds`). A purchase
+  whose parcelas are gone counts itself. Gastos avulsos and the Garagem still show the whole purchase
+  on its day: they answer "what did I buy", not "what does a month cost".
 - `avulso` → always counts. `cartao` (planned card charge) → counts once its month has
   started, since nobody ticks card charges paid. `planejado` → what's been paid,
   partial payments included.
 
-Faturas and parcelas are still *listed* on the page (dimmed, "fatura · não conta" /
-"parcela · compra já contada"), just never summed.
+Faturas and parcelado purchases are still *listed* on the page (dimmed, "fatura · não conta" /
+"parcelado · conta mês a mês"), just never summed. Callers use `spendCounter(entries, today, cards)`
+(`kind`/`spend`/`plan`), always with every entry, not one month's.
 
 ### Grid details
 - **Ranking** is by window spend, biggest first (measured, not a hardcoded list). "Maior
@@ -1490,7 +1496,7 @@ To recover by hand: copy a file from `~/.financa-backups` and use Insights → I
 | `src/components/insights/CategoryStatCard.tsx` | One category's month total, delta chip and div-based sparkline — see § Category insights above |
 | `src/pages/CategoryInsights.tsx` | `/insights/category/:id` — one category in depth: KPIs, insights, stacked trend, subcategories, por nome, every lançamento editable — see § Category insights above |
 | `src/components/insights/category/` | The page's parts: `CategoryMonthBars`, `SubcategoryPanel`, `NameTable`, `CategoryTransactions`, `stackStyle` |
-| `src/selectors/categorySpend.ts` | "By purpose" counting rule (`entryKind`/`categorySpend`) shared by the grid and the page |
+| `src/selectors/categorySpend.ts` | "By purpose" counting rule (`spendCounter`) shared by the grid, the category page, Orçamento, the money flow and the advisor |
 | `src/selectors/categoryDeepDiveSelectors.ts` | Category page data: transactions, month series, subcategory/name breakdowns, generated insights |
 | `src/components/budget/useEntryEditor.tsx` | Shared edit/pay/delete/promote modals for any lançamento list |
 | `src/components/categories/CategoryEntriesModal.tsx` | Lançamento list for a category/subcategory — all-time or one period, plus "promote avulso to next month" — see § Monthly insights above |

@@ -22,7 +22,7 @@ export const PRIORITY_DOT: Record<ShoppingPriority, string> = {
 /** Opacity of the category colour per priority in the need bars. */
 export const PRIORITY_OPACITY: Record<ShoppingPriority, number> = { urgent: 1, need: 0.6, want: 0.28 };
 
-const KIND_KEYS: Partial<Record<EntryKind, TKey>> = { avulso: 'bshop.k.avulso', planejado: 'bshop.k.planejado', cartao: 'bshop.k.cartao' };
+const KIND_KEYS: Partial<Record<EntryKind, TKey>> = { avulso: 'bshop.k.avulso', planejado: 'bshop.k.planejado', cartao: 'bshop.k.cartao', parcelado: 'bshop.k.cartao' };
 /** Label for an entry kind pill, or undefined when the kind has none. */
 export function kindLabel(kind: EntryKind): string | undefined {
   const key = KIND_KEYS[kind];
@@ -38,6 +38,7 @@ export const KIND_PILL: Partial<Record<EntryKind, string>> = {
   avulso: 'bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300',
   planejado: 'bg-blue-100 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300',
   cartao: 'bg-violet-100 text-violet-700 dark:bg-violet-500/15 dark:text-violet-300',
+  parcelado: 'bg-violet-100 text-violet-700 dark:bg-violet-500/15 dark:text-violet-300',
 };
 
 /** "12/11" — the short date used in lists. */

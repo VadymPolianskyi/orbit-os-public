@@ -6,7 +6,7 @@
 //
 // `today` is { year, month } in the household's timezone.
 
-const { itemisedFaturas, templateMonthAmount, walletRemainders } = require('./financeRules');
+const { cancelledByRefunds, itemisedFaturas, templateMonthAmount, walletRemainders } = require('./financeRules');
 
 const st = (doc, key) => doc?.[key]?.state || {};
 const reais = (centavos) => (Number.isFinite(centavos) ? Math.round(centavos) / 100 : undefined);
@@ -305,34 +305,38 @@ function financeDebts(doc, today) {
 
 // ── Budget: plan vs actual per category ───────────────────────────────────
 
+/** Plans billing a card purchase, when their parcelas exist (else the purchase counts itself). */
 function purchasePlanIds(entries) {
+  const billed = new Set(entries.map((e) => e.installmentPlanId).filter(Boolean));
   const ids = new Set();
-  for (const e of entries) if (e.purchaseInstallmentPlanId) ids.add(e.purchaseInstallmentPlanId);
+  for (const e of entries) if (billed.has(e.purchaseInstallmentPlanId)) ids.add(e.purchaseInstallmentPlanId);
   return ids;
 }
 
 function entryKind(e, purchasePlans) {
   if (e.linkedCreditCardId) return 'fatura';
   if (e.installmentPlanId && purchasePlans.has(e.installmentPlanId)) return 'parcela';
+  if (purchasePlans.has(e.purchaseInstallmentPlanId)) return 'parcelado';
   if (e.isQuickExpense) return 'avulso';
   if (e.creditCardId) return 'cartao';
   return 'planejado';
 }
 
-/** What this entry counts toward its category's spending (finance-tracker categorySpend). */
-function categorySpend(e, kind, today, walletLeft, itemised) {
+/** What this entry counts toward its category's spending (finance-tracker spendCounter). */
+function categorySpend(e, kind, today, walletLeft, itemised, cancelled) {
   // Money sent to a wallet counts here only for what its logged spends don't explain.
   if (e.walletTransferTo) return walletLeft.get(e.id) ?? 0;
   const started = e.year < today.year || (e.year === today.year && e.month <= today.month);
   switch (kind) {
     case 'fatura':
-    case 'parcela':
+    case 'parcelado':
       return 0;
     case 'avulso':
-      return paidAmount(e);
+      return paidAmount(e) + (cancelled.get(e.id) ?? 0);
     case 'cartao':
-      if (e.isPaid) return paidAmount(e);
-      return started ? e.plannedAmount || 0 : 0;
+    case 'parcela':
+      if (!e.isPaid && !started) return 0;
+      return Math.max(0, (e.isPaid ? paidAmount(e) : e.plannedAmount || 0) - (cancelled.get(e.id) ?? 0));
     default:
       return Math.max(0, paidSoFar(e) - (itemised.get(e.id) ?? 0));
   }
@@ -347,7 +351,9 @@ function financeBudget(doc, { from, to, categoryId } = {}, today) {
   const hi = (to || from || current).slice(0, 7);
   const purchasePlans = purchasePlanIds(entries);
   const walletLeft = walletRemainders(entries);
-  const itemised = itemisedFaturas(entries, st(doc, 'finance-credit-cards').cards || []);
+  const cards = st(doc, 'finance-credit-cards').cards || [];
+  const itemised = itemisedFaturas(entries, cards);
+  const cancelled = cancelledByRefunds(entries, cards);
   const months = new Map();
   const blank = () => ({ planned: 0, spent: 0, plannedUnpaid: 0, unplanned: 0, cardBills: 0, subs: new Map(), count: 0 });
   for (const e of entries) {
@@ -365,9 +371,9 @@ function financeBudget(doc, { from, to, categoryId } = {}, today) {
       c.cardBills += e.plannedAmount || 0;
       continue;
     }
-    if (kind === 'parcela') continue;
-    const spent = categorySpend(e, kind, today, walletLeft, itemised);
-    const planned = kind === 'avulso' ? 0 : Math.max(0, (e.plannedAmount || 0) - (itemised.get(e.id) ?? 0));
+    if (kind === 'parcelado') continue; // its parcelas count, each in its month
+    const spent = categorySpend(e, kind, today, walletLeft, itemised, cancelled);
+    const planned = kind === 'avulso' ? 0 : Math.max(0, (e.plannedAmount || 0) - (itemised.get(e.id) ?? 0) - (cancelled.get(e.id) ?? 0));
     c.planned += planned;
     c.spent += spent;
     if (kind === 'avulso') c.unplanned += spent;
@@ -417,7 +423,7 @@ function financeBudget(doc, { from, to, categoryId } = {}, today) {
   return {
     note:
       'Plan vs actual by what the money was FOR (Finança → Insights → Categorias rule). plannedBRL = the planned board (bills, recurring, installments, planned card charges); ' +
-      'spentBRL = paid, partial payments included, plus quick (unplanned) spending; a card purchase counts in its own category, so a card bill counts (planned and spent) only for the part with no logged purchase; a bill linked for display only counts 0 (cardBillsPlannedBRL). ' +
+      'spentBRL = paid, partial payments included, plus quick (unplanned) spending; a card purchase counts in its own category (one in installments counts one installment per month, planned and spent, not the whole amount when bought), so a card bill counts (planned and spent) only for the part with no logged purchase; a bill linked for display only counts 0 (cardBillsPlannedBRL). ' +
       'Money sent to someone\'s wallet counts only for the part their logged spends do not explain; those spends count in their own categories. ' +
       'leftOfPlanBRL negative / overPlan = spent more than planned. Future months only hold what is already on the board. ' +
       'For cash out of the account per month use finance_months; for the rows behind a number use finance_entries with categoryId.',

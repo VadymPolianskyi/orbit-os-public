@@ -35,7 +35,7 @@ function byDate(a: MonthlyEntry, b: MonthlyEntry): number {
 
 /**
  * Transfer id → the part of it no logged spend explains (oldest transfers are used up
- * first). What `categorySpend` counts for a transfer.
+ * first). What `spendCounter` counts for a transfer.
  */
 export function walletRemainders(entries: MonthlyEntry[]): Map<string, number> {
   const out = new Map<string, number>();

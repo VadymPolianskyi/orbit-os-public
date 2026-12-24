@@ -1,9 +1,7 @@
 import type { CreditCard, MonthlyEntry } from '../types';
 import { monthName } from '../utils/formatters';
 import { countableEntries } from './monthSelectors';
-import { categorySpend, purchasePlanIds, type YearMonth } from './categorySpend';
-import { itemisedFaturas } from './caixinhaSelectors';
-import { walletRemainders } from './walletSelectors';
+import { spendCounter, type YearMonth } from './categorySpend';
 import { getCurrentYearMonth } from '../utils/dateUtils';
 
 export interface CategoryMonthStat {
@@ -142,8 +140,8 @@ export interface CategoryPeriodStats {
  * scans. Categories with nothing spent in the whole window are left out
  * entirely; the rest come back sorted by window total, biggest first.
  *
- * Counts by purpose (`categorySpend`): card purchases count in their own
- * category and faturas don't, unlike Resto/Mensal/Anual — so "Restaurantes"
+ * Counts by purpose (`spendCounter`): card purchases count in their own
+ * category (parcelados month by month) and faturas don't, unlike Resto/Mensal/Anual — so "Restaurantes"
  * includes the dinner paid by card. Must match the category page.
  */
 export function categoryPeriodStats(
@@ -159,13 +157,11 @@ export function categoryPeriodStats(
   window.forEach((k, i) => slotOf.set(`${k.year}-${k.month}`, i));
 
   const totalsByCat = new Map<string, number[]>();
-  const purchasePlans = purchasePlanIds(entries);
-  const walletLeft = walletRemainders(entries);
-  const itemised = itemisedFaturas(entries, cards);
+  const { spend } = spendCounter(entries, today, cards);
   for (const e of entries) {
     const slot = slotOf.get(`${e.year}-${e.month}`);
     if (slot === undefined) continue;
-    const amt = categorySpend(e, purchasePlans, today, walletLeft, itemised);
+    const amt = spend(e);
     if (amt === 0) continue;
     let slots = totalsByCat.get(e.categoryId);
     if (!slots) {

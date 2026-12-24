@@ -38,8 +38,8 @@ describe('trailingMonths', () => {
 
 describe('categoryPeriodStats', () => {
   // Jan 200 (paid) → Feb 100 (paid) + 60 on the card → Mar 150 (ad-hoc), plus
-  // noise that must not count: an unpaid plan, the card's fatura, the parcelas
-  // of a card purchase already counted in full, and a month outside the window.
+  // a R$100 parcela in Jan of a purchase made in Dec, and noise that must not
+  // count: an unpaid plan, the card's fatura, and months outside the window.
   const entries: MonthlyEntry[] = [
     entry({ year: 2026, month: 1, plannedAmount: R(200), isPaid: true }),
     entry({ year: 2026, month: 2, plannedAmount: R(100), isPaid: true }),
@@ -54,9 +54,9 @@ describe('categoryPeriodStats', () => {
 
   const [stats] = categoryPeriodStats(entries, 2026, 3, 3, { year: 2026, month: 3 });
 
-  it('counts paid plans, ad-hoc and card purchases, ignoring unpaid plans, faturas and purchase parcelas', () => {
-    expect(stats.points.map((p) => p.total)).toEqual([R(200), R(160), R(150)]);
-    expect(stats.windowTotal).toBe(R(510));
+  it('counts paid plans, ad-hoc and card purchases, parcelas included, ignoring unpaid plans and faturas', () => {
+    expect(stats.points.map((p) => p.total)).toEqual([R(300), R(160), R(150)]);
+    expect(stats.windowTotal).toBe(R(610));
   });
 
   it('compares the selected month against the one before it', () => {
@@ -67,8 +67,8 @@ describe('categoryPeriodStats', () => {
   });
 
   it('averages over every month of the window, not just the active ones', () => {
-    expect(stats.average).toBe(R(170));
-    expect(stats.max).toBe(R(200));
+    expect(stats.average).toBe(Math.round(R(610) / 3));
+    expect(stats.max).toBe(R(300));
     expect(stats.monthsWithSpending).toBe(3);
   });
 

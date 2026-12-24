@@ -3,7 +3,7 @@ import { setLang } from '../i18n/lang';
 import { walletRemainders, walletSummary, walletPeople, walletMonthStats, walletLeftInMonth } from './walletSelectors';
 import { countableEntries, monthResto, quickSpentTotal, untrackedOf, untrackedByMonth } from './monthSelectors';
 import { quickExpenseEntries } from './quickExpenseSelectors';
-import { categorySpend, purchasePlanIds } from './categorySpend';
+import { spendCounter } from './categorySpend';
 import { buildLedger } from './ledgerSelectors';
 import { moneyFlow, type MoneyFlowInput } from './moneyFlowSelectors';
 import type { MonthConfig, MonthlyEntry } from '../types';
@@ -40,8 +40,8 @@ describe('Joyce wallet', () => {
     const entries = [tr, spend(R(300), '2026-11-10'), spend(R(200), '2026-11-12', 'farmacia')];
     const left = walletRemainders(entries);
     expect(left.get(tr.id)).toBe(R(500));
-    const plans = purchasePlanIds(entries);
-    const total = entries.reduce((s, x) => s + categorySpend(x, plans, TODAY, left), 0);
+    const { spend: count } = spendCounter(entries, TODAY);
+    const total = entries.reduce((s, x) => s + count(x), 0);
     expect(total).toBe(R(1000)); // counted exactly once
   });
 

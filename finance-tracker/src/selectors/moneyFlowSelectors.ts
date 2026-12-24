@@ -8,9 +8,7 @@ import type {
   Subcategory,
   SyncedMonthSavings,
 } from '../types';
-import { categorySpend, entryKind, purchasePlanIds, type YearMonth } from './categorySpend';
-import { itemisedFaturas } from './caixinhaSelectors';
-import { walletRemainders } from './walletSelectors';
+import { spendCounter, type YearMonth } from './categorySpend';
 import { walletMonthActual } from './goalProgressSelectors';
 import { quickExpenseEntries } from './quickExpenseSelectors';
 import { normalizeName } from '../utils/normalizeName';
@@ -26,7 +24,7 @@ import { t } from '../i18n';
  *        → Gastos   → each category → subcategory → name
  *        → Sobra
  *
- * Spending is counted BY PURPOSE (`categorySpend`): a dinner paid by card lands
+ * Spending is counted BY PURPOSE (`spendCounter`): a dinner paid by card lands
  * in Restaurantes, a card fatura counts 0 and a parcela of an already-counted
  * purchase counts 0. That is the honest answer to "what was the money for", but
  * it means Sobra here can differ from the Dashboard's Resto, which counts cash
@@ -295,19 +293,11 @@ export function buildCategoryNodes(
 
 /** What each lançamento contributes to its category's spend, for this basis. */
 function spendLines(entries: MonthlyEntry[], period: FlowPeriod, basis: FlowBasis, today: YearMonth, cards: CreditCard[]): SpendLine[] {
-  const plans = purchasePlanIds(entries);
-  const walletLeft = walletRemainders(entries);
-  const itemised = itemisedFaturas(entries, cards);
+  const counter = spendCounter(entries, today, cards);
   const lines: SpendLine[] = [];
   for (const e of entries) {
     if (!inPeriod(e.year, e.month, period)) continue;
-    let amount: number;
-    if (basis === 'real') {
-      amount = categorySpend(e, plans, today, walletLeft, itemised);
-    } else {
-      const kind = entryKind(e, plans);
-      amount = kind === 'planejado' || kind === 'cartao' ? Math.max(0, e.plannedAmount - (itemised.get(e.id) ?? 0)) : 0;
-    }
+    const amount = basis === 'real' ? counter.spend(e) : counter.plan(e);
     if (amount !== 0) lines.push({ categoryId: e.categoryId, subcategoryId: e.subcategoryId, name: e.name, amount });
   }
   return lines;

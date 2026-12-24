@@ -134,13 +134,15 @@ const isFaturaCharge = (e, cardId) => e.creditCardId === cardId && !e.linkedCred
  * Which faturas a card's estornos are credited in (caixinhaSelectors.cardRefunds): parcelas
  * still to come are cancelled first, each in its own fatura; the rest is credit from the
  * fatura open on the day on, rolling to the next ones when it is more than the charges.
- * credits: ymIndex → charges with a negative amount; covered: entry id → amount cancelled.
+ * credits: ymIndex → charges with a negative amount; covered: entry id → amount cancelled;
+ * cancelled: estorno id → how much of it cancelled parcelas still to come.
  */
 function cardRefunds(cardId, entries, cards) {
   const credits = new Map();
   const covered = new Map();
+  const cancelled = new Map();
   const refunds = entries.filter((e) => e.refundOf && isFaturaCharge(e, cardId));
-  if (!refunds.length) return { credits, covered };
+  if (!refunds.length) return { credits, covered, cancelled };
   refunds.sort((a, b) => (a.paidDate ?? '').localeCompare(b.paidDate ?? '') || a.id.localeCompare(b.id));
   const card = cards.find((c) => c.id === cardId);
   const monthOf = (e) => {
@@ -178,11 +180,24 @@ function cardRefunds(cardId, entries, cards) {
     const purchase = byId.get(r.refundOf);
     if (purchase?.purchaseInstallmentPlanId) {
       for (const p of byPlan.get(purchase.purchaseInstallmentPlanId) || []) if (monthOf(p) >= first) cancel(p);
+      cancelled.set(r.id, -r.plannedAmount - left);
     } else if (purchase?.creditCardId === cardId && monthOf(purchase) === first) cancel(purchase);
     for (const i of [...room.keys()].filter((x) => x >= first).sort((a, b) => a - b)) credit(i, Math.min(left, room.get(i)));
     credit(first, left);
   }
-  return { credits, covered };
+  return { credits, covered, cancelled };
+}
+
+/** Parcela id and estorno id → the amount of it that cancelled the other (finance-tracker cancelledByRefunds). */
+function cancelledByRefunds(entries, cards) {
+  const out = new Map();
+  const parcelas = new Set(entries.filter((e) => e.installmentPlanId).map((e) => e.id));
+  for (const c of cards) {
+    const { covered, cancelled } = cardRefunds(c.id, entries, cards);
+    for (const [id, amount] of covered) if (parcelas.has(id)) out.set(id, amount);
+    for (const [id, amount] of cancelled) out.set(id, amount);
+  }
+  return out;
 }
 
 /** Every known charge of a card's fatura, biggest first. A parcelado purchase is carried by its parcelas. */
@@ -549,6 +564,6 @@ function itemisedFaturas(entries, cards) {
 
 module.exports = {
   read, amountOf, dateOf, isCountable, isPayable, walletRemainders, lessonMonth, templateMonthAmount, faturaCardOf, faturaMonthFor,
-  chargeFaturaMonth, faturaCharges, cardRefunds, refundedByEntry, itemisedFaturas, cardFaturas, owedOn, advanceTargets, faturaSummary, faturaChanges, planOrder, caixinhaBalance, caixinhaPlan,
+  chargeFaturaMonth, faturaCharges, cardRefunds, cancelledByRefunds, refundedByEntry, itemisedFaturas, cardFaturas, owedOn, advanceTargets, faturaSummary, faturaChanges, planOrder, caixinhaBalance, caixinhaPlan,
   caixinhaNetByMonth, netOfMovements, walletMonthActual, resolveMonthSavings, monthResto,
 };
