@@ -22,6 +22,7 @@ import type {
   SyncedWallet,
   WalletEarning,
 } from '../types';
+import type { Project } from '../types/projects';
 
 // v1 exported categories/subcategories/templates/entries/monthConfigs/savings
 // (but only entries, monthConfigs and savings were ever imported back).
@@ -59,6 +60,8 @@ export interface ExportSections {
   vehicleExpenses: VehicleExpense[];
   caixinhas: Caixinha[];
   walletEarnings: WalletEarning[];
+  /** Big plans; their pictures are on the server, not in the file. */
+  projects: Project[];
 }
 
 export interface ExportData extends ExportSections {
@@ -142,6 +145,7 @@ const SHAPES = {
   vehicles: { shape: { id: 'string', name: 'string', kind: 'string', purchaseDate: 'string', purchaseOdometer: 'number', revisionEveryKm: 'number' } },
   caixinhas: { shape: { id: 'string', name: 'string', movements: 'array' } },
   walletEarnings: { shape: { id: 'string', person: 'string', date: 'string', amount: 'number', note: 'string' } },
+  projects: { shape: { id: 'string', name: 'string', color: 'string', sources: 'array', stages: 'array', notes: 'array', lists: 'array', links: 'array', files: 'array' } },
   vehicleExpenses: { shape: { id: 'string', vehicleId: 'string', date: 'string', type: 'string', title: 'string', amount: 'number', status: 'string' } },
 } satisfies Record<string, { shape: Shape }>;
 
@@ -221,7 +225,7 @@ export function validateImport(json: unknown): ImportResult {
   for (const k of [
     'categories', 'subcategories', 'templates', 'skippedTaxMonths', 'savingGoals', 'savingsTargets', 'monthlySavings',
     'installmentPlans', 'creditCards', 'debts', 'investmentSavings', 'dismissedSuggestions', 'shoppingItems',
-    'vehicles', 'vehicleExpenses', 'caixinhas', 'walletEarnings', 'categoryLimits',
+    'vehicles', 'vehicleExpenses', 'caixinhas', 'walletEarnings', 'categoryLimits', 'projects',
   ] as const) {
     const v = pick(k);
     if (v !== undefined) (data as Record<string, unknown>)[k] = v;
@@ -233,7 +237,7 @@ export function validateImport(json: unknown): ImportResult {
 type Section = Exclude<ListKey, 'entries' | 'monthConfigs'>;
 const OPTIONAL_SECTIONS: Section[] = [
   'categories', 'subcategories', 'templates', 'savingGoals', 'savingsTargets', 'monthlySavings', 'installmentPlans',
-  'creditCards', 'debts', 'shoppingItems', 'vehicles', 'vehicleExpenses', 'caixinhas', 'walletEarnings', 'categoryLimits',
+  'creditCards', 'debts', 'shoppingItems', 'vehicles', 'vehicleExpenses', 'caixinhas', 'walletEarnings', 'categoryLimits', 'projects',
 ];
 
 /** Confirmation text: what the import is about to overwrite, and what it keeps. */

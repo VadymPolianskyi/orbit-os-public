@@ -13,6 +13,8 @@ npm test       # vitest + supertest against a temp DATA_DIR
   (temp file + rename).
 - `history/<app>/<scope>/<rev>.json`: the last `HISTORY_KEEP` (30) revisions, for the
   clients' three-way merge and for recovery by hand.
+- `files/finance/<id>.<ext>`: photos and PDFs of Finança's big plans (`fileStore.js`); `.trash/` keeps deleted
+  ones 30 days, still served, then purges those the document no longer mentions.
 - `prefs/<person id>.json`: that person's own settings, today only `{ "lang": "en" | "pt" }`.
 
 | App | Scope | Who may read | Who may write |
@@ -34,6 +36,10 @@ npm test       # vitest + supertest against a temp DATA_DIR
   current document) when `baseRev` is not current; 409 `shrunk` (`{shrink: {key, before,
   after}}`) when a list of ≥ 20 items, at any depth up to 3, would lose more than half,
   unless `force`.
+  A top-level key (a store) missing from `data` is kept as it is: a tab opened before that store existed
+  saves without it. A save that changes nothing makes no revision.
+- `POST /files/finance` (raw bytes, ≤ 15 MB) → 201 `{id, mime, size}`; the type comes from the bytes
+  (JPEG, PNG, WebP, GIF, PDF; never SVG/HTML, else 415). `GET` / `DELETE /files/finance/:id`.
 - `GET /health`.
 
 ## Identity

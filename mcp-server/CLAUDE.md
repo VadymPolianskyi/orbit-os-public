@@ -35,6 +35,9 @@ npm test       # vitest + supertest; fake backends, no ports
 | `financePlan.js` | Plano por categoria: `finance_category_plan`, `finance_set_category_plan`, and what a new spending leaves in its plan (`categoryPlan` in the answers). Port of finance-tracker's `categoryPlan.ts` (keep in step) |
 | `financeManage.js` | Debts (`finance-debts`), recurring bills (`finance-templates`, mirrors `updateTemplate` + `syncTemplateEntries` but never touches paid entries or past months), and `finance_taxes` (port of `taxSelectors.ts`: DAS by income month, paid the next month) |
 | `fuel.js` | Car fuel (Garagem): `finance_fuel` / `finance_log_fuel` / `_update_fuel` / `_delete_fuel`. Ports of finance-tracker's `fuelEconomy`, the budget feed's fuel rows and `saveVehicleExpense` (keep in step) |
+| `financeProjects.js`, `toolsProjects.js` | Big plans: document changes and sums (port of finance-tracker's `projectSelectors.ts`, keep in step) and their tools |
+| `fetchFile.js` | Downloads a file from an untrusted address: https, public IPs only (checked by the socket's own lookup), 15 MB, 20 s |
+| `uploadTickets.js` | In-memory tickets for `POST /upload/<ticket>` (15 min, 10 files, hashes only) |
 | `investmentWrites.js` | `investment_assets`, `investment_holdings` (from the transaction log), asset writes, a single transaction |
 | `investmentManage.js` | Trades with their cash / commission / stablecoin legs, transfers, wallet correction, wallets, caixinhas, staking, income, group deletes |
 | `fitnessExtras.js` | Supplements and recipes |
@@ -151,6 +154,14 @@ their next 10 s poll. A refused change throws before the PUT, so nothing is half
 Estornos (refunds, `refundOf`, a negative one-off) are made in Finança; here they are read (kind `refund`),
 netted in the card's faturas (`financeRules.cardRefunds`, a port of `caixinhaSelectors.cardRefunds`) and
 kept with their purchase: edited with it, deleted with it, dropped when it is un-paid.
+
+Big plans (`finance-projects`, separate from the budget): reads `finance_projects`,
+`finance_project_view_image`; writes `finance_save_project` (a whole plan at once), `_save_project_stage`,
+`_save_project_cost`, `_pay_project_cost`, `_add_project_content`, `_update_project_item`,
+`_delete_project_item`. Images and PDFs: `finance_project_attach_files` takes files from the chat
+(`_meta["openai/fileParams"]`: ChatGPT sends `{download_url, file_id, mime_type?, file_name?}`), public https
+`urls`, or `inline` base64; `finance_project_upload_link` gives an address to POST raw bytes to, for agents with
+a shell. The bytes go to sync-server, the row into the document.
 
 ## Connecting ChatGPT
 ChatGPT → Settings → Apps & Connectors → Advanced → **Developer mode** on → Create connector:

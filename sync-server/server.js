@@ -7,19 +7,23 @@
 //       ?since=<rev>                   { rev, unchanged: true } when nothing changed
 //   GET /__sync/docs/:app/:scope/rev/:n  an older revision, while history keeps it
 //   PUT /__sync/docs/:app/:scope       { baseRev, data, force? } → { rev } | 409
+//   POST /__sync/files/:app            a picture or PDF as the raw body → { id, mime, size }
+//   GET/DELETE /__sync/files/:app/:id  read it / move it to the trash
 //
 // Identity comes from the Remote-User / Remote-Email headers tinyauth hands to Caddy
 // (copy_headers), trusted only when the request comes from a TRUSTED_PROXIES address.
 const fs = require('fs');
 const path = require('path');
 const express = require('express');
+const { isDeepStrictEqual } = require('util');
 const { createDocStore } = require('./docStore');
+const { createFileStore, MAX_BYTES } = require('./fileStore');
 const { parsePeople, findPerson, LANGS } = require('./people');
 
 // shared: one document for everybody. person: one per person; `othersCanRead` allows the
 // view-only switch (fitness), otherwise another person's document is off limits.
 const APPS = {
-  finance: { kind: 'shared' },
+  finance: { kind: 'shared', files: true }, // the big plans' pictures and PDFs
   investment: { kind: 'shared' },
   fitness: { kind: 'person', othersCanRead: true },
   goals: { kind: 'person', othersCanRead: false },
@@ -67,6 +71,7 @@ function createApp({
   if (!people.length) throw new Error('no people configured (ORBIT_PEOPLE)');
   if (devUser && !people.some((p) => p.id === devUser)) throw new Error(`DEV_USER "${devUser}" is not in ORBIT_PEOPLE`);
   const store = createDocStore(dataDir, { historyKeep });
+  const files = createFileStore(dataDir);
 
   // Each person's own settings (today only the language), DATA_DIR/prefs/<id>.json.
   const prefsPath = (id) => path.join(dataDir, 'prefs', `${id}.json`);
@@ -108,7 +113,8 @@ function createApp({
   }
 
   const router = express.Router();
-  router.use(express.json({ limit: '25mb' }));
+  const json = express.json({ limit: '25mb' });
+  router.use((req, res, next) => (req.path.startsWith('/files/') ? next() : json(req, res, next))); // files are raw
   router.use((req, res, next) => {
     const me = identify(req);
     if (!me) return res.status(403).json({ error: 'unknown person' });
@@ -196,8 +202,49 @@ function createApp({
     if (shrink) {
       return res.status(409).json({ error: 'shrunk', shrink, rev: currentRev });
     }
+    // A tab opened before a new store existed doesn't know its key and saves without it, which
+    // would delete that store for everybody. Apps never remove a key, so a missing one is kept.
+    for (const [key, value] of Object.entries(current?.data || {})) {
+      if (!Object.prototype.hasOwnProperty.call(data, key)) data[key] = value;
+    }
+    // Nothing new: no revision, or two such tabs would keep answering each other's saves.
+    if (current && isDeepStrictEqual(current.data, data)) {
+      return res.json({ rev: current.rev, updatedAt: current.updatedAt, updatedBy: current.updatedBy });
+    }
     const doc = store.write(req.params.app, req.params.scope, data, req.me.id);
     res.json({ rev: doc.rev, updatedAt: doc.updatedAt, updatedBy: doc.updatedBy });
+  });
+
+  // ---- files (only for shared documents: whoever is signed in may see and change them) ----
+
+  function filesApp(req, res, next) {
+    if (!APPS[req.params.app]?.files) return res.status(404).json({ error: 'this app keeps no files' });
+    next();
+  }
+
+  router.post('/files/:app', filesApp, express.raw({ type: () => true, limit: MAX_BYTES }), (req, res) => {
+    const saved = Buffer.isBuffer(req.body) && files.add(req.params.app, req.body);
+    if (!saved) return res.status(415).json({ error: 'only JPEG, PNG, WebP, GIF and PDF files' });
+    const text = JSON.stringify(store.read(req.params.app, 'shared')?.data ?? {});
+    files.purge(req.params.app, (id) => text.includes(id));
+    res.status(201).json(saved);
+  });
+
+  router.get('/files/:app/:id', filesApp, (req, res) => {
+    const found = files.find(req.params.app, req.params.id);
+    if (!found) return res.status(404).json({ error: 'no such file' });
+    res.set({
+      // A file never changes under its id.
+      'Cache-Control': 'private, max-age=31536000, immutable',
+      'Content-Type': found.mime,
+      'X-Content-Type-Options': 'nosniff',
+      'Content-Disposition': 'inline',
+    });
+    res.sendFile(found.file, { cacheControl: false, dotfiles: 'allow' });
+  });
+
+  router.delete('/files/:app/:id', filesApp, (req, res) => {
+    res.json({ deleted: files.trash(req.params.app, req.params.id) });
   });
 
   app.use('/__sync', router);

@@ -152,6 +152,9 @@ How it works:
   it went wrong: a stale test browser uploaded first and the real browser was merged into
   it (sample entries, deleted transactions back). It was restored from the disk backups;
   the merge branch is gone (regression test in `src/sync/syncClient.test.ts`).
+- Files: Finança's big plans keep photos and PDFs in sync-server too (`/__sync/files/finance`), outside the
+  document. A save that lacks a store's key keeps that store as it is on the server (a tab opened before
+  the store existed doesn't know it).
 - Not synced: Fitness photos and Goals attachments (IndexedDB), price/FX caches, UI state.
 - `VITE_SYNC=off` turns it off (the app then runs from localStorage alone, as before).
 - The hub shows who is signed in (`/__sync/me`) and a **Sair** link:
@@ -518,6 +521,7 @@ it with a postMessage-pushed `GoalsSummary`, same as finance/investment/fitness.
 | Back up / restore an app's data | Each app's Settings (finance: Insights page) — every app has a versioned full JSON export + validated import; see its own CLAUDE.md § Backup. There is no suite-wide backup yet (each port is its own origin, so each app has separate localStorage/IndexedDB) |
 | Change the roadmap (goals/sub-goals/tasks) | `goals-tracker/` — see its own CLAUDE.md |
 | Change habit tracking | `goals-tracker/src/pages/Habits.tsx` + `src/store/habitStore.ts` |
+| Change big plans (roadmap, stages, costs, photos) | `finance-tracker/` § Big plans; files in `sync-server/fileStore.js`; MCP in `mcp-server/financeProjects.js` + `toolsProjects.js` |
 | Change the medicine cabinet, expiry, doses or medical records | `saude/` (frontend) and `saude/server/` (backend) — see its own CLAUDE.md |
 | Change what ChatGPT can read or do (MCP tools, OAuth) | `mcp-server/` — see its own CLAUDE.md |
 | Change an AI helper: prompt, model, budget | `ai-server/`; the figures it gets are each app's `*Facts()` function |

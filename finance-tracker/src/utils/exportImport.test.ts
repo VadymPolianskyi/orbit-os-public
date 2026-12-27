@@ -26,6 +26,7 @@ const sections: ExportSections = {
   vehicles: [{ id: 'v1', name: 'HR-V', kind: 'car', make: 'Honda', model: 'HR-V', year: 2021, color: '#1e3a8a', purchaseDate: '2021-04-30', purchaseOdometer: 0, revisionEveryKm: 10000, revisionEveryMonths: 12, odometerLog: [{ date: '2026-11-01', km: 70000 }] }],
   vehicleExpenses: [{ id: 've1', vehicleId: 'v1', date: '2026-11-20', type: 'bateria', title: 'Bateria', amount: 65000, status: 'done', linkedEntryId: 'e1' }],
   caixinhas: [{ id: 'cx1', name: 'Nubank · jan/27', color: '#8b5cf6', cardId: 'card-nubank', createdAt: '2026-12-01', movements: [{ id: 'm1', type: 'deposit', date: '2026-12-02', amount: 50000 }] }],
+  projects: [{ id: 'pj1', name: 'House', color: '#2563eb', createdAt: '2026-12-01', sources: [], stages: [], notes: [], lists: [], links: [], files: [] }],
 };
 
 describe('export → import round trip', () => {

@@ -2,6 +2,13 @@
 
 class InputError extends Error {}
 
+/** A tool answer that is not JSON text: MCP content blocks as they are (an image). */
+class RawContent {
+  constructor(content) {
+    this.content = content;
+  }
+}
+
 const st = (doc, key) => doc?.[key]?.state || {};
 const cents = (n) => Math.round(Number(n) * 100);
 const reais = (c) => (Number.isFinite(c) ? Math.round(c) / 100 : undefined);
@@ -67,6 +74,6 @@ function checkCategory(data, categoryId, subcategoryId) {
 }
 
 module.exports = {
-  InputError, st, cents, reais, round, compact, sum, norm, newId, ymKey, parseYm, ymIndex, fromIndex, nextMonthOf, daysInMonth,
+  InputError, RawContent, st, cents, reais, round, compact, sum, norm, newId, ymKey, parseYm, ymIndex, fromIndex, nextMonthOf, daysInMonth,
   slice, byId, patch, need, positive, checkCategory,
 };

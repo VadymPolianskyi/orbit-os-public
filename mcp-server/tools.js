@@ -20,6 +20,8 @@ const { savingsView } = require('./financeSetup');
 const { recipeView } = require('./fitnessExtras');
 const { registerFinance, paySource } = require('./toolsFinance');
 const { registerApps } = require('./toolsApps');
+const { registerProjects } = require('./toolsProjects');
+const { InputError, RawContent } = require('./lib');
 const { taxReference } = require('./market');
 
 const MONTH_OR_DAY = /^\d{4}-\d{2}(-\d{2})?$/;
@@ -52,7 +54,7 @@ function timeNow(tz = 'America/Sao_Paulo') {
   return new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date());
 }
 
-function buildServer({ backends, person, scopes, people }) {
+function buildServer({ backends, person, scopes, people, uploads }) {
   const server = new McpServer(
     { name: 'orbit', title: 'Orbit (household data)', version: '1.0.0' },
     {
@@ -62,13 +64,13 @@ function buildServer({ backends, person, scopes, people }) {
         'Saúde (medicine cabinet, medical records) and Events are common. Start with the *_reference / overview tools to learn ids, ' +
         "then query with date ranges. " +
         'The household shares this connection: when the person says something is for another household member (e.g. "log this lunch for my wife", "Joyce\'s habit"), pass forPerson with that member\'s id (whoami lists them) to Fitness and Goals tools, and to finance_add_spending / finance_add_planned / finance_log_fuel so the entry says who added it. Never guess: without a clear "for her/him", it is the signed-in person\'s. ' +
-        'Finança: "how much is left / can I spend" is finance_month (Resto); plan vs actual finance_budget; debts finance_debts; recurring bills and installments finance_plans; card bills finance_cards; the personal wallets finance_wallet ("my wallet" is the wallet of whoever is speaking); savings finance_savings; shopping list finance_shopping; how much to spend at most per category, and what is left of it, finance_category_plan; vehicles finance_garage; car fuel and km/L finance_fuel. Filling up the car goes through finance_log_fuel (it also adds the spending to the budget), never finance_add_spending. ' +
+        'Finança: "how much is left / can I spend" is finance_month (Resto); plan vs actual finance_budget; debts finance_debts; recurring bills and installments finance_plans; card bills finance_cards; the personal wallets finance_wallet ("my wallet" is the wallet of whoever is speaking); savings finance_savings; shopping list finance_shopping; how much to spend at most per category, and what is left of it, finance_category_plan; vehicles finance_garage; car fuel and km/L finance_fuel. Big plans with stages over months or years (building a house, a trip) are finance_projects and finance_save_project*: they keep their own costs, apart from the budget; photos the person sends for one go through finance_project_attach_files. Filling up the car goes through finance_log_fuel (it also adds the spending to the budget), never finance_add_spending. ' +
         'Planning a month: read finance_category_plan for it (limits, averages, bills already planned, income, open shopping list), include what is on the shopping list, agree the amounts, then finance_set_category_plan. ' +
         'When a spending or planned bill is logged, the answer carries what is left of its category\'s plan: say it, above all when it is over. ' +
         'Money is never counted twice: a card purchase is paid by its fatura, and a wallet spend by the transfer to the wallet. When logging a spending, ask how it was paid if the person did not say and it may be a card or a wallet. ' +
         'Explain figures with the notes each answer carries. Amounts are in currency units (not cents). ' +
         (scopes.includes('write')
-          ? 'Changes are real and seen at once by the whole household: read first to get exact ids, confirm with the person before changing, and always before deleting. Exception: things for the shopping list (finance_add_to_shopping_list) are added at once, without confirming. Not possible here: uploading files or photos, paid AI look-ups, app settings and backups.'
+          ? 'Changes are real and seen at once by the whole household: read first to get exact ids, confirm with the person before changing, and always before deleting. Exception: things for the shopping list (finance_add_to_shopping_list) are added at once, without confirming. Not possible here: uploading files or photos (except to a big plan), paid AI look-ups, app settings and backups.'
           : 'This connection is read-only.'),
     }
   );
@@ -88,7 +90,8 @@ function buildServer({ backends, person, scopes, people }) {
   const tool = (name, config, handler) =>
     server.registerTool(name, PER_PERSON.test(name) ? { ...config, inputSchema: { ...(config.inputSchema || {}), forPerson } } : config, async (args) => {
       try {
-        return ok(await handler(args || {}));
+        const answer = await handler(args || {});
+        return answer instanceof RawContent ? { content: answer.content } : ok(answer);
       } catch (err) {
         if (err instanceof d.InputError || err.status) return fail(err.message);
         throw err;
@@ -407,6 +410,7 @@ function buildServer({ backends, person, scopes, people }) {
   const shared = { tool, READ, WRITE, canWrite, backends, people, actor, financeWrite, investmentWrite, fitnessWrite, goalsWrite, now, readFinance: () => doc('finance', 'shared'), readInvestments: () => doc('investment', 'shared') };
   registerFinance(shared);
   registerApps(shared);
+  registerProjects({ ...shared, person, uploads });
 
   if (!canWrite) return server;
   const DESTRUCTIVE = { ...WRITE, destructiveHint: true };

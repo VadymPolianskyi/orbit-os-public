@@ -7,6 +7,7 @@ const request = require('supertest');
 function fakeBackends(docs = {}, { staleTimes = 0 } = {}) {
   const store = new Map(Object.entries(docs).map(([k, data]) => [k, { rev: 1, data }]));
   let stale = staleTimes;
+  const files = new Map();
   const calls = { puts: 0, saude: [], events: [] };
   return {
     calls,
@@ -31,6 +32,16 @@ function fakeBackends(docs = {}, { staleTimes = 0 } = {}) {
         return { ...result, rev: cur.rev + 1 };
       }
     },
+    files,
+    addFile: async (person, app, body) => {
+      if (!body.toString('latin1').startsWith('\x89PNG')) throw Object.assign(new Error('only JPEG, PNG, WebP, GIF and PDF files'), { status: 415 });
+      const id = `f${files.size + 1}`;
+      files.set(id, body);
+      return { id, mime: 'image/png', size: body.length };
+    },
+    readFile: async (person, app, id) => ({ body: files.get(id), mime: 'image/png' }),
+    deleteFile: async (person, app, id) => files.delete(id),
+    fetchFile: async (url) => Buffer.from(`\x89PNG ${url}`, 'latin1'),
     saude: async (method, path, body) => {
       calls.saude.push({ method, path, body });
       return method === 'POST' && path === '/api/medicines' ? { medicine: { id: 'm9', name: body.name } } : { ok: true };

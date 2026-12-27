@@ -22,6 +22,9 @@ const CategoryInsights = lazyPage(() => import('./pages/CategoryInsights'), 'Cat
 const Taxes = lazyPage(() => import('./pages/Taxes'), 'Taxes');
 const Shopping = lazyPage(() => import('./pages/Shopping'), 'Shopping');
 const Wallet = lazyPage(() => import('./pages/Wallet'), 'Wallet');
+const Projects = lazyPage(() => import('./pages/Projects'), 'Projects');
+const ProjectDetail = lazyPage(() => import('./pages/ProjectDetail'), 'ProjectDetail');
+const ProjectStagePage = lazyPage(() => import('./pages/ProjectStagePage'), 'ProjectStagePage');
 const Advisor = lazyPage(() => import('./pages/Advisor'), 'Advisor');
 
 export default function App() {
@@ -40,6 +43,9 @@ export default function App() {
           <Route path="shopping" element={<Shopping />} />
           <Route path="budget" element={<Budget />} />
           <Route path="plan" element={<CategoryPlan />} />
+          <Route path="projects" element={<Projects />} />
+          <Route path="projects/:projectId" element={<ProjectDetail />} />
+          <Route path="projects/:projectId/stage/:stageId" element={<ProjectStagePage />} />
           <Route path="categories" element={<Categories />} />
           <Route path="payments" element={<Payments />} />
           <Route path="debts" element={<Debts />} />

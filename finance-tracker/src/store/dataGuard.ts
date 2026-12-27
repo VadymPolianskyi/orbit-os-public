@@ -10,6 +10,7 @@ import { useSuggestionStore } from './suggestionStore';
 import { useShoppingStore } from './shoppingStore';
 import { useCaixinhaStore } from './caixinhaStore';
 import { useVehicleStore } from './vehicleStore';
+import { useProjectStore } from './projectStore';
 import { countItems, dismissAlert, rescueKeyFor } from '../utils/guardedStorage';
 import { t, type TKey } from '../i18n';
 
@@ -33,6 +34,7 @@ const GUARDED: Record<string, { label: TKey; store: Persisted }> = {
   'finance-shopping': { label: 'bbackup.guard.shopping', store: useShoppingStore },
   'finance-vehicles': { label: 'bbackup.guard.vehicles', store: useVehicleStore },
   'finance-caixinhas': { label: 'bbackup.guard.caixinhas', store: useCaixinhaStore },
+  'finance-projects': { label: 'bbackup.guard.projects', store: useProjectStore },
 };
 
 export function guardLabel(name: string): string {
