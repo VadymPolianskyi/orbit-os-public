@@ -56,6 +56,7 @@ No backend — localStorage via Zustand `persist`. Currency: BRL (R$), all amoun
 | `/payments` | Pagamentos | Everything that comes back every month, four subtabs — **Cartões** (faturas, how much of each is itemised, that card's parcelamentos), **Parcelamentos** (grouped by what to do about them), **Recorrentes** (contas fixas vs. assinaturas), **Caixinhas** (temporary pots that set money aside for next month's fatura — see § Caixinhas de fatura). See § Pagamentos below |
 | `/debts` | Dívidas | Per-debt total/paid/remaining, payoff ETA, and the lançamentos paying it down (see § Dívidas below) |
 | `/savings` | Poupança | Two levels: **savings wallets** (the grid's columns — where money is planned/logged month by month, each optionally connected to Investment-app wallets) and **goals** (a target amount funded by one or more wallets, with progress + ETA). See § Savings wallets vs. goals |
+| `/projects`, `/projects/:id`, `/projects/:id/stage/:stageId` | Grandes planos | Big plans (build a house): roadmap of stages, costs, notes, lists, links, files (see § Big plans) |
 | `/garage` | Garagem | Per-vehicle cost tracker (HR-V, the sold moto): animated hero, revisions by km/time, fuel km/L, R$/km and R$/mês, planned purchases, optional link to the budget (see § Garagem below) |
 | `/taxes` | Impostos | Receita Federal (Simples Nacional) predicted-vs-paid tracking per year (see § Taxes below) |
 | `/categories` | Categorias | CRUD categories + inline-editable subcategories |
@@ -167,6 +168,21 @@ Finança's data is **shared** by Vadym and Joyce through `sync-server` (root `CL
 - Tests: `src/store/addedBy.store.test.ts`, `src/components/shared/addedBy.render.test.tsx`,
   `src/sync/*.test.ts`.
 
+## Big plans (`/projects`)
+
+Plans over months or years: `Project` → `stages` → `costs` → `payments`, plus notes, lists, links and files on
+both the plan and each stage (`src/types/projects.ts`; amounts in centavos, months `YYYY-MM`).
+- **Separate from the budget, by the owner's choice**: nothing here creates a lançamento or counts in Resto,
+  Orçamento, Insights or the hub. Don't add it to those sums.
+- Every sum is in `selectors/projectSelectors.ts` (ported in `mcp-server/financeProjects.js`: keep in step). A cost
+  without a month is spread over its stage's months; what is unpaid from past months falls on this month;
+  the reserve is a percentage of what is still to pay.
+- Roadmap: `components/projects/Roadmap.tsx`: `RoadmapTimeline` from 768px, `RoadmapPath` on phones.
+- Files: `utils/projectFiles.ts` uploads to sync-server (`/__sync/files/finance`); the store keeps only a row. Photos
+  over 2400px, and HEIC where the browser can read it, become JPEG first. **The JSON backup has the rows, not
+  the pictures.** Deleting a file, stage or plan moves its files to the server's 30-day trash.
+- Every list row has an `id`, so two people editing the same plan merge row by row.
+
 ## Zustand stores (`src/store/`)
 
 | localStorage key | File | Owns |
@@ -183,6 +199,7 @@ Finança's data is **shared** by Vadym and Joyce through `sync-server` (root `CL
 | `finance-shopping` | `shoppingStore.ts` | ShoppingItem (see § Lista de compras) |
 | `finance-vehicles` | `vehicleStore.ts` | Vehicle, VehicleExpense (see § Garagem) |
 | `finance-caixinhas` | `caixinhaStore.ts` | Caixinha + its CaixinhaMovement log (see § Caixinhas de fatura) |
+| `finance-projects` | `projectStore.ts` | Project (big plans, see § Big plans) |
 
 `finance-entries` also holds `skippedTaxMonths` (year → months) — see § Taxes.
 

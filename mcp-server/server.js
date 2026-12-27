@@ -7,6 +7,7 @@
 //   GET  /authorize                            behind tinyauth in Caddy → consent page
 //   POST /oauth/consent                        the consent page's answer (behind tinyauth too)
 //   POST /token, /revoke                       (SDK)
+//   POST /upload/<ticket>                      a file for a big plan; the ticket is the permission
 //   POST /mcp                                  Streamable HTTP, stateless, Bearer token
 //
 // It stores only OAuth state (DATA_DIR/oauth.json); the data stays with sync-server,
@@ -20,8 +21,12 @@ const { parsePeople, findPerson } = require('./people');
 const { createOAuthStore } = require('./oauthStore');
 const { createProvider, SCOPES } = require('./provider');
 const { createBackends } = require('./backends');
-const { buildServer } = require('./tools');
+const { buildServer, today } = require('./tools');
 const { renderConsent } = require('./consent');
+const { createTickets } = require('./uploadTickets');
+const { addFiles } = require('./financeProjects');
+const { MAX_BYTES } = require('./fetchFile');
+const { InputError } = require('./lib');
 
 const normalizeIp = (ip) => String(ip || '').replace(/^::ffff:/, '');
 
@@ -89,10 +94,33 @@ function createApp({
     resourceMetadataUrl: getOAuthProtectedResourceMetadataUrl(mcpUrl),
   });
 
-  app.post('/mcp', bearer, express.json({ limit: '1mb' }), async (req, res) => {
+  // Files for a big plan from a client that can't hand them to a tool (finance_project_upload_link).
+  const tickets = createTickets();
+  const uploads = { create: (info) => new URL(`/upload/${tickets.create(info)}`, base).href };
+  const checkTicket = (req, res, next) =>
+    tickets.valid(req.params.ticket) ? next() : res.status(403).json({ error: 'this upload address is not valid anymore; ask for a new one' });
+  app.post('/upload/:ticket', checkTicket, express.raw({ type: () => true, limit: MAX_BYTES }), async (req, res) => {
+    const ticket = tickets.use(req.params.ticket);
+    if (!ticket) return res.status(403).json({ error: 'this upload address is not valid anymore; ask for a new one' });
+    const q = (key, max) => (typeof req.query[key] === 'string' && req.query[key].trim() ? req.query[key].trim().slice(0, max) : undefined);
+    try {
+      if (!Buffer.isBuffer(req.body) || !req.body.length) throw new InputError('send the file as the request body');
+      const saved = await backends.addFile(ticket.personId, 'finance', req.body);
+      const file = { ...saved, name: q('name', 200) || 'image', caption: q('caption', 500) };
+      const result = await backends.updateDoc(ticket.personId, 'finance', 'shared', (data) => addFiles(data, ticket, [file], { date: today(), by: ticket.personId }));
+      res.status(201).json(result);
+    } catch (err) {
+      const known = err instanceof InputError ? 400 : err.status;
+      if (!known) console.error('[mcp] upload', err);
+      res.status(known || 500).json({ error: known ? err.message : 'server error' });
+    }
+  });
+
+  // Room for a few small files as base64 (finance_project_attach_files); only after the token check.
+  app.post('/mcp', bearer, express.json({ limit: '12mb' }), async (req, res) => {
     const person = people.find((p) => p.id === req.auth.extra?.person);
     if (!person) return res.status(403).json({ error: 'this token belongs to nobody in ORBIT_PEOPLE anymore' });
-    const server = buildServer({ backends, person, scopes: req.auth.scopes, people });
+    const server = buildServer({ backends, person, scopes: req.auth.scopes, people, uploads });
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
     res.on('close', () => {
       transport.close();

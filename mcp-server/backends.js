@@ -59,6 +59,21 @@ function createBackends({ syncUrl, saudeUrl, eventsUrl, fetchImpl = fetch }) {
     throw new BackendError('the document kept changing; try again', 409);
   }
 
+  const filesUrl = (app, id) => `${syncUrl}/__sync/files/${app}${id ? `/${encodeURIComponent(id)}` : ''}`;
+  /** Stores a picture or PDF next to the app's document → { id, mime, size }. */
+  async function addFile(person, app, body) {
+    const res = await fetchImpl(filesUrl(app), { method: 'POST', headers: { 'Remote-User': person, 'Content-Type': 'application/octet-stream' }, body });
+    const json = await res.json().catch(() => null);
+    if (res.status !== 201) throw new BackendError(json?.error || `sync-server answered ${res.status}`, res.status);
+    return json;
+  }
+  async function readFile(person, app, id) {
+    const res = await fetchImpl(filesUrl(app, id), { headers: { 'Remote-User': person } });
+    if (!res.ok) throw new BackendError(res.status === 404 ? 'the file is gone' : `sync-server answered ${res.status}`, res.status);
+    return { body: Buffer.from(await res.arrayBuffer()), mime: res.headers.get('content-type') };
+  }
+  const deleteFile = (person, app, id) => call(filesUrl(app, id), { method: 'DELETE', person });
+
   async function getJson(base, path, what) {
     if (!base) throw new BackendError(`${what} is not configured on this server`, 503);
     const { status, json } = await call(`${base}${path}`);
@@ -90,6 +105,9 @@ function createBackends({ syncUrl, saudeUrl, eventsUrl, fetchImpl = fetch }) {
     },
     readDoc,
     updateDoc,
+    addFile,
+    readFile,
+    deleteFile,
     saudeState: () => getJson(saudeUrl, '/api/state', 'Saúde'),
     /** A change through Saúde's own API (it validates and keeps its backups and guards). */
     saude: (method, path, body) => send(saudeUrl, 'Saúde', method, path, body),
