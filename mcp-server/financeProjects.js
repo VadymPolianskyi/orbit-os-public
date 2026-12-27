@@ -98,6 +98,20 @@ function projectSummary(p, now) {
   });
 }
 
+/** finance-tracker's HOUSE_PARTS (types/projects.ts), in building order: keep in step. */
+const HOUSE_PARTS = [
+  'land', 'design', 'permits', 'site', 'foundation', 'structure', 'walls', 'roof', 'windows', 'utilities',
+  'climate', 'veranda', 'finish', 'driveway', 'fence', 'furniture', 'garden', 'carport', 'pool',
+];
+/** The house drawing's parts with the stage that builds each; undefined when the plan has no drawing. */
+const houseView = (p) =>
+  p.house &&
+  HOUSE_PARTS.flatMap((part) => {
+    const row = p.house.find((r) => r.id === part);
+    const s = row && p.stages.find((x) => x.id === row.stageId);
+    return s ? [compact({ part, stageId: s.id, stage: s.name, start: s.start, end: s.end, status: s.status })] : [];
+  });
+
 function projectsView(data, { projectId }, now) {
   const all = st(data, 'finance-projects').projects || [];
   if (!projectId) return { note: NOTE, plans: all.map((p) => projectSummary(p, now)) };
@@ -110,6 +124,7 @@ function projectsView(data, { projectId }, now) {
       description: p.description, reservePct: p.reservePct, coverFileId: p.coverFileId,
       sources: p.sources.map((s) => compact({ id: s.id, name: s.name, amountBRL: reais(s.amount), note: s.note })),
       ...contentView(p),
+      house: houseView(p),
       stages: p.stages.map((s) => stageView(s, now)),
       byMonth: Object.keys(months).sort().map((ym) => ({ month: ym, paidBRL: reais(months[ym].paid), toPayBRL: reais(months[ym].toPay) })),
       noMonthYetBRL: reais(undated),
@@ -222,6 +237,18 @@ function saveProject(data, a, ctx) {
 function saveStage(data, a, ctx) {
   const p = findProject(data, a.projectId);
   return { stage: stageView(saveStageInto(p, a, ctx), ctx.date.slice(0, 7)), planMoney: moneyBRL(projectMoney(p)) };
+}
+
+/** Links parts of the house drawing to stages; stageId null takes a part out. The rest is kept. */
+function saveHouse(data, { projectId, parts }) {
+  const p = findProject(data, projectId);
+  const rows = new Map((p.house || []).map((r) => [r.id, r]));
+  for (const { part, stageId } of parts) {
+    if (stageId === null) rows.delete(part);
+    else rows.set(part, { id: part, stageId: findStage(p, stageId).id });
+  }
+  p.house = HOUSE_PARTS.filter((x) => rows.has(x)).map((x) => rows.get(x));
+  return { house: houseView(p) };
 }
 
 function findCost(p, costId) {
@@ -338,6 +365,6 @@ function findFile(data, { projectId, fileId }) {
 }
 
 module.exports = {
-  projectsView, saveProject, saveStage, saveCost, payCost, addContent, updateItem, deleteItem, addFiles, findFile, findProject, holderOf,
-  EDITABLE,
+  projectsView, saveProject, saveStage, saveHouse, saveCost, payCost, addContent, updateItem, deleteItem, addFiles, findFile, findProject, holderOf,
+  EDITABLE, HOUSE_PARTS,
 };

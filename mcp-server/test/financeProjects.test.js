@@ -52,6 +52,28 @@ describe('document changes', () => {
     expect(d['finance-entries']).toBeUndefined();
   });
 
+  test('house parts are linked to stages, one by one, and a deleted stage drops out', () => {
+    const [d, p] = created();
+    const [land, base] = p.stages;
+    expect(pr.projectsView(d, { projectId: p.id }, '2027-04').plan.house).toBeUndefined();
+    pr.saveHouse(d, { projectId: p.id, parts: [{ part: 'walls', stageId: base.id }, { part: 'land', stageId: land.id }] });
+    const r = pr.saveHouse(d, { projectId: p.id, parts: [{ part: 'roof', stageId: base.id }, { part: 'walls', stageId: null }] });
+    expect(r.house).toEqual([
+      { part: 'land', stageId: land.id, stage: 'Land', start: '2027-01', end: '2027-02', status: 'done' },
+      { part: 'roof', stageId: base.id, stage: 'Foundation', start: '2027-03', end: '2027-05', status: 'planned' },
+    ]);
+    expect(p.house).toEqual([{ id: 'land', stageId: land.id }, { id: 'roof', stageId: base.id }]);
+    expect(() => pr.saveHouse(d, { projectId: p.id, parts: [{ part: 'roof', stageId: 'nope' }] })).toThrow(/no stage/);
+    pr.deleteItem(d, { projectId: p.id, kind: 'stage', id: base.id });
+    expect(pr.projectsView(d, { projectId: p.id }, '2027-04').plan.house.map((x) => x.part)).toEqual(['land']);
+  });
+
+  test('knows the same parts as the app', () => {
+    const src = fs.readFileSync(path.join(__dirname, '../../finance-tracker/src/types/projects.ts'), 'utf8');
+    const list = src.match(/HOUSE_PARTS = \[([^\]]+)\]/)[1];
+    expect([...list.matchAll(/'(\w+)'/g)].map((m) => m[1])).toEqual(pr.HOUSE_PARTS);
+  });
+
   test('refuses dates the wrong way round, half dates and unknown ids', () => {
     const [d, p] = created();
     const stage = (x) => () => pr.saveStage(d, { projectId: p.id, ...x }, ctx);

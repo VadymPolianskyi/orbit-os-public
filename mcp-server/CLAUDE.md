@@ -157,7 +157,7 @@ kept with their purchase: edited with it, deleted with it, dropped when it is un
 
 Big plans (`finance-projects`, separate from the budget): reads `finance_projects`,
 `finance_project_view_image`; writes `finance_save_project` (a whole plan at once), `_save_project_stage`,
-`_save_project_cost`, `_pay_project_cost`, `_add_project_content`, `_update_project_item`,
+`_save_project_house` (which stage builds each part of the house drawing), `_save_project_cost`, `_pay_project_cost`, `_add_project_content`, `_update_project_item`,
 `_delete_project_item`. Images and PDFs: `finance_project_attach_files` takes files from the chat
 (`_meta["openai/fileParams"]`: ChatGPT sends `{download_url, file_id, mime_type?, file_name?}`), public https
 `urls`, or `inline` base64; `finance_project_upload_link` gives an address to POST raw bytes to, for agents with

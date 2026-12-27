@@ -105,6 +105,19 @@ export interface ProjectStage extends ProjectContent {
   costs: ProjectCost[];
 }
 
+/** The parts the house drawing knows, in the order a house is built. */
+export const HOUSE_PARTS = [
+  'land', 'design', 'permits', 'site', 'foundation', 'structure', 'walls', 'roof', 'windows', 'utilities',
+  'climate', 'veranda', 'finish', 'driveway', 'fence', 'furniture', 'garden', 'carport', 'pool',
+] as const;
+export type HousePart = (typeof HOUSE_PARTS)[number];
+
+/** Which stage builds a part. The part is the row's id, so there is one row per part. */
+export interface HousePartRow {
+  id: HousePart;
+  stageId: string;
+}
+
 export interface Project extends ProjectContent {
   id: string;
   name: string;
@@ -121,4 +134,6 @@ export interface Project extends ProjectContent {
   createdAt: string;
   sources: ProjectSource[];
   stages: ProjectStage[];
+  /** Set when the plan shows the house drawing. A row whose stage was deleted is ignored. */
+  house?: HousePartRow[];
 }

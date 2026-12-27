@@ -112,6 +112,19 @@ function registerProjects({ tool, READ, WRITE, canWrite, backends, person, readF
     async (a) => financeWrite((data) => pr.saveStage(data, a, ctx()))
   );
   tool(
+    'finance_save_project_house',
+    {
+      title: 'Finança: the house drawing of a big plan',
+      description:
+        'For a plan that builds a house: says which stage builds each part, and the app draws the house going up month by month from the stages\' dates. ' +
+        'Changes only the parts given; stageId null takes a part out. One stage can build several parts. Parts: land (plot, surveys), design, permits, site (earthworks), foundation, structure, walls, roof, windows (and doors), ' +
+        'utilities (water, sewage, power), climate (air conditioning), veranda (and barbecue), finish (floors, paint), driveway, fence (and gates), furniture, garden, carport (and workshop), pool.',
+      inputSchema: { projectId: id, parts: z.array(z.object({ part: z.enum(pr.HOUSE_PARTS), stageId: id.nullable() })).min(1).max(pr.HOUSE_PARTS.length) },
+      annotations: IDEMPOTENT,
+    },
+    async (a) => financeWrite((data) => pr.saveHouse(data, a))
+  );
+  tool(
     'finance_save_project_cost',
     {
       title: 'Finança: add or edit a plan\'s cost',
