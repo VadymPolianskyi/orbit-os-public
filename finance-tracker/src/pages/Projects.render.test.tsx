@@ -135,4 +135,25 @@ describe('Big plans', () => {
     open(`/projects/${id}/stage/nope`);
     expect(host.querySelector('h1')?.textContent).toBe('House');
   });
+
+  it('offers the house drawing, links the parts and shows them by year', () => {
+    const { id, stageId } = seed();
+    open(`/projects/${id}`);
+    expect(document.body.textContent).not.toContain('See the house going up');
+    act(() => {
+      store().addStage(id, { name: 'Structure and walls', start: '2099-04', end: '2099-08' });
+      store().addStage(id, { name: 'Roof', start: '2100-01', end: '2100-02' });
+    });
+    click('Set up the drawing');
+    click('Save');
+    expect(project().house).toContainEqual({ id: 'foundation', stageId });
+    const roof = () => document.querySelector('[data-part="roof"]')!.getAttribute('data-state');
+    expect(roof()).toBe('ready'); // opens on the finished house
+    click('2099');
+    expect(roof()).toBe('none');
+    expect(document.querySelector('[data-part="walls"]')!.getAttribute('data-state')).toBe('ready');
+    click('Parts');
+    click('Remove the drawing');
+    expect(project().house).toBeUndefined();
+  });
 });

@@ -4,6 +4,7 @@ import { Archive, ArchiveRestore, ArrowLeft, Check, ChevronRight, CircleDollarSi
 import { ConfirmDialog } from '../components/shared/ConfirmDialog';
 import { ContentSections } from '../components/projects/ContentSections';
 import { SourceForm } from '../components/projects/CostForms';
+import { HouseCard } from '../components/projects/HouseCard';
 import { ProjectForm } from '../components/projects/ProjectForm';
 import { RoadmapPath, RoadmapTimeline } from '../components/projects/Roadmap';
 import { StageForm } from '../components/projects/StageForm';
@@ -17,6 +18,8 @@ import type { Project, ProjectSource } from '../types/projects';
 import { t, locale } from '../i18n';
 
 const STEPS_SHOWN = 6;
+/** The six totals share one row: without cents, or they are cut. */
+const whole = (centavos: number) => brl0(Math.round(centavos / 100) * 100);
 
 export function ProjectDetail() {
   const { projectId } = useParams();
@@ -63,16 +66,18 @@ function Detail({ project: p }: { project: Project }) {
       <Card>
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
           <Stat label={t('proj.progress')} value={`${pct}%`} />
-          <Stat label={t('proj.paid')} value={brl0(m.paid)} tone="text-emerald-600 dark:text-emerald-400" />
-          <Stat label={t('proj.toPay')} value={brl0(m.remaining)} />
-          <Stat label={t('proj.reserve', { pct: p.reservePct ?? 0 })} value={brl0(m.reserve)} />
-          <Stat label={t('proj.total')} value={brl0(m.total)} />
+          <Stat label={t('proj.paid')} value={whole(m.paid)} tone="text-emerald-600 dark:text-emerald-400" />
+          <Stat label={t('proj.toPay')} value={whole(m.remaining)} />
+          <Stat label={t('proj.reserve', { pct: p.reservePct ?? 0 })} value={whole(m.reserve)} />
+          <Stat label={t('proj.total')} value={whole(m.total)} />
           {p.budget
-            ? <Stat label={over ? t('proj.overBudget') : t('proj.leftOf', { amount: brl0(p.budget) })} value={brl0(Math.abs(m.left!))} tone={over ? 'text-red-600 dark:text-red-400' : ''} />
+            ? <Stat label={over ? t('proj.overBudget') : t('proj.leftOf', { amount: brl0(p.budget) })} value={whole(Math.abs(m.left!))} tone={over ? 'text-red-600 dark:text-red-400' : ''} />
             : <Stat label={t('proj.budgetMax')} value="–" />}
         </div>
         <p className="mt-3 text-[11px] text-slate-500 dark:text-slate-400">{t('proj.separate')}</p>
       </Card>
+
+      <HouseCard project={p} now={now} />
 
       <Card title={t('proj.roadmap')} icon={<MapIcon size={16} />} action={<AddButton onClick={() => setAddingStage(true)}><Plus size={13} />{t('proj.stage.new')}</AddButton>}>
         {p.stages.length === 0 ? <p className="text-sm text-slate-500 dark:text-slate-400">{t('proj.stage.empty')}</p> : (

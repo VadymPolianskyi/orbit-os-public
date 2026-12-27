@@ -3,6 +3,7 @@ import { Modal } from '../shared/Modal';
 import { AmountInput } from '../shared/AmountInput';
 import { Field, FormButtons, YmPicker } from './ui';
 import { currentYm, houseStages, input } from './kit';
+import { suggestHouse } from '../../selectors/houseSelectors';
 import { useProjectStore } from '../../store/projectStore';
 import { getTodayISO } from '../../utils/dateUtils';
 import type { Project, Ym } from '../../types/projects';
@@ -35,7 +36,11 @@ export function ProjectForm({ project, onClose, onCreated }: { project?: Project
     if (project) updateProject(project.id, fields);
     else {
       const id = addProject({ ...fields, createdAt: getTodayISO() });
-      if (template === 'house') houseStages(start).forEach((s) => addStage(id, s));
+      if (template === 'house') {
+        houseStages(start).forEach((s) => addStage(id, s));
+        const created = useProjectStore.getState().projects.find((p) => p.id === id)!;
+        updateProject(id, { house: suggestHouse(created) });
+      }
       onCreated?.(id);
     }
     onClose();

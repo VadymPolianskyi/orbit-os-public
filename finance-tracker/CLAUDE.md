@@ -178,6 +178,13 @@ both the plan and each stage (`src/types/projects.ts`; amounts in centavos, mont
   without a month is spread over its stage's months; what is unpaid from past months falls on this month;
   the reserve is a percentage of what is still to pay.
 - Roadmap: `components/projects/Roadmap.tsx`: `RoadmapTimeline` from 768px, `RoadmapPath` on phones.
+- House drawing (`HouseCard.tsx`, `HouseDrawing.tsx`, sums in `selectors/houseSelectors.ts`): `Project.house` holds one row
+  per part of the house (`HOUSE_PARTS`, id = the part) with the stage that builds it; a stage can build several. A part is
+  ready when its stage ends; one stage's parts begin one after another over its months; a stage not marked done is
+  never ready today. `suggestHouse()` proposes the links from stage and cost names (PT/EN) and fills them for a new
+  plan made from the house stages; an existing plan gets an offer when its stages look like a house. A row whose
+  stage is gone is ignored. A new part needs: `HOUSE_PARTS` (also in `mcp-server/financeProjects.js`), its words, its
+  drawing and its name in `c-projects.ts`.
 - Files: `utils/projectFiles.ts` uploads to sync-server (`/__sync/files/finance`); the store keeps only a row. Photos
   over 2400px, and HEIC where the browser can read it, become JPEG first. **The JSON backup has the rows, not
   the pictures.** Deleting a file, stage or plan moves its files to the server's 30-day trash.
