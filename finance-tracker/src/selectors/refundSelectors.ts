@@ -1,3 +1,4 @@
+import { isForeignWalletId } from './walletSelectors';
 import type { MonthlyEntry } from '../types';
 
 /**
@@ -40,6 +41,8 @@ export function refundableAmount(e: MonthlyEntry, entries: MonthlyEntry[]): numb
  * cancelled), nor a parcela of a purchase (estornar the purchase itself).
  */
 export function canRefund(e: MonthlyEntry, entries: MonthlyEntry[], todayISO: string): boolean {
+  // A card in another currency keeps its own amount in that currency: correct or delete the row instead.
+  if (isForeignWalletId(e.paidFromWallet)) return false;
   if (e.refundOf || e.linkedCreditCardId || e.paysCardId || e.walletTransferTo) return false;
   // A planned card charge is never ticked paid: it is real once its day has come.
   if (!e.isPaid && !(e.creditCardId && refundableSince(e) <= todayISO)) return false;

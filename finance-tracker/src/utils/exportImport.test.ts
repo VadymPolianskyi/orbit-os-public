@@ -27,6 +27,7 @@ const sections: ExportSections = {
   vehicleExpenses: [{ id: 've1', vehicleId: 'v1', date: '2026-11-20', type: 'bateria', title: 'Bateria', amount: 65000, status: 'done', linkedEntryId: 'e1' }],
   caixinhas: [{ id: 'cx1', name: 'Nubank · jan/27', color: '#8b5cf6', cardId: 'card-nubank', createdAt: '2026-12-01', movements: [{ id: 'm1', type: 'deposit', date: '2026-12-02', amount: 50000 }] }],
   projects: [{ id: 'pj1', name: 'House', color: '#2563eb', createdAt: '2026-12-01', sources: [], stages: [], notes: [], lists: [], links: [], files: [] }],
+  foreignWallets: [{ id: 'fxw-1', name: 'Card UA', color: '#0891b2', currency: 'UAH', openingBalance: -1000000, openingDate: '2026-12-01', monthlyRate: 3, topUps: [{ id: 'tu1', date: '2026-12-05', amount: 5000 }] }],
 };
 
 describe('export → import round trip', () => {

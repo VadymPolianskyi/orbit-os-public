@@ -182,12 +182,20 @@ function unpayEntry(data, { entryId }, { today } = {}) {
   return { unpaid: view(e), returnedToCaixinhasBRL: returned ? reais(returned) : undefined };
 }
 
+/** A card in another currency (finance-tracker ForeignWallet, ids 'fxw-…') keeps its own amount beside the reais: only the app changes both. */
+function refuseForeignCard(e) {
+  if ([e.paidFromWallet, e.walletTransferTo].some((id) => id?.startsWith('fxw-'))) {
+    throw new InputError(`"${e.name}" belongs to a card in another currency: change it in Finança → Wallets, or delete it with finance_delete_entry`);
+  }
+}
+
 /** Edits an entry; a one-off spending's card, parcelas or wallet follow the change. */
 function updateEntry(data, input, { today, people } = {}) {
   const { entryId, name, amountBRL, categoryId, subcategoryId, month, dueDay, comment, paidDate, paidTime, addedBy } = input;
   const e = findEntry(data, entryId);
   if (e.refundOf) throw new InputError(`"${e.name}" is an estorno (refund): change it in Finança, or delete it with finance_delete_entry`);
   const source = input.paidWith || input.creditCardId || input.installments || input.walletPerson;
+  if (source || amountBRL !== undefined || paidDate || month) refuseForeignCard(e);
   if (e.installmentPlanId && (name || amountBRL !== undefined || categoryId)) {
     throw new InputError(`"${e.name}" is a parcela: change the whole plan with finance_save_installment_plan`);
   }

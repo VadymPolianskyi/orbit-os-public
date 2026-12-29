@@ -9,9 +9,7 @@ import { formatBRL } from '../../utils/formatters';
 import { getTodayISO } from '../../utils/dateUtils';
 import { personName } from '../../sync/people';
 import { t } from '../../i18n';
-
-const INPUT = 'w-full border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500';
-const LABEL = 'block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1';
+import { INPUT, LABEL } from './styles';
 
 /**
  * Money between the account and `person`'s wallet: sent to them, or (`back`) sent back.

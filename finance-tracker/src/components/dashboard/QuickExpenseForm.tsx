@@ -1,3 +1,4 @@
+import { ForeignEntryForm } from '../wallet/ForeignMoveForm';
 import { useSyncExternalStore, useMemo, useRef, useState } from 'react';
 import { Undo2 } from 'lucide-react';
 import { WalletMoveForm } from '../wallet/WalletMoveForm';
@@ -10,7 +11,7 @@ import { useCategoryStore } from '../../store/categoryStore';
 import { useFinancialStore } from '../../store/financialStore';
 import { WhoSpentPicker } from '../shared/WhoSpentPicker';
 import { currentPersonId, getMe, personName, subscribeMe } from '../../sync/people';
-import { isWalletReturn, walletPeople } from '../../selectors/walletSelectors';
+import { foreignWalletIdOf, isWalletReturn, walletPeople } from '../../selectors/walletSelectors';
 import { useCreditCardStore } from '../../store/creditCardStore';
 import { useInstallmentStore } from '../../store/installmentStore';
 import { saveCardPurchase, firstInstallmentMonth, installmentAmount, MAX_INSTALLMENTS } from '../../store/cardPurchase';
@@ -199,6 +200,7 @@ export function QuickExpenseForm({ onClose, entry, initial, onSaved }: Props) {
     onClose();
   }
 
+  if (entry && foreignWalletIdOf(entry)) return <ForeignEntryForm entry={entry} onClose={onClose} />;
   if (entry && isWalletReturn(entry)) return <WalletMoveForm person={entry.walletTransferTo!} back entry={entry} onClose={onClose} />;
   if (entry && (entry.refundOf || refunding)) return <RefundModal entry={entry} onClose={onClose} />;
 

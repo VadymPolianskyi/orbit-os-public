@@ -11,6 +11,7 @@ import { useShoppingStore } from './shoppingStore';
 import { useVehicleStore } from './vehicleStore';
 import { useCaixinhaStore } from './caixinhaStore';
 import { useProjectStore } from './projectStore';
+import { useForeignWalletStore } from './foreignWalletStore';
 import { repairAluguelSubcategory } from '../migrations/fixAluguelSubcategoryParent';
 import { withUniqueIds } from '../migrations/dedupeStoredIds';
 import type { ExportSections, ImportData } from '../utils/exportImport';
@@ -46,6 +47,7 @@ export function snapshotStores(): ExportSections {
     caixinhas: useCaixinhaStore.getState().caixinhas,
     walletEarnings: fin.walletEarnings,
     projects: useProjectStore.getState().projects,
+    foreignWallets: useForeignWalletStore.getState().wallets,
   };
 }
 
@@ -64,6 +66,7 @@ export const ALL_PERSISTED_STORES = [
   useVehicleStore,
   useCaixinhaStore,
   useProjectStore,
+  useForeignWalletStore,
 ];
 
 /** Calls `cb` after any persisted store changes; returns the unsubscribe. */
@@ -105,6 +108,7 @@ export function applyImport(data: ImportData): void {
   if (data.walletEarnings) useFinancialStore.setState({ walletEarnings: data.walletEarnings });
   if (data.caixinhas) useCaixinhaStore.getState().importData(data.caixinhas);
   if (data.projects) useProjectStore.getState().importData(data.projects);
+  if (data.foreignWallets) useForeignWalletStore.getState().importData(data.foreignWallets);
 
   // Same reason as below, for duplicate ids: a backup taken while the store held
   // two rows with one id would bring the duplicate straight back.

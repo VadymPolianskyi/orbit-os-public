@@ -17,6 +17,18 @@ import { newestFirst } from '../utils/entryTime';
  *   like a spend does.
  */
 
+/** Ids of cards in another currency (store/foreignWalletStore.ts) start with this; any other wallet id is a person. */
+export const FOREIGN_WALLET_PREFIX = 'fxw-';
+
+export function isForeignWalletId(id: string | undefined): boolean {
+  return !!id?.startsWith(FOREIGN_WALLET_PREFIX);
+}
+
+/** The card in another currency this lançamento belongs to (spend, interest or payment), if any. */
+export function foreignWalletIdOf(e: MonthlyEntry): string | undefined {
+  return [e.paidFromWallet, e.walletTransferTo].find(isForeignWalletId);
+}
+
 export function isWalletTransfer(e: MonthlyEntry): boolean {
   return !!e.walletTransferTo;
 }
@@ -190,6 +202,8 @@ export function walletLeftInMonth(
     ...monthEarnings.map((e) => e.person),
   ]);
   for (const person of people) {
+    // Paying a card's debt leaves nothing in hand: it is not money still to spend.
+    if (isForeignWalletId(person)) continue;
     const transfers = monthEntries.filter((e) => e.walletTransferTo === person);
     const sent = transfers.reduce((s, e) => s + amountOf(e), 0);
     const earned = monthEarnings.filter((e) => e.person === person).reduce((s, e) => s + e.amount, 0);

@@ -1,7 +1,7 @@
 import { RefundButton } from '../components/refund/RefundButton';
 import { RefundBadge } from '../components/refund/RefundBadge';
 import { useMemo, useState, useSyncExternalStore } from 'react';
-import { ArrowDownLeft, ChevronDown, ChevronLeft, ChevronRight, ShoppingBag, Send, Trash2, Sparkles, Undo2 } from 'lucide-react';
+import { ArrowDownLeft, ChevronDown, ChevronLeft, ChevronRight, ShoppingBag, Send, Trash2, Sparkles, Undo2, Plus } from 'lucide-react';
 import { useFinancialStore } from '../store/financialStore';
 import { useCategoryStore } from '../store/categoryStore';
 import { getMe, personName, subscribeMe } from '../sync/people';
@@ -10,19 +10,22 @@ import { WalletMoveForm } from '../components/wallet/WalletMoveForm';
 import { monthResto } from '../selectors/monthSelectors';
 import { useResolvedSavings } from '../hooks/useResolvedSavings';
 import { useCaixinhaFlow } from '../hooks/useCaixinhaFlow';
-import { formatBRL, monthNameFull } from '../utils/formatters';
+import { formatBRL, formatCurrency, monthNameFull } from '../utils/formatters';
 import { getTodayISO, formatDayHeader, getCurrentYearMonth } from '../utils/dateUtils';
 import { Modal } from '../components/shared/Modal';
 import { AmountInput } from '../components/shared/AmountInput';
 import { ConfirmDialog } from '../components/shared/ConfirmDialog';
 import type { MonthlyEntry, WalletEarning } from '../types';
+import { useForeignWalletStore } from '../store/foreignWalletStore';
+import { foreignWalletSummary } from '../selectors/foreignWalletSelectors';
+import { ForeignWalletPanel } from '../components/wallet/ForeignWalletPanel';
+import { ForeignWalletForm } from '../components/wallet/ForeignWalletForm';
+import { INPUT, LABEL } from '../components/wallet/styles';
 import { t } from '../i18n';
 import { lazyChart } from '../shell/lazyChart';
 
 const DailySpendingChart = lazyChart(() => import('../components/insights/DailySpendingChart'), 'DailySpendingChart', 320);
 
-const INPUT = 'w-full border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500';
-const LABEL = 'block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1';
 
 /**
  * Carteiras: the shared account (this month's Resto) next to one person's wallet (money sent
@@ -33,10 +36,12 @@ const LABEL = 'block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1
 export function Wallet() {
   const me = useSyncExternalStore(subscribeMe, getMe);
   const people = walletPeople(me?.people.map((p) => p.id) ?? []);
+  const foreign = useForeignWalletStore((s) => s.wallets);
+  const [addingForeign, setAddingForeign] = useState(false);
   // The wallet last looked at in this browser, else one's own.
   const [person, setPerson] = useState(() => {
     const wanted = [localStorage.getItem('finance:wallet-person'), me?.id];
-    return wanted.find((p): p is string => !!p && people.includes(p)) ?? people[0];
+    return wanted.find((p): p is string => !!p && (people.includes(p) || foreign.some((w) => w.id === p))) ?? people[0];
   });
   const pick = (p: string) => { localStorage.setItem('finance:wallet-person', p); setPerson(p); };
   const entries = useFinancialStore((s) => s.entries);
@@ -68,6 +73,8 @@ export function Wallet() {
   const [pendingDelete, setPendingDelete] = useState<MonthlyEntry | null>(null);
   const first = personName(person).split(' ')[0];
 
+  const openForeign = foreign.find((w) => w.id === person);
+
   // The shared account — the selected month's real Resto, the Dashboard's figure.
   const monthEntries = entries.filter((e) => e.year === year && e.month === month);
   const config = monthConfigs.find((c) => c.year === year && c.month === month);
@@ -78,6 +85,50 @@ export function Wallet() {
   const top = st.byCategory[0];
   const monthLabel = `${monthNameFull(month)}/${year}`;
   const maxCat = top?.[1] ?? 0;
+
+  // Plain buttons, not a component: the page re-renders them with everything else.
+  const tab = (id: string, icon: string, label: string, value: string) => (
+    <button
+      key={id}
+      type="button"
+      role="tab"
+      aria-selected={id === person}
+      onClick={() => pick(id)}
+      className={`shrink-0 whitespace-nowrap flex items-center gap-2 px-3 py-2 text-sm rounded-xl border transition-colors ${
+        id === person
+          ? 'border-pink-500 bg-pink-50 text-pink-700 dark:border-pink-400 dark:bg-pink-500/10 dark:text-pink-300'
+          : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-white hover:dark:bg-slate-900'
+      }`}
+    >
+      <span className="font-medium">{icon} {label}</span>
+      <span className="tabular-nums">{value}</span>
+    </button>
+  );
+  const tabs = (
+    <>
+      <div className="flex gap-2 mb-5 overflow-x-auto">
+        <div role="tablist" aria-label={t('wallet.person')} className="flex gap-2">
+          {people.map((p) => tab(p, '👛', personName(p).split(' ')[0], formatBRL(p === person ? summary.balance : walletSummary(entries, p, walletEarnings).balance)))}
+          {foreign.map((w) => tab(w.id, '💳', w.name, formatCurrency(foreignWalletSummary(w, entries, getTodayISO()).balance, w.currency)))}
+        </div>
+        <button type="button" onClick={() => setAddingForeign(true)} className="shrink-0 whitespace-nowrap flex items-center gap-1.5 px-3 py-2 text-sm rounded-xl border border-dashed border-slate-300 dark:border-slate-600 text-slate-500 dark:text-slate-400 hover:bg-white hover:dark:bg-slate-900">
+          <Plus size={15} /> {t('fxw.new')}
+        </button>
+      </div>
+      {addingForeign && <ForeignWalletForm onSaved={pick} onClose={() => setAddingForeign(false)} />}
+    </>
+  );
+
+  if (openForeign) {
+    return (
+      <div className="max-w-[1600px]">
+        <h1 className="text-2xl font-bold text-slate-800 dark:text-slate-100">{t('wallet.pageTitle')}</h1>
+        <p className="text-sm text-slate-500 dark:text-slate-400 mt-1 mb-5">{t('fxw.subtitle')}</p>
+        {tabs}
+        <ForeignWalletPanel key={openForeign.id} wallet={openForeign} onDeleted={() => pick(people[0])} />
+      </div>
+    );
+  }
 
   return (
     <div className="max-w-[1600px]">
@@ -108,27 +159,7 @@ export function Wallet() {
         </div>
       </div>
 
-      {people.length > 1 && (
-        <div role="tablist" aria-label={t('wallet.person')} className="flex gap-2 mb-5 overflow-x-auto">
-          {people.map((p) => (
-            <button
-              key={p}
-              type="button"
-              role="tab"
-              aria-selected={p === person}
-              onClick={() => pick(p)}
-              className={`shrink-0 whitespace-nowrap flex items-center gap-2 px-3 py-2 text-sm rounded-xl border transition-colors ${
-                p === person
-                  ? 'border-pink-500 bg-pink-50 text-pink-700 dark:border-pink-400 dark:bg-pink-500/10 dark:text-pink-300'
-                  : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-white hover:dark:bg-slate-900'
-              }`}
-            >
-              <span className="font-medium">👛 {personName(p).split(' ')[0]}</span>
-              <span className="tabular-nums">{formatBRL(p === person ? summary.balance : walletSummary(entries, p, walletEarnings).balance)}</span>
-            </button>
-          ))}
-        </div>
-      )}
+      {tabs}
 
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-5 items-start">
         <div className="xl:col-span-2 space-y-5 min-w-0">

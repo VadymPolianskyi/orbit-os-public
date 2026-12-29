@@ -23,6 +23,7 @@ import type {
   WalletEarning,
 } from '../types';
 import type { Project } from '../types/projects';
+import type { ForeignWallet } from '../types/foreignWallet';
 
 // v1 exported categories/subcategories/templates/entries/monthConfigs/savings
 // (but only entries, monthConfigs and savings were ever imported back).
@@ -62,6 +63,8 @@ export interface ExportSections {
   walletEarnings: WalletEarning[];
   /** Big plans; their pictures are on the server, not in the file. */
   projects: Project[];
+  /** Cards in another currency. */
+  foreignWallets: ForeignWallet[];
 }
 
 export interface ExportData extends ExportSections {
@@ -146,6 +149,7 @@ const SHAPES = {
   caixinhas: { shape: { id: 'string', name: 'string', movements: 'array' } },
   walletEarnings: { shape: { id: 'string', person: 'string', date: 'string', amount: 'number', note: 'string' } },
   projects: { shape: { id: 'string', name: 'string', color: 'string', sources: 'array', stages: 'array', notes: 'array', lists: 'array', links: 'array', files: 'array' } },
+  foreignWallets: { shape: { id: 'string', name: 'string', color: 'string', currency: 'string', openingBalance: 'number', openingDate: 'string', topUps: 'array' } },
   vehicleExpenses: { shape: { id: 'string', vehicleId: 'string', date: 'string', type: 'string', title: 'string', amount: 'number', status: 'string' } },
 } satisfies Record<string, { shape: Shape }>;
 
@@ -225,7 +229,7 @@ export function validateImport(json: unknown): ImportResult {
   for (const k of [
     'categories', 'subcategories', 'templates', 'skippedTaxMonths', 'savingGoals', 'savingsTargets', 'monthlySavings',
     'installmentPlans', 'creditCards', 'debts', 'investmentSavings', 'dismissedSuggestions', 'shoppingItems',
-    'vehicles', 'vehicleExpenses', 'caixinhas', 'walletEarnings', 'categoryLimits', 'projects',
+    'vehicles', 'vehicleExpenses', 'caixinhas', 'walletEarnings', 'categoryLimits', 'projects', 'foreignWallets',
   ] as const) {
     const v = pick(k);
     if (v !== undefined) (data as Record<string, unknown>)[k] = v;
@@ -237,7 +241,7 @@ export function validateImport(json: unknown): ImportResult {
 type Section = Exclude<ListKey, 'entries' | 'monthConfigs'>;
 const OPTIONAL_SECTIONS: Section[] = [
   'categories', 'subcategories', 'templates', 'savingGoals', 'savingsTargets', 'monthlySavings', 'installmentPlans',
-  'creditCards', 'debts', 'shoppingItems', 'vehicles', 'vehicleExpenses', 'caixinhas', 'walletEarnings', 'categoryLimits', 'projects',
+  'creditCards', 'debts', 'shoppingItems', 'vehicles', 'vehicleExpenses', 'caixinhas', 'walletEarnings', 'categoryLimits', 'projects', 'foreignWallets',
 ];
 
 /** Confirmation text: what the import is about to overwrite, and what it keeps. */

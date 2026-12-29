@@ -99,3 +99,16 @@ describe('caixinhas', () => {
     expect(() => fw.deleteMovement(d, { caixinhaId: 'cx', movementId: 'd1' })).toThrow(/below zero/);
   });
 });
+
+describe('a card in another currency', () => {
+  test('its amount, date and payment change only in the app; its name can change here', () => {
+    const d = doc();
+    d['finance-entries'].state.entries.push({ id: 'ua', year: 2026, month: 12, categoryId: 'casa', name: 'Netflix', plannedAmount: 6000, actualAmount: 6000, isPaid: true, isQuickExpense: true, paidDate: '2026-12-10', currency: 'UAH', nativePaidAmount: 50000, paidFromWallet: 'fxw-1' });
+    for (const change of [{ amountBRL: 70 }, { paidDate: '2026-12-11' }, { month: '2026-11' }, { paidWith: 'account' }]) {
+      expect(() => fw.updateEntry(d, { entryId: 'ua', ...change }, { today })).toThrow(InputError);
+    }
+    expect(() => fw.unpayEntry(d, { entryId: 'ua' })).toThrow(InputError);
+    fw.updateEntry(d, { entryId: 'ua', name: 'Netflix UA' }, { today });
+    expect(entry(d, 'ua')).toMatchObject({ name: 'Netflix UA', plannedAmount: 6000, nativePaidAmount: 50000, paidFromWallet: 'fxw-1' });
+  });
+});

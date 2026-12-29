@@ -8,6 +8,8 @@ import { useInstallmentStore } from '../store/installmentStore';
 import { useTheme } from '../hooks/useTheme';
 import { paymentMethodColors } from '../components/insights/paymentMethodColors';
 import { RecurringSuggestions } from '../components/dashboard/RecurringSuggestions';
+import { walletLabel } from '../store/foreignWalletStore';
+import { isForeignWalletId } from '../selectors/walletSelectors';
 import { QuickExpenseForm } from '../components/dashboard/QuickExpenseForm';
 import {
   quickExpenseEntries,
@@ -32,7 +34,6 @@ import { AddedByFilter } from '../components/shared/AddedByFilter';
 import { filterByAddedBy } from '../utils/addedBy';
 import { newestFirst } from '../utils/entryTime';
 import { t } from '../i18n';
-import { personName } from '../sync/people';
 import { AvulsoBudgetStrip } from '../components/dashboard/AvulsoBudgetStrip';
 import { avulsoBudget, monthResto } from '../selectors/monthSelectors';
 import { coveredByRefunds } from '../selectors/caixinhaSelectors';
@@ -337,7 +338,7 @@ export function Spending() {
                                   )}
                                   {e.paidFromWallet && (
                                     <span className="flex-shrink-0 text-[10px] font-medium px-1.5 py-0.5 rounded bg-pink-50 text-pink-600 dark:bg-pink-400/10 dark:text-pink-400">
-                                      👛 {t('bspend.walletBadge', { name: personName(e.paidFromWallet).split(' ')[0] })}
+                                      {isForeignWalletId(e.paidFromWallet) ? `💳 ${walletLabel(e.paidFromWallet)}` : `👛 ${t('bspend.walletBadge', { name: walletLabel(e.paidFromWallet) })}`}
                                     </span>
                                   )}
                                   {e.purchaseInstallmentPlanId && (() => {
