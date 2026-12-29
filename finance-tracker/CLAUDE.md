@@ -667,7 +667,7 @@ too, so a Nubank purchase on the 27th has its 1st parcela two months later.
   then Saídas; every guardado/resgate has edit + delete, a payment delete only. It stays mounted in `useCaixinhaActions`, hidden while one of its actions is open.
 - **CaixinhasTab**: Guardado / Reservado / "Tirar na fatura de X" stats, "Como funciona",
   Encerradas.
-- **CaixinhasStrip** on the Dashboard: "Fatura de jan/27: tirar R$X daqui" and Guardar (always:
+- **CaixinhasStrip** on the Dashboard, fullest caixinha first: "Fatura de jan/27: tirar R$X daqui" and Guardar (always:
   a caixinha holds several purchases); clicking the caixinha opens its detail.
 - **EntryRow** ("A pagar"): a "🐷 R$X da caixinha" chip on a covered fatura.
 

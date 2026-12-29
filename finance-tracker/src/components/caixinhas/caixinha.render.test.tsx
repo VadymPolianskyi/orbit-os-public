@@ -614,3 +614,24 @@ describe('PayModal — paying a fatura adiantado', () => {
     expect(text()).toContain('Já descontado R$ 200,00 pago adiantado na fatura de jan/27');
   });
 });
+
+describe('Caixinhas on the Dashboard', () => {
+  it('are ordered by the money in them, equal ones in the order they were created', async () => {
+    useCaixinhaStore.setState({ caixinhas: [] });
+    const { addCaixinha, addMovement } = useCaixinhaStore.getState();
+    const add = (name: string, amount: number) => {
+      const id = addCaixinha({ name, color: '#f59e0b' });
+      if (amount) addMovement(id, { type: 'deposit', date: '2027-01-02', amount });
+      return id;
+    };
+    add('Vazia A', 0);
+    add('Pouco', 9000);
+    add('Vazia B', 0);
+    const drained = add('Resgatada', 50000);
+    addMovement(drained, { type: 'withdrawal', date: '2027-01-03', amount: 45000 });
+    add('Muito', 10000);
+    await render(<MemoryRouter><CaixinhasStrip /></MemoryRouter>);
+    const names = [...document.body.querySelectorAll('[aria-label^="Abrir caixinha "]')].map((el) => el.getAttribute('aria-label')!.replace('Abrir caixinha ', ''));
+    expect(names).toEqual(['Muito', 'Pouco', 'Resgatada', 'Vazia A', 'Vazia B']);
+  });
+});
