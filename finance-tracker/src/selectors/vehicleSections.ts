@@ -51,7 +51,7 @@ export interface SectionSummary {
 /** One area of one vehicle. `expenses` are that vehicle's (own + budget feed). */
 export function sectionSummary(section: SectionDef, expenses: VehicleExpense[], today: string): SectionSummary {
   const mine = expenses.filter((e) => section.types.includes(e.type));
-  const done = mine.filter((e) => e.status === 'done').sort((a, b) => b.date.localeCompare(a.date));
+  const done = mine.filter((e) => e.status === 'done').sort(newestFirst);
   const planned = mine.filter((e) => e.status === 'planned').sort((a, b) => a.date.localeCompare(b.date));
   const year = today.slice(0, 4);
   const [y, m, d] = today.split('-').map(Number);
@@ -177,10 +177,46 @@ export function agenda(vehicle: Vehicle, expenses: VehicleExpense[], today: stri
   const paidYears = new Set(lic.filter((e) => e.status === 'done').map((e) => Number(e.date.slice(0, 4))));
   if (paidYears.size && !lic.some((e) => e.status === 'planned')) {
     const licYear = paidYears.has(year) ? year + 1 : year;
-    const last = lic.filter((e) => e.status === 'done').sort((a, b) => b.date.localeCompare(a.date))[0];
+    const last = lic.filter((e) => e.status === 'done').sort(newestFirst)[0];
     const date = `${licYear}${last.date.slice(4)}`;
     items.push({ id: `lic-${licYear}`, kind: 'licenciamento', section: 'taxes', title: t('garage.agenda.licenciamento', { year: licYear }), date, year: licYear, amount: last.amount || null, estimate: true });
   }
 
   return items.sort((a, b) => (a.date ?? `${a.year}-12-31`).localeCompare(b.date ?? `${b.year}-12-31`));
+}
+
+/** Newest first; on the same day, the higher odometer came later. */
+export function newestFirst(a: VehicleExpense, b: VehicleExpense): number {
+  return b.date.localeCompare(a.date) || (b.odometer ?? 0) - (a.odometer ?? 0);
+}
+
+export interface ExpenseMonth {
+  ym: string; // 'YYYY-MM'
+  total: number;
+  /** Fuel litres logged in the month; 0 = none. */
+  liters: number;
+  items: VehicleExpense[];
+}
+export interface ExpenseYear {
+  year: string;
+  total: number;
+  months: ExpenseMonth[];
+}
+
+/** Expenses by year and month, newest first, each with what was spent. Months with nothing are left out. */
+export function expensesByMonth(expenses: VehicleExpense[]): ExpenseYear[] {
+  const years: ExpenseYear[] = [];
+  for (const e of [...expenses].sort(newestFirst)) {
+    const year = e.date.slice(0, 4);
+    const ym = e.date.slice(0, 7);
+    let y = years[years.length - 1];
+    if (y?.year !== year) years.push((y = { year, total: 0, months: [] }));
+    let m = y.months[y.months.length - 1];
+    if (m?.ym !== ym) y.months.push((m = { ym, total: 0, liters: 0, items: [] }));
+    y.total += e.amount;
+    m.total += e.amount;
+    m.liters += e.liters ?? 0;
+    m.items.push(e);
+  }
+  return years;
 }

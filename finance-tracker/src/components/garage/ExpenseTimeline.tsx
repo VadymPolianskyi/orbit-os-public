@@ -4,6 +4,8 @@ import type { VehicleExpense, VehicleExpenseType } from '../../types';
 import { formatBRL } from '../../utils/formatters';
 import { EXPENSE_TYPES, EXPENSE_TYPE_ORDER } from '../../utils/vehicleExpenseTypes';
 import { FUEL_KINDS } from '../../utils/fuelKinds';
+import { expensesByMonth } from '../../selectors/vehicleSections';
+import { fmtLiters } from './tankFormat';
 import { fmtDate, fmtKm } from './format';
 import { t } from '../../i18n';
 
@@ -15,7 +17,7 @@ interface Props {
   emptyText?: string;
 }
 
-/** Every done cost, newest first, grouped by year on a vertical line. */
+/** Every done cost, newest first, by year and month, each month with what it cost. */
 export function ExpenseTimeline({ expenses, onEdit, onDelete, title, emptyText }: Props) {
   title ??= t('garage.timeline.title');
   emptyText ??= t('garage.timeline.empty');
@@ -23,14 +25,8 @@ export function ExpenseTimeline({ expenses, onEdit, onDelete, title, emptyText }
   const present = EXPENSE_TYPE_ORDER.filter((ty) => expenses.some((e) => e.type === ty));
   const shown = filter ? expenses.filter((e) => e.type === filter) : expenses;
 
-  const years = useMemo(() => {
-    const map = new Map<string, VehicleExpense[]>();
-    for (const e of [...shown].sort((a, b) => b.date.localeCompare(a.date))) {
-      const y = e.date.slice(0, 4);
-      map.set(y, [...(map.get(y) ?? []), e]);
-    }
-    return [...map.entries()];
-  }, [shown]);
+  const years = useMemo(() => expensesByMonth(shown), [shown]);
+  const max = Math.max(0, ...years.flatMap((y) => y.months.map((m) => m.total)));
 
   return (
     <div className="rounded-2xl border border-slate-100 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
@@ -53,16 +49,33 @@ export function ExpenseTimeline({ expenses, onEdit, onDelete, title, emptyText }
       {years.length === 0 && <p className="py-8 text-center text-sm text-slate-400 dark:text-slate-500">{emptyText}</p>}
 
       <div className="space-y-6">
-        {years.map(([year, items]) => (
-          <section key={year}>
-            <div className="mb-2 flex items-baseline justify-between">
-              <h4 className="text-xs font-bold uppercase tracking-widest text-slate-400 dark:text-slate-500">{year}</h4>
-              <span className="text-xs font-semibold tabular-nums text-slate-500 dark:text-slate-400">
-                {formatBRL(items.reduce((s, e) => s + e.amount, 0))}
-              </span>
+        {years.map((y) => (
+          <section key={y.year}>
+            <div className="mb-3 flex items-baseline justify-between">
+              <h4 className="text-xs font-bold uppercase tracking-widest text-slate-400 dark:text-slate-500">{y.year}</h4>
+              <span className="text-xs font-semibold tabular-nums text-slate-500 dark:text-slate-400">{formatBRL(y.total)}</span>
+            </div>
+            <div className="space-y-5">
+            {y.months.map((m) => (
+            <section key={m.ym}>
+            <div className="mb-1 rounded-xl bg-slate-50 px-3 py-2 dark:bg-slate-800/50">
+              <div className="flex items-baseline justify-between gap-3">
+                <h5 className="text-sm font-semibold text-slate-800 dark:text-slate-100">
+                  <span className="inline-block first-letter:uppercase">{fmtDate(`${m.ym}-01`, { month: 'long' })}</span>
+                  <span className="text-[11px] font-normal text-slate-500 dark:text-slate-400">
+                    {' '}· {t('garage.stats.entries', { count: m.items.length })}
+                    {m.liters > 0 ? ` · ${fmtLiters(m.liters)}` : ''}
+                  </span>
+                </h5>
+                <span className="shrink-0 text-sm font-bold tabular-nums text-slate-800 dark:text-slate-100">{m.total ? formatBRL(m.total) : t('garage.noAmount')}</span>
+              </div>
+              {/* This month against the most expensive one listed. */}
+              <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700" aria-hidden>
+                <div className="h-full rounded-full bg-blue-500" style={{ width: `${max ? (m.total / max) * 100 : 0}%` }} />
+              </div>
             </div>
             <ol className="relative ml-4 border-l-2 border-slate-100 dark:border-slate-800">
-              {items.map((e) => {
+              {m.items.map((e) => {
                 const meta = EXPENSE_TYPES[e.type];
                 return (
                   <li key={e.id} className="group relative -ml-[17px] flex items-center gap-3 py-1.5 pl-0">
@@ -105,6 +118,9 @@ export function ExpenseTimeline({ expenses, onEdit, onDelete, title, emptyText }
                 );
               })}
             </ol>
+            </section>
+            ))}
+            </div>
           </section>
         ))}
       </div>
