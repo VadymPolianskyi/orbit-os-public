@@ -100,11 +100,12 @@ describe('yahooSparkQuotes', () => {
     expect(quotes.B3.price).toBe(9.25);
   });
 
-  it('retries a rate-limited transport on the next proxy rather than giving up', async () => {
+  it('never sends the holdings anywhere but our own proxy, even when Yahoo refuses', async () => {
     stubYahoo({ 'CPTS11.SA': { fulldayPrice: 7.39 } }, { failFirstN: 1 });
     const { quotes } = await yahooSparkQuotes(['CPTS11']);
-    expect(calls).toHaveLength(2); // dev proxy 429 -> public proxy
-    expect(quotes.CPTS11.price).toBe(7.39);
+    expect(quotes).toEqual({});
+    expect(calls.length).toBeGreaterThan(0);
+    expect(calls.every((url) => String(url).startsWith('/yahoo/'))).toBe(true);
   });
 
   it('returns nothing, and throws nothing, when every transport is down', async () => {
