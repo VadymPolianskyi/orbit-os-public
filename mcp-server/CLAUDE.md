@@ -29,6 +29,7 @@ npm test       # vitest + supertest; fake backends, no ports
 | `financeCards.js` | Card purchases, parcelas (`purchaseInstallmentPlanId`), paying a bill on a card, adiantado, source changes; `followFaturas` re-totals the bills after every change |
 | `financeWrites.js` | Budget entries (spend, plan, pay from account / card / wallet / caixinhas / USD, undo, edit, delete) and caixinha movements |
 | `financeMonth.js` | `finance_month` (Resto), `finance_wallet` (Carteiras), `finance_cards`, salary plan and receipts, money sent to a wallet and back, wallet earnings |
+| `financeForeignCards.js` | Cards in another currency (`finance-foreign-wallets`): debt, interest, movements. Port of finance-tracker's `foreignWalletSelectors.ts` and `foreignWalletActions.ts` (keep in step) |
 | `financeSetup.js` | Categories, credit cards, installment plans, lessons, caixinhas, Poupança (wallets, goals, plan, movements) and their deletes |
 | `financeLists.js` | Shopping list and Garagem (costs, km, revisions, consumption, expenses read live from the budget) |
 | `financeInsights.js` | `finance_debts`, `finance_budget`, `finance_plans`: ports of finance-tracker's `debtSelectors.ts`, `recurringDebtSelectors.ts`, `categorySpend.ts` (`spendCounter`) (keep in step) |
@@ -92,6 +93,7 @@ can't be undone carry `destructiveHint`.
 |---|---|---|
 | Finança: month | `finance_month` (Resto, salary, unpaid bills), `finance_months`, `finance_entries`, `finance_budget`, `finance_reference` | `add_spending`, `add_planned`, `pay_entry`, `unpay_entry`, `update_entry`, `delete_entry`, `set_salary`, `add_salary_receipt` |
 | Finança: Carteiras | `finance_wallet` (each person has a wallet; `person` is required on writes) | `send_to_wallet`, `return_from_wallet`, `add_wallet_earning`; spend with `add_spending` + `paidWith: wallet` |
+| Finança: cards in another currency | `finance_foreign_cards` | `save_foreign_card`, `add_foreign_card_movement` (spend / payment / interest / topUp), `update_foreign_card_movement`; removed with `delete_entry`, or `finance_delete` (`foreign-card`, `foreign-card-top-up`) |
 | Finança: cards, plans | `finance_cards`, `finance_plans`, `finance_lessons`, `finance_debts`, `finance_taxes` | `save_card`, `save_installment_plan`, `add_recurring`, `update_recurring`, `set_lessons`, `add_debt` / `update_debt` / `delete_debt` |
 | Finança: caixinhas, Poupança | `finance_caixinhas`, `finance_savings` | `save_caixinha`, `caixinha_guardar` / `resgatar` / `transfer` / `update_movement` / `delete_movement`, `save_savings_wallet`, `save_savings_goal`, `plan_savings`, `add_savings_movement` |
 | Finança: Plano por categoria | `finance_category_plan` | `set_category_plan` (several at once) |
@@ -132,6 +134,8 @@ their next 10 s poll. A refused change throws before the PUT, so nothing is half
   answer brings the open shopping list per category, beside the figures and never inside them.
 - **Shopping list**: `finance_add_to_shopping_list` guesses the category and estimate from the last time
   the item was on the list or bought, else "Outros"; an item already open is not added twice.
+- **Cards in another currency**: a movement holds two amounts, so `finance_update_entry` refuses its amount, date and
+  payment. Reais not given come from `market.currencyRates` (the app's own source); with no rate, `amountBRL` is asked for.
 - **Debts**: own currency (a payment without `nativePaidAmount` is converted at the rate actually paid and
   flagged); no live FX quote here, unlike the app.
 - **Salary receipt with `toInvestments`**: two documents. Finança is saved first; if Investments refuses,
@@ -149,7 +153,7 @@ their next 10 s poll. A refused change throws before the PUT, so nothing is half
   loses its links and files, like in the app.
 - **Saúde**: `saude_add_medicine` always sends `classify: false`; ChatGPT writes `info` itself with
   `saude_update_medicine`.
-- The market tools are the only ones that reach the internet (`openWorldHint`).
+- Only the market tools and the foreign card ones (for the exchange rate) reach the internet (`openWorldHint`).
 
 Estornos (refunds, `refundOf`, a negative one-off) are made in Finança; here they are read (kind `refund`),
 netted in the card's faturas (`financeRules.cardRefunds`, a port of `caixinhaSelectors.cardRefunds`) and

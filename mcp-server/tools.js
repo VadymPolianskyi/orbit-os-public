@@ -64,7 +64,7 @@ function buildServer({ backends, person, scopes, people, uploads }) {
         'Saúde (medicine cabinet, medical records) and Events are common. Start with the *_reference / overview tools to learn ids, ' +
         "then query with date ranges. " +
         'The household shares this connection: when the person says something is for another household member (e.g. "log this lunch for my wife", "Joyce\'s habit"), pass forPerson with that member\'s id (whoami lists them) to Fitness and Goals tools, and to finance_add_spending / finance_add_planned / finance_log_fuel so the entry says who added it. Never guess: without a clear "for her/him", it is the signed-in person\'s. ' +
-        'Finança: "how much is left / can I spend" is finance_month (Resto); plan vs actual finance_budget; debts finance_debts; recurring bills and installments finance_plans; card bills finance_cards; the personal wallets finance_wallet ("my wallet" is the wallet of whoever is speaking); savings finance_savings; shopping list finance_shopping; how much to spend at most per category, and what is left of it, finance_category_plan; vehicles finance_garage; car fuel and km/L finance_fuel. Big plans with stages over months or years (building a house, a trip) are finance_projects and finance_save_project*: they keep their own costs, apart from the budget; photos the person sends for one go through finance_project_attach_files. Filling up the car goes through finance_log_fuel (it also adds the spending to the budget), never finance_add_spending. ' +
+        'Finança: "how much is left / can I spend" is finance_month (Resto); plan vs actual finance_budget; debts finance_debts; recurring bills and installments finance_plans; card bills finance_cards; the personal wallets finance_wallet ("my wallet" is the wallet of whoever is speaking); a card in another currency (the Ukrainian card in hryvnia: its debt, spends, payments, interest) finance_foreign_cards and finance_add_foreign_card_movement, never finance_add_spending or the credit card tools; savings finance_savings; shopping list finance_shopping; how much to spend at most per category, and what is left of it, finance_category_plan; vehicles finance_garage; car fuel and km/L finance_fuel. Big plans with stages over months or years (building a house, a trip) are finance_projects and finance_save_project*: they keep their own costs, apart from the budget; photos the person sends for one go through finance_project_attach_files. Filling up the car goes through finance_log_fuel (it also adds the spending to the budget), never finance_add_spending. ' +
         'Planning a month: read finance_category_plan for it (limits, averages, bills already planned, income, open shopping list), include what is on the shopping list, agree the amounts, then finance_set_category_plan. ' +
         'When a spending or planned bill is logged, the answer carries what is left of its category\'s plan: say it, above all when it is over. ' +
         'Money is never counted twice: a card purchase is paid by its fatura, and a wallet spend by the transfer to the wallet. When logging a spending, ask how it was paid if the person did not say and it may be a card or a wallet. ' +
@@ -85,7 +85,7 @@ function buildServer({ backends, person, scopes, people, uploads }) {
     .enum(personIds)
     .optional()
     .describe('Only when it is for someone else in the household: their id. Default: the signed-in person.');
-  const PER_PERSON = /^(fitness_|goals_)|^finance_(add_(spending|planned|wallet_earning)|send_to_wallet|buy_shopping_item|save_vehicle_expense|log_fuel)$/;
+  const PER_PERSON = /^(fitness_|goals_)|^finance_(add_(spending|planned|wallet_earning|foreign_card_movement)|send_to_wallet|buy_shopping_item|save_vehicle_expense|log_fuel)$/;
   const actor = (a) => a.forPerson || a.person || person.id;
   const tool = (name, config, handler) =>
     server.registerTool(name, PER_PERSON.test(name) ? { ...config, inputSchema: { ...(config.inputSchema || {}), forPerson } } : config, async (args) => {
@@ -499,7 +499,7 @@ function buildServer({ backends, person, scopes, people, uploads }) {
       description:
         'Adds a paid spending ("Registrar gasto") to the shared budget, marked as added by the person (forPerson). ' +
         'Use category ids from finance_reference. A credit card purchase: paidWith card, creditCardId and installments (its faturas follow). Money spent from a person\'s wallet: paidWith wallet. ' +
-        'Not for planned bills (finance_pay_entry), money sent to a wallet (finance_send_to_wallet) or back from it (finance_return_from_wallet), nor filling up the car (finance_log_fuel).',
+        'Not for planned bills (finance_pay_entry), money sent to a wallet (finance_send_to_wallet) or back from it (finance_return_from_wallet), a spend on a card in another currency (finance_add_foreign_card_movement), nor filling up the car (finance_log_fuel).',
       inputSchema: {
         name: z.string().min(1).max(200),
         amountBRL: z.number().positive().max(10_000_000),

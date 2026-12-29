@@ -7,6 +7,7 @@ const month = require('./financeMonth');
 const setup = require('./financeSetup');
 const lists = require('./financeLists');
 const plan = require('./financePlan');
+const foreign = require('./financeForeignCards');
 const { salaryIncome } = require('./investmentManage');
 
 const ymd = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/);
@@ -27,7 +28,7 @@ const paySource = (people) => ({
   walletPerson: z.enum(people.map((p) => p.id)).optional().describe('With wallet: whose wallet'),
 });
 
-function registerFinance({ tool, READ, WRITE, canWrite, people, actor, readFinance, financeWrite, investmentWrite, now }) {
+function registerFinance({ backends, tool, READ, WRITE, canWrite, people, actor, readFinance, financeWrite, investmentWrite, now }) {
   const person = z.enum(people.map((p) => p.id));
   const IDEMPOTENT = { ...WRITE, idempotentHint: true };
   const DESTRUCTIVE = { ...WRITE, destructiveHint: true };
@@ -104,7 +105,72 @@ function registerFinance({ tool, READ, WRITE, canWrite, people, actor, readFinan
     async (a) => lists.garageView(await readFinance(), a, now().date)
   );
 
+  // Reaches the internet for the rate only: nothing of the household's is sent.
+  const fxRates = () => backends.market.currencyRates(foreign.CURRENCIES);
+  tool(
+    'finance_foreign_cards',
+    {
+      title: 'Finança: cards in another currency',
+      description: 'Cards held outside Brazil in their own currency (e.g. a Ukrainian credit card in hryvnia, UAH): what is owed, the free limit, interest charged and building up, and a month\'s spends, payments and interest with their ids. Amounts in the card\'s currency, and in BRL where the name says so.',
+      inputSchema: { cardId: id.optional().describe('Default: all'), month: ym.optional().describe('Default this month') },
+      annotations: { ...READ, openWorldHint: true },
+    },
+    async (a) => foreign.cardsView(await readFinance(), a, { today: now().date, rates: await fxRates() })
+  );
+
   if (!canWrite) return;
+
+  // ── Cards in another currency ──
+  const native = z.number().positive().max(100_000_000);
+  const startAmount = z.number().min(0).max(100_000_000);
+  tool(
+    'finance_save_foreign_card',
+    {
+      title: 'Finança: add or edit a card in another currency',
+      description:
+        'A card outside Brazil: name, currency (default UAH), credit limit, interest in % per month (a yearly rate divided by 12), and where it starts: startOwed (debt) or startHolds (own money) at the beginning of startDate (default today). ' +
+        'Only movements from that day on count. Ask what is owed and the interest rate if not said. Never ask for or store the card number.' + NEW_OR_EDIT,
+      inputSchema: {
+        cardId: id.optional(), name: name.optional(), currency: z.enum(foreign.CURRENCIES).optional(), startOwed: startAmount.optional(), startHolds: startAmount.optional(), startDate: ymd.optional(),
+        creditLimit: native.nullable().optional(), monthlyRatePercent: z.number().positive().max(100).nullable().optional().describe('3.1 = 3.1% a month'), color: color.optional(),
+      },
+      annotations: WRITE,
+    },
+    async (a) => financeWrite((data) => foreign.saveCard(data, a, now().date))
+  );
+  tool(
+    'finance_add_foreign_card_movement',
+    {
+      title: 'Finança: log a movement on a card in another currency',
+      description:
+        'kind spend: something bought (needs name and categoryId); payment: money sent from the Brazilian account to pay the card (counts in Resto; ask how many reais left, amountBRL); ' +
+        'interest: what the bank charged; topUp: money that reached the card from anywhere else (the account does not change). ' +
+        'amount is in the card\'s currency. Without amountBRL the reais come from today\'s rate. Do not also log it with finance_add_spending.',
+      inputSchema: {
+        cardId: id.optional().describe('Needed only when there are several cards'), kind: z.enum(foreign.KINDS), amount: native, amountBRL: brl.optional(), date: ymd.optional().describe('Default today'),
+        time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional().describe('HH:MM (24h)'), name: name.optional(), categoryId: id.optional(), subcategoryId: id.optional(),
+      },
+      annotations: { ...WRITE, openWorldHint: true },
+    },
+    async (a) => {
+      const rates = a.amountBRL === undefined && a.kind !== 'topUp' ? await fxRates() : null;
+      return financeWrite((data) => {
+        const r = foreign.addMovement(data, { ...a, date: a.date || now().date }, addedBy(a), { today: now().date, rates });
+        if (a.kind !== 'spend') return r;
+        return { ...r, categoryPlan: plan.planAfterSpending(data, { categoryId: a.categoryId, subcategoryId: a.subcategoryId, date: r.added.date }, now()) };
+      });
+    }
+  );
+  tool(
+    'finance_update_foreign_card_movement',
+    {
+      title: 'Finança: correct a movement on a card in another currency',
+      description: 'Changes only the fields given of a spend, payment, interest or topUp (ids from finance_foreign_cards). A new amount without amountBRL keeps the movement\'s own exchange rate. To remove one: finance_delete_entry, or for a topUp finance_delete with kind foreign-card-top-up.',
+      inputSchema: { movementId: id, amount: native.optional(), amountBRL: brl.optional(), date: ymd.optional(), name: name.optional(), categoryId: id.optional(), subcategoryId: id.nullable().optional() },
+      annotations: IDEMPOTENT,
+    },
+    async (a) => financeWrite((data) => foreign.updateMovement(data, a, { today: now().date }))
+  );
 
   // ── Wallets, salary ──
   tool(
@@ -212,7 +278,7 @@ function registerFinance({ tool, READ, WRITE, canWrite, people, actor, readFinan
   // ── Savings ──
   tool(
     'finance_save_savings_wallet',
-    { title: 'Finança: add or edit a savings wallet', description: 'A Poupança wallet: name, currency, and the Investments wallets it follows (ids from finance_savings investmentWallets; empty list = none). hideInYear / showInYear: whether that year\'s grid shows it.' + NEW_OR_EDIT, inputSchema: { walletId: id.optional(), name: name.optional(), color: color.optional(), currency: z.enum(['BRL', 'USD', 'EUR', 'GBP']).optional(), linkedInvestmentWalletIds: z.array(id).max(20).optional(), hideInYear: z.number().int().min(2000).max(2100).optional(), showInYear: z.number().int().min(2000).max(2100).optional() }, annotations: WRITE },
+    { title: 'Finança: add or edit a savings wallet', description: 'A Poupança wallet: name, currency, and the Investments wallets it follows (ids from finance_savings investmentWallets; empty list = none). hideInYear / showInYear: whether that year\'s grid shows it.' + NEW_OR_EDIT, inputSchema: { walletId: id.optional(), name: name.optional(), color: color.optional(), currency: z.enum(['BRL', 'USD', 'EUR', 'GBP', 'UAH']).optional(), linkedInvestmentWalletIds: z.array(id).max(20).optional(), hideInYear: z.number().int().min(2000).max(2100).optional(), showInYear: z.number().int().min(2000).max(2100).optional() }, annotations: WRITE },
     async (a) => financeWrite((data) => setup.saveSavingsWallet(data, a))
   );
   tool(
@@ -327,6 +393,8 @@ function registerFinance({ tool, READ, WRITE, canWrite, people, actor, readFinan
     'credit-card': (data, a) => setup.deleteCard(data, a.id),
     'installment-plan': (data, a) => setup.deletePlan(data, a.id, now()),
     'recurring-bill': (data, a) => setup.deleteRecurring(data, a.id),
+    'foreign-card': (data, a) => foreign.deleteCard(data, a.id),
+    'foreign-card-top-up': (data, a) => foreign.deleteTopUp(data, a.id),
     caixinha: (data, a) => setup.deleteCaixinha(data, a.id),
     'savings-wallet': (data, a) => setup.deleteSavingsWallet(data, a.id),
     'savings-goal': (data, a) => setup.deleteSavingsGoal(data, a.id),
@@ -341,7 +409,7 @@ function registerFinance({ tool, READ, WRITE, canWrite, people, actor, readFinan
       title: 'Finança: delete something else',
       description:
         'Deletes one item by kind and id. What happens to the rest: a category must be empty first (finance_move_category); a credit card, recurring bill or savings goal leaves its entries in place; an installment plan takes its parcelas with it; ' +
-        'a caixinha, savings wallet or vehicle takes its own history. Budget entries: finance_delete_entry; debts: finance_delete_debt; caixinha movements: finance_caixinha_delete_movement. Always confirm with the person first.',
+        'a caixinha, savings wallet or vehicle takes its own history; a card in another currency must have no movements. Budget entries: finance_delete_entry; debts: finance_delete_debt; caixinha movements: finance_caixinha_delete_movement. Always confirm with the person first.',
       inputSchema: { kind: z.enum(Object.keys(DELETES)), id, alsoInBudget: z.boolean().optional().describe('For a vehicle-expense: also delete its spending in the budget') },
       annotations: DESTRUCTIVE,
     },

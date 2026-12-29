@@ -329,6 +329,32 @@ describe('tools', () => {
     expect((await callTool(app, t, 'tax_reference', { topic: 'crypto' })).json.crypto.inBrazil).toMatch(/35,000/);
   });
 
+  test('a card in another currency works end to end over MCP', async () => {
+    const { app, backends } = setup();
+    const t = (await connect(app)).token.access_token;
+    const call = async (name, args) => {
+      const r = await callTool(app, t, name, args);
+      if (r.isError) throw new Error(r.content[0].text);
+      return r.json;
+    };
+    await call('finance_set_category_plan', { limits: [{ categoryId: 'food', limitBRL: 100 }] });
+    const { cardId } = (await call('finance_save_foreign_card', { name: 'Mono', startOwed: 1000, startDate: '2026-01-01', monthlyRatePercent: 3 })).added;
+    const spend = await call('finance_add_foreign_card_movement', { kind: 'spend', amount: 80, name: 'Netflix', categoryId: 'food', forPerson: 'joyce' });
+    expect(spend).toMatchObject({ added: { amountBRL: 10, brlFromTodaysRate: 0.125 }, now: { owed: 1080 } });
+    expect(spend.categoryPlan).toMatchObject([{ limitBRL: 100, leftBRL: 90 }]);
+    const topUp = await call('finance_add_foreign_card_movement', { kind: 'topUp', amount: 100 });
+    await call('finance_update_foreign_card_movement', { movementId: spend.added.id, amount: 160 });
+    const card = (await call('finance_foreign_cards')).cards[0];
+    expect(card).toMatchObject({ cardId, owed: 1060, balanceBRL: -132.5 });
+    expect(card.month.movements).toEqual(expect.arrayContaining([expect.objectContaining({ id: spend.added.id, amount: 160, amountBRL: 20, addedBy: 'joyce' })]));
+    expect((await call('finance_reference')).foreignCards).toEqual([{ id: cardId, name: 'Mono', currency: 'UAH' }]);
+    expect(JSON.stringify(await call('finance_entries', { search: 'Netflix' }))).toContain('"foreignCard":"Mono"');
+    await call('finance_delete_entry', { entryId: spend.added.id });
+    await call('finance_delete', { kind: 'foreign-card-top-up', id: topUp.added.id });
+    await call('finance_delete', { kind: 'foreign-card', id: cardId });
+    expect(backends.docs.get('finance/shared').data['finance-foreign-wallets']).toEqual({ version: 1, state: { wallets: [] } });
+  });
+
   test('the signed-in person can act for another household member with forPerson', async () => {
     const backends = fakeBackends({ 'finance/shared': financeDoc(), 'goals/joyce': { 'goals-habits': { version: 1, state: { habits: [{ id: 'h1', name: 'Ler' }], logs: {} } } } });
     const { app } = setup({ backends });

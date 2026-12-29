@@ -1,12 +1,14 @@
 // Public market data for ChatGPT's analysis: Banco Central do Brasil (SGS series and the
 // Focus survey, no key) and Yahoo Finance quotes (the same source investment-tracker's
 // /yahoo proxy uses). Nothing personal is sent: only series codes and ticker symbols.
+// currencyRates: open.er-api.com, the rates finance-tracker itself uses (it has the hryvnia; Yahoo does not).
 // Answers are cached for a while so a chat asking repeatedly doesn't hammer them.
 
 const { InputError } = require('./data');
 
 const SGS = 'https://api.bcb.gov.br/dados/serie/bcdata.sgs';
 const FOCUS = 'https://olinda.bcb.gov.br/olinda/servico/Expectativas/versao/v1/odata/ExpectativasMercadoAnuais';
+const FX = 'https://open.er-api.com/v6/latest/USD';
 const YAHOO = 'https://query1.finance.yahoo.com/v8/finance/chart';
 
 /** SGS series: code, unit, what it is. */
@@ -134,7 +136,21 @@ function createMarket({ fetchJson, now = () => new Date(), ttlMs = 30 * 60 * 100
     };
   }
 
-  return { rates, quote };
+  /** Reais per 1 unit of each currency asked for, or null when the source is down (finance-tracker utils/fxRates.ts). */
+  async function currencyRates(currencies) {
+    try {
+      const perUsd = (await cached('fx', async () => {
+        const json = await fetchJson(FX);
+        if (!(json?.rates?.BRL > 0)) throw new Error('no BRL rate');
+        return json;
+      })).rates;
+      return Object.fromEntries(currencies.filter((c) => perUsd[c] > 0).map((c) => [c, perUsd.BRL / perUsd[c]]));
+    } catch {
+      return null;
+    }
+  }
+
+  return { rates, quote, currencyRates };
 }
 
 // ── Tax rules (reference) ─────────────────────────────────────────────────

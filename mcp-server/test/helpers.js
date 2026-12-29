@@ -54,6 +54,7 @@ function fakeBackends(docs = {}, { staleTimes = 0 } = {}) {
       return [{ id: 'e1', title: 'Jazz', status: body?.status }, { id: 's1', title: 'Show', status: body?.status || 'going' }];
     },
     market: {
+      currencyRates: async () => ({ UAH: 0.125, USD: 5 }),
       rates: async (a) => ({ rates: { selicTarget: { latest: { date: '2026-12-18', value: 14.25 } } }, args: a }),
       quote: async ({ symbols }) => ({ quotes: symbols.map((s) => ({ symbol: s, price: 1 })) }),
     },

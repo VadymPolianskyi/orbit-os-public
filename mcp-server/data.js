@@ -40,6 +40,7 @@ function financeNames(doc) {
   return {
     category: new Map(categories.map((c) => [c.id, c.name])),
     subcategory: new Map(subcategories.map((s) => [s.id, s.name])),
+    foreignCard: new Map((st(doc, 'finance-foreign-wallets').wallets || []).map((w) => [w.id, w.name])),
     cards,
     card: new Map(cards.map((c) => [c.id, c.name])),
   };
@@ -59,6 +60,7 @@ function financeReference(doc) {
     creditCards: (st(doc, 'finance-credit-cards').cards || []).map((c) =>
       compact({ id: c.id, name: c.name, lastFour: c.lastFour, dueDay: c.dueDay, closingDay: c.closingDay, creditLimitBRL: reais(c.creditLimit) })
     ),
+    foreignCards: (st(doc, 'finance-foreign-wallets').wallets || []).map((w) => ({ id: w.id, name: w.name, currency: w.currency })),
     caixinhas: (st(doc, 'finance-caixinhas').caixinhas || []).map((c) => compact({ id: c.id, name: c.name, cardId: c.cardId, closed: c.closedAt })),
     savingsWallets: (savings.goals || []).map((g) => ({ id: g.id, name: g.name })),
     savingsGoals: (savings.targets || []).map((t) => compact({ id: t.id, name: t.name, targetBRL: reais(t.targetAmount) })),
@@ -130,6 +132,8 @@ function entryRow(e, names) {
     paidOnCard: e.paidOnCard,
     installmentPlanId: e.purchaseInstallmentPlanId || e.installmentPlanId,
     recurringId: e.templateId,
+    foreignCard: names.foreignCard.get(e.paidFromWallet) || names.foreignCard.get(e.walletTransferTo),
+    cardInterest: e.cardInterest,
     paidFromWallet: e.paidFromWallet,
     sentToWallet: isWalletReturn(e) ? undefined : e.walletTransferTo,
     returnedFromWallet: isWalletReturn(e) ? e.walletTransferTo : undefined,
@@ -164,6 +168,7 @@ function financeEntries(doc, { from, to, categoryId, subcategoryId, creditCardId
       'never add both or the money is counted twice. quick-spending = logged ad-hoc, outside the planned board. ' +
       'refund = an estorno: money back from the purchase in refundOf, a negative amount in the month it came back. ' +
       'paidFromWallet = spent from that person\'s wallet (the money already left the account when it was sent there: sentToWallet), so never add those two either. ' +
+      'foreignCard = it belongs to a card in another currency (finance_foreign_cards), nativePaid is the amount in that currency. ' +
       'returnedFromWallet = money that person sent back to the account: a negative amount in the month it came back.',
     ...page(rows, { limit, offset }),
   };
