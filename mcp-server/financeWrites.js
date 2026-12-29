@@ -182,10 +182,10 @@ function unpayEntry(data, { entryId }, { today } = {}) {
   return { unpaid: view(e), returnedToCaixinhasBRL: returned ? reais(returned) : undefined };
 }
 
-/** A card in another currency (finance-tracker ForeignWallet, ids 'fxw-…') keeps its own amount beside the reais: only the app changes both. */
+/** A card in another currency (finance-tracker ForeignWallet, ids 'fxw-…') keeps its own amount beside the reais: financeForeignCards.js changes both. */
 function refuseForeignCard(e) {
   if ([e.paidFromWallet, e.walletTransferTo].some((id) => id?.startsWith('fxw-'))) {
-    throw new InputError(`"${e.name}" belongs to a card in another currency: change it in Finança → Wallets, or delete it with finance_delete_entry`);
+    throw new InputError(`"${e.name}" belongs to a card in another currency: change it with finance_update_foreign_card_movement, or delete it with finance_delete_entry`);
   }
 }
 

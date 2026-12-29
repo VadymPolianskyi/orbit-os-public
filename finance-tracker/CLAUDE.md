@@ -763,7 +763,7 @@ owed) and its date, the limit, the monthly interest rate, and top-ups. Its id st
   purpose the money counts once (a payment no spend explains, i.e. old debt, shows in the card's own category).
 - `nativePaidAmount` is the amount in the card's currency and `actualAmount` the reais, frozen on the day. The balance
   uses only the native amounts; today's rate is just for display. `foreignWalletActions.saveForeignMove` writes both, and
-  every entry editor routes these rows to `ForeignMoveForm`. MCP refuses to change their amount, date or payment.
+  every entry editor routes these rows to `ForeignMoveForm`. MCP does the same in `mcp-server/financeForeignCards.js`, a port of the figures and actions here (keep in step).
 - **Top-ups** (money that did not leave the account) live in the card, not in the budget.
 - Movements before `openingDate` are ignored: the opening balance has them.
 - **Interest** is an estimate (`accruedInterest`): each day's debt × rate × 12 ÷ 365 since the last recorded interest. No
