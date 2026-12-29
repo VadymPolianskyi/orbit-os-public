@@ -66,10 +66,12 @@ export function savingsRealizedOrPlanned(savings: MonthlySaving[]): number {
 // Ad-hoc spending is already realized (always isPaid) — it's real money out,
 // so it still counts toward Resto even though it's excluded from the board
 // totals above.
+export function quickSpentEntries(entries: MonthlyEntry[]): MonthlyEntry[] {
+  return countableEntries(entries).filter((e) => e.isQuickExpense && e.isPaid);
+}
+
 export function quickSpentTotal(entries: MonthlyEntry[]): number {
-  return countableEntries(entries)
-    .filter((e) => e.isQuickExpense && e.isPaid)
-    .reduce((sum, e) => sum + (e.actualAmount ?? e.plannedAmount), 0);
+  return quickSpentEntries(entries).reduce((sum, e) => sum + (e.actualAmount ?? e.plannedAmount), 0);
 }
 
 export function balance(config: MonthConfig | undefined, entries: MonthlyEntry[]): number {

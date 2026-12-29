@@ -35,6 +35,8 @@ import { filterByAddedBy } from '../utils/addedBy';
 import { newestFirst } from '../utils/entryTime';
 import { t } from '../i18n';
 import { AvulsoBudgetStrip } from '../components/dashboard/AvulsoBudgetStrip';
+import { SpendingFigureModal } from '../components/dashboard/SpendingFigureModal';
+import { figureSections, type SpendingFigure } from '../selectors/spendingFigures';
 import { avulsoBudget, monthResto } from '../selectors/monthSelectors';
 import { coveredByRefunds } from '../selectors/caixinhaSelectors';
 import { useResolvedSavings } from '../hooks/useResolvedSavings';
@@ -59,6 +61,8 @@ export function Spending() {
   const [editingEntry, setEditingEntry] = useState<MonthlyEntry | null>(null);
   const [pendingDelete, setPendingDelete] = useState<MonthlyEntry | null>(null);
   const [trendGroup, setTrendGroup] = useState<{ name: string; categoryId: string } | null>(null);
+  /** The summary figure whose transactions are open in the popup. */
+  const [openFigure, setOpenFigure] = useState<SpendingFigure | null>(null);
   const [filterCategoryId, setFilterCategoryId] = useState<string | null>(null);
   const [filterAddedBy, setFilterAddedBy] = useState<string | null>(null);
   // Free-text search over name + comment. While it's non-empty the list
@@ -95,10 +99,10 @@ export function Spending() {
   const monthEntries = yearEntries.filter((e) => e.month === month);
   const quickThisMonth = quickExpenseEntries(monthEntries);
   const monthConfig = monthConfigs.find((c) => c.year === year && c.month === month);
-  const budget = avulsoBudget(
-    monthConfig,
-    monthResto(monthConfig, monthEntries, resolvedSavings.filter((x) => x.year === year && x.month === month), caixinhaFlow(year, month).net),
-  );
+  const monthSavings = resolvedSavings.filter((x) => x.year === year && x.month === month);
+  const flow = caixinhaFlow(year, month);
+  const resto = monthResto(monthConfig, monthEntries, monthSavings, flow.net);
+  const budget = avulsoBudget(monthConfig, resto);
   const totalMonth = quickThisMonth.reduce((s, e) => s + (e.actualAmount ?? e.plannedAmount), 0);
   const byCategory = groupQuickExpensesByCategory(monthEntries);
   const bySubcategory = groupQuickExpensesBySubcategory(monthEntries);
@@ -107,7 +111,8 @@ export function Spending() {
   // How this month's avulsos were paid, and what earlier parcelado purchases
   // put on this month's faturas (bought before, paid now).
   const split = paymentMethodSplit(monthEntries);
-  const dueParcels = installmentsDueInMonth(allEntries, year, month, coveredByRefunds(allEntries, cards));
+  const covered = coveredByRefunds(allEntries, cards);
+  const dueParcels = installmentsDueInMonth(allEntries, year, month, covered);
   const pctOf = (v: number) => (split.total > 0 ? Math.max(0, Math.min(100, Math.round((v / split.total) * 100))) : 0);
 
   const subcategoryName = (id?: string) =>
@@ -137,6 +142,18 @@ export function Spending() {
 
   const trendCategory = trendGroup ? getCategoryById(trendGroup.categoryId) : undefined;
   const activeFilterCat = filterCategoryId ? getCategoryById(filterCategoryId) : undefined;
+
+  const figureTitle: Record<SpendingFigure, string> = {
+    available: t('bspend.budget.available'),
+    spent: t('bspend.budget.spent'),
+    free: t('bspend.budget.stillFree'),
+    over: t('bspend.budget.overLabel'),
+    untracked: t('bspend.budget.untracked'),
+    total: t('bspend.title'),
+    cash: t('bspend.cash'),
+    credit: t('bspend.onCard'),
+    due: t('bspend.parcels'),
+  };
 
   return (
     <div>
@@ -176,11 +193,11 @@ export function Spending() {
       ) : (
         <>
           {(monthConfig?.plannedSalary || monthConfig?.actualSalary !== undefined) && (
-            <AvulsoBudgetStrip b={budget} monthLabel={`${monthNameFull(month)}/${year}`} />
+            <AvulsoBudgetStrip b={budget} monthLabel={`${monthNameFull(month)}/${year}`} onOpen={setOpenFigure} />
           )}
           {/* Summary — scoped to the selected month, so it moves with the nav above */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-5">
-            <div className="bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 rounded-2xl p-4 shadow-sm">
+            <FigureCard figure="total" onOpen={setOpenFigure}>
               <div className="text-xs text-slate-400 dark:text-slate-500 mb-1">{t('bspend.totalIn', { month: `${monthNameFull(month)}/${year}` })}</div>
               <div className="text-lg font-bold text-amber-600 dark:text-amber-400">{formatBRL(totalMonth)}</div>
               {split.total > 0 && (
@@ -196,8 +213,8 @@ export function Spending() {
               <div className="text-xs text-slate-400 dark:text-slate-500 mt-1.5">
                 {t('bspend.entries', { count: quickThisMonth.length })}
               </div>
-            </div>
-            <div className="bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 rounded-2xl p-4 shadow-sm">
+            </FigureCard>
+            <FigureCard figure="cash" onOpen={setOpenFigure}>
               <div className="text-xs text-slate-400 dark:text-slate-500 mb-1 flex items-center gap-1.5">
                 <span className="w-2 h-2 rounded-full" style={{ backgroundColor: methodColors.cash }} />
                 {t('bspend.cash')}
@@ -206,8 +223,8 @@ export function Spending() {
               <div className="text-xs text-slate-400 dark:text-slate-500 mt-1">
                 {t('bspend.cashSub', { pct: pctOf(split.cash.total), entries: t('bspend.entries', { count: split.cash.count }) })}
               </div>
-            </div>
-            <div className="bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 rounded-2xl p-4 shadow-sm">
+            </FigureCard>
+            <FigureCard figure="credit" onOpen={setOpenFigure}>
               <div className="text-xs text-slate-400 dark:text-slate-500 mb-1 flex items-center gap-1.5">
                 <span className="w-2 h-2 rounded-full" style={{ backgroundColor: methodColors.card }} />
                 {t('bspend.onCard')}
@@ -224,9 +241,10 @@ export function Spending() {
                   </>
                 )}
               </div>
-            </div>
-            <div
-              className="bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 rounded-2xl p-4 shadow-sm"
+            </FigureCard>
+            <FigureCard
+              figure="due"
+              onOpen={setOpenFigure}
               title={t('bspend.parcelsTitle')}
             >
               <div className="text-xs text-slate-400 dark:text-slate-500 mb-1 flex items-center gap-1.5">
@@ -239,7 +257,7 @@ export function Spending() {
                 {dueParcels.fromPurchases > 0 && dueParcels.fromPurchases < dueParcels.total &&
                   t('bspend.fromPurchases', { amount: formatBRL(dueParcels.fromPurchases) })}
               </div>
-            </div>
+            </FigureCard>
           </div>
 
           {/* Tabs */}
@@ -561,6 +579,16 @@ export function Spending() {
           onCancel={() => setPendingDelete(null)}
         />
       )}
+      {openFigure && (
+        <SpendingFigureModal
+          title={figureTitle[openFigure]}
+          monthLabel={`${monthNameFull(month)}/${year}`}
+          sections={figureSections(openFigure, {
+            entries: allEntries, year, month, config: monthConfig, savings: monthSavings, flow, resto, budget, covered,
+          })}
+          onClose={() => setOpenFigure(null)}
+        />
+      )}
       {trendGroup && (
         <TrendModal
           title={trendGroup.name}
@@ -570,5 +598,19 @@ export function Spending() {
         />
       )}
     </div>
+  );
+}
+
+/** A summary card that opens the transactions behind its number. */
+function FigureCard({ figure, onOpen, title, children }: { figure: SpendingFigure; onOpen: (f: SpendingFigure) => void; title?: string; children: React.ReactNode }) {
+  return (
+    <button
+      type="button"
+      onClick={() => onOpen(figure)}
+      title={title}
+      className="flex flex-col items-stretch justify-start text-left bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 rounded-2xl p-4 shadow-sm hover:border-slate-300 hover:dark:border-slate-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 transition-colors"
+    >
+      {children}
+    </button>
   );
 }
