@@ -986,7 +986,8 @@ dia (estacionamento/pedagio/lavagem/outro) — so areas always sum to the vehicl
   planned — `agenda()`), one `SectionCards` card per area (12-month + total, opens the tab),
   cost-by-year chart.
 - **Each area tab**: `SectionStats` (total / ano / 12 meses / último, by year, by type),
-  its own planned list (Compras: "Lista de compras") and its own timeline. Manutenção adds
+  its own planned list (Compras: "Lista de compras") and its own timeline (`expensesByMonth`: by year and
+  month, each month with its total, count and litres; the bar compares months). Manutenção adds
   the revision card + `MaintenanceGuide`; Combustível the `FuelPanel`; IPVA `TaxesPanel`
   (next IPVA estimate vs last paid + year-by-year table; IPVA goes by the year in its
   title, `ipvaYearOf`). "Novo gasto" and "+ Planejar" default to the tab's first type.

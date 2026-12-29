@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import type { Vehicle, VehicleExpense } from '../types';
-import { SECTIONS, agenda, nextIpvaYear, sectionOf, sectionSummary, taxYears, SECTION_BY_ID } from './vehicleSections';
+import { SECTIONS, agenda, expensesByMonth, nextIpvaYear, sectionOf, sectionSummary, taxYears, SECTION_BY_ID } from './vehicleSections';
 import { EXPENSE_TYPE_ORDER } from '../utils/vehicleExpenseTypes';
 import { setLang } from '../i18n/lang';
 
@@ -66,5 +66,24 @@ describe('taxes', () => {
     const planned = ex({ type: 'ipva', title: 'IPVA 2027', date: '2027-01-15', status: 'planned' });
     expect(agenda(car, [...list, planned], '2026-12-05', 1).filter((i) => i.kind === 'ipva')).toHaveLength(0);
     expect(agenda({ ...car, sold: true }, list, '2026-12-05', 1)).toEqual([]);
+  });
+});
+
+describe('expensesByMonth', () => {
+  it('groups by year and month, newest first, with totals and litres', () => {
+    const years = expensesByMonth([
+      ex({ date: '2025-12-30', amount: 500 }),
+      ex({ date: '2026-12-05', amount: 2000, liters: 30 }),
+      ex({ date: '2026-11-10', amount: 700 }),
+      ex({ date: '2026-12-21', amount: 3000, liters: 41.5 }),
+    ]);
+    expect(years.map((y) => [y.year, y.total])).toEqual([['2026', 5700], ['2025', 500]]);
+    expect(years[0].months.map((m) => [m.ym, m.total, m.liters, m.items.length])).toEqual([['2026-12', 5000, 71.5, 2], ['2026-11', 700, 0, 1]]);
+    expect(expensesByMonth([])).toEqual([]);
+  });
+
+  it('on the same day, the higher odometer comes first', () => {
+    const km = [70255, 70704, 71008].map((odometer) => ex({ date: '2026-12-23', odometer }));
+    expect(expensesByMonth(km)[0].months[0].items.map((e) => e.odometer)).toEqual([71008, 70704, 70255]);
   });
 });
