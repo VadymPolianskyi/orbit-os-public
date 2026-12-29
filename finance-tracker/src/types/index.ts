@@ -112,6 +112,8 @@ export interface MonthlyEntry {
    * card charge it never counts in Resto, only by purpose in its own category.
    */
   paidFromWallet?: string;
+  /** Interest the bank charged on a card in another currency (types/foreignWallet.ts). */
+  cardInterest?: boolean;
   // A card purchase split into parcelas ("parcelado em 6x"): this entry is the
   // purchase itself — date and full amount, kept so Gastos avulsos still shows
   // when and on what the money went — and this is the InstallmentPlan that
@@ -139,7 +141,7 @@ export interface MonthlyEntry {
   // actualAmount stay BRL — the reais that left the account; these are the
   // foreign amounts that actually settled the bill, in minor units. A debt in
   // that currency (Debt.currency) counts nativePaidAmount, not the reais.
-  currency?: 'USD' | 'EUR' | 'GBP';
+  currency?: import('../utils/fxRates').ForeignCurrency;
   nativePlannedAmount?: number;
   nativePaidAmount?: number;
 }

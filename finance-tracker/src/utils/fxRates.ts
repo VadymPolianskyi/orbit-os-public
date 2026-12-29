@@ -14,8 +14,8 @@ const CACHE_KEY = 'finance-fx-rate-cache';
 /** Rates older than this are refetched; FX moves slowly enough that hours is fine. */
 const MAX_AGE_MS = 6 * 60 * 60 * 1000;
 
-export type ForeignCurrency = 'USD' | 'EUR' | 'GBP';
-export const FOREIGN_CURRENCIES: ForeignCurrency[] = ['USD', 'EUR', 'GBP'];
+export type ForeignCurrency = 'USD' | 'EUR' | 'GBP' | 'UAH';
+export const FOREIGN_CURRENCIES: ForeignCurrency[] = ['USD', 'EUR', 'GBP', 'UAH'];
 
 /** Every currency a savings wallet can be held in. BRL is the app's own unit. */
 export type WalletCurrency = 'BRL' | ForeignCurrency;
@@ -26,6 +26,7 @@ export const CURRENCY_SYMBOLS: Record<WalletCurrency, string> = {
   USD: 'US$',
   EUR: '€',
   GBP: '£',
+  UAH: '₴',
 };
 
 /** Reais per 1 unit, keyed by currency. BRL is always exactly 1. */
@@ -50,6 +51,8 @@ export function readCachedRates(): CachedRates | null {
 
 export function isStale(cached: CachedRates | null): boolean {
   if (!cached) return true;
+  // Saved before the hryvnia was supported: fetch again instead of waiting hours for its rate.
+  if (typeof cached.rates.UAH !== 'number') return true;
   const age = Date.now() - new Date(cached.fetchedAt).getTime();
   return !Number.isFinite(age) || age > MAX_AGE_MS;
 }

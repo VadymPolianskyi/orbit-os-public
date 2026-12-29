@@ -205,6 +205,7 @@ both the plan and each stage (`src/types/projects.ts`; amounts in centavos, mont
 | `finance-suggestions` | `suggestionStore.ts` | Dismissed recurring-suggestion signatures |
 | `finance-shopping` | `shoppingStore.ts` | ShoppingItem (see § Lista de compras) |
 | `finance-vehicles` | `vehicleStore.ts` | Vehicle, VehicleExpense (see § Garagem) |
+| `finance-foreign-wallets` | `foreignWalletStore.ts` | ForeignWallet + its top-ups (see § Cards in another currency) |
 | `finance-caixinhas` | `caixinhaStore.ts` | Caixinha + its CaixinhaMovement log (see § Caixinhas de fatura) |
 | `finance-projects` | `projectStore.ts` | Project (big plans, see § Big plans) |
 
@@ -751,6 +752,24 @@ month is over and salary was received, its positive real Resto is money nobody l
 `MonthConfig.keptLeftover` says how much of it really stayed in the account (Dashboard → `UntrackedCard`,
 past months only). The rest is a "❓ Não rastreado" category node in the money flow (Real basis,
 `MoneyFlowInput.untrackedByMonth`), capped at the flow's own Sobra. Tests: `walletSelectors.test.ts`.
+
+## Cards in another currency (`/wallet`, 💳 tabs)
+
+A card outside Brazil (e.g. a hryvnia credit card), next to the people's wallets. `ForeignWallet`
+(`types/foreignWallet.ts`, store `foreignWalletStore.ts`) holds the currency, the balance it starts from (negative =
+owed) and its date, the limit, the monthly interest rate, and top-ups. Its id starts with `fxw-` (`isForeignWalletId`).
+- **Spends and interest** (`cardInterest`) are `MonthlyEntry`s with `paidFromWallet` = the card; **payments from the
+  account** have `walletTransferTo` = the card. So the wallet rules above apply as they are: only a payment counts in Resto, and by
+  purpose the money counts once (a payment no spend explains, i.e. old debt, shows in the card's own category).
+- `nativePaidAmount` is the amount in the card's currency and `actualAmount` the reais, frozen on the day. The balance
+  uses only the native amounts; today's rate is just for display. `foreignWalletActions.saveForeignMove` writes both, and
+  every entry editor routes these rows to `ForeignMoveForm`. MCP refuses to change their amount, date or payment.
+- **Top-ups** (money that did not leave the account) live in the card, not in the budget.
+- Movements before `openingDate` are ignored: the opening balance has them.
+- **Interest** is an estimate (`accruedInterest`): each day's debt × rate × 12 ÷ 365 since the last recorded interest. No
+  grace period or fees. "Record interest" is prefilled with it, to be corrected to what the bank charged.
+- Not a refund source (`canRefund`), not in `walletLeftInMonth`, and only deletable while it has no movements.
+Tests: `foreignWalletSelectors.test.ts`, `components/wallet/foreignWallet.render.test.tsx`.
 
 ## Dívidas (`/debts`)
 

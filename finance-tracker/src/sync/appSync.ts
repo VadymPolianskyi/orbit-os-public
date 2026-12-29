@@ -20,6 +20,7 @@ export const FINANCE_SYNC_KEYS = [
   'finance-vehicles',
   'finance-caixinhas',
   'finance-projects',
+  'finance-foreign-wallets',
 ];
 
 /** Off only when VITE_SYNC=off (the app then runs from browser storage alone, as before). */

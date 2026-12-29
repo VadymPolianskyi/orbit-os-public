@@ -1,3 +1,4 @@
+import { ForeignEntryForm } from '../wallet/ForeignMoveForm';
 import { useState } from 'react';
 import { Undo2 } from 'lucide-react';
 import { WalletMoveForm } from '../wallet/WalletMoveForm';
@@ -20,7 +21,7 @@ import { LimitHint } from '../plan/LimitHint';
 import { PaidFromFields } from './PaidFromFields';
 import { caixinhaPaidFor, caixinhaSplitValid } from './paidFrom';
 import { useCaixinhaStore } from '../../store/caixinhaStore';
-import { isWalletReturn } from '../../selectors/walletSelectors';
+import { foreignWalletIdOf, isWalletReturn } from '../../selectors/walletSelectors';
 
 interface Props {
   year: number;
@@ -131,6 +132,7 @@ export function EntryForm({ year, month, entry, initial, onSave, onClose }: Prop
     onClose();
   }
 
+  if (entry && foreignWalletIdOf(entry)) return <ForeignEntryForm entry={entry} onClose={onClose} />;
   if (entry && isWalletReturn(entry)) return <WalletMoveForm person={entry.walletTransferTo!} back entry={entry} onClose={onClose} />;
   if (entry && (entry.refundOf || refunding)) return <RefundModal entry={entry} onClose={onClose} />;
 
