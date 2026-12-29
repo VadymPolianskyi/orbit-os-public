@@ -492,6 +492,8 @@ export interface Vehicle {
   soldDate?: string; // ISO date
   revisionEveryKm: number;
   revisionEveryMonths: number;
+  /** Litres the tank holds; unset = the catalogue's figure (selectors/fuelTank.ts). */
+  tankLiters?: number;
   /** "Atualizar km" readings, independent of any expense. */
   odometerLog: { date: string; km: number }[];
   /** What was paid for it, centavos. */

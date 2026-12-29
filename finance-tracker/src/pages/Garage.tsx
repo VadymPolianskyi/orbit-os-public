@@ -35,6 +35,7 @@ import { SectionStats } from '../components/garage/SectionStats';
 import { TaxesPanel } from '../components/garage/TaxesPanel';
 import { useIpvaEstimate } from '../components/garage/useIpvaEstimate';
 import { SECTIONS, agenda, nextIpvaYear, sectionSummary, taxYears, type SectionSummary } from '../selectors/vehicleSections';
+import { TankPanel } from '../components/garage/TankPanel';
 import { FuelPanel } from '../components/garage/FuelPanel';
 import { VehicleExpenseForm } from '../components/garage/VehicleExpenseForm';
 import { VehicleForm } from '../components/garage/VehicleForm';
@@ -261,6 +262,15 @@ export function Garage() {
 
         {tab === 'fuel' && section && (
           <>
+            <TankPanel
+              vehicle={vehicle}
+              expenses={data.own}
+              fuel={data.fuel}
+              today={today}
+              onAdd={() => newExpense('combustivel')}
+              onEdit={(e) => setExpenseModal({ mode: 'edit', expense: e })}
+              onSetCapacity={() => setVehicleModal('edit')}
+            />
             <SectionStats s={section} year={year} />
             <FuelPanel fuel={data.fuel} onAdd={() => newExpense('combustivel')} />
             {timeline(section, t('garage.page.fillUps'))}
@@ -310,6 +320,7 @@ export function Garage() {
       {expenseModal && (
         <VehicleExpenseForm
           vehicle={vehicle}
+          expenses={data.own}
           expense={expenseModal.mode === 'new' ? undefined : expenseModal.expense}
           initial={expenseModal.mode === 'new' ? expenseModal.initial : undefined}
           completing={expenseModal.mode === 'complete'}

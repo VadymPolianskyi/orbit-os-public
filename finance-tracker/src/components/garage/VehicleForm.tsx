@@ -5,6 +5,7 @@ import { ConfirmDialog } from '../shared/ConfirmDialog';
 import { useVehicleStore } from '../../store/vehicleStore';
 import { useCategoryStore } from '../../store/categoryStore';
 import { AmountInput } from '../shared/AmountInput';
+import { catalogFor } from '../../utils/vehicleCatalog';
 import { getTodayISO } from '../../utils/dateUtils';
 import { field, label, btnCancel, btnPrimary } from './styles';
 import { t } from '../../i18n';
@@ -40,6 +41,7 @@ export function VehicleForm({ vehicle, onClose, onDeleted, onCreated }: Props) {
   const [purchaseOdometer, setPurchaseOdometer] = useState(String(vehicle?.purchaseOdometer ?? 0));
   const [everyKm, setEveryKm] = useState(String(vehicle?.revisionEveryKm ?? (kind === 'moto' ? 4000 : 10000)));
   const [everyMonths, setEveryMonths] = useState(String(vehicle?.revisionEveryMonths ?? 12));
+  const [tankLiters, setTankLiters] = useState(vehicle?.tankLiters ? String(vehicle.tankLiters).replace('.', ',') : '');
   const [sold, setSold] = useState(!!vehicle?.sold);
   const [soldDate, setSoldDate] = useState(vehicle?.soldDate ?? '');
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -73,6 +75,7 @@ export function VehicleForm({ vehicle, onClose, onDeleted, onCreated }: Props) {
       purchaseOdometer: num(purchaseOdometer),
       revisionEveryKm: num(everyKm),
       revisionEveryMonths: num(everyMonths),
+      tankLiters: Number(tankLiters.replace(',', '.')) > 0 ? Number(tankLiters.replace(',', '.')) : undefined,
       sold,
       soldDate: sold && soldDate ? soldDate : undefined,
       purchasePrice: purchasePrice || undefined,
@@ -166,6 +169,16 @@ export function VehicleForm({ vehicle, onClose, onDeleted, onCreated }: Props) {
           <div>
             <label className={label}>{t('garage.vf.everyMonths')}</label>
             <input inputMode="numeric" value={everyMonths} onChange={(e) => setEveryMonths(e.target.value)} className={field} />
+          </div>
+          <div>
+            <label className={label}>{t('garage.vf.tank')}</label>
+            <input
+              inputMode="decimal"
+              value={tankLiters}
+              onChange={(e) => setTankLiters(e.target.value.replace(/[^\d,.]/g, ''))}
+              placeholder={String(catalogFor(vehicle?.catalogId)?.tankLiters ?? 50)}
+              className={field}
+            />
           </div>
         </div>
 

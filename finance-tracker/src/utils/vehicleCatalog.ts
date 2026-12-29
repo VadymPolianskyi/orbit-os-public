@@ -31,6 +31,7 @@ export interface WatchItem {
 
 export interface CatalogEntry {
   label: string;
+  tankLiters?: number;
   headline: { label: string; value: string }[];
   specs: SpecGroup[];
   /** Each scheduled revision. Items repeat at every multiple are listed in `every`. */
@@ -43,6 +44,7 @@ export interface CatalogEntry {
 export const VEHICLE_CATALOG: Record<string, CatalogEntry> = {
   'honda-hrv-exl-18-2021': {
     label: 'Honda HR-V EXL 1.8 FlexOne CVT · 2021',
+    tankLiters: 50,
     headline: [
       { label: 'Potência', value: '140 cv' },
       { label: 'Torque', value: '17,5 kgfm' },
@@ -189,6 +191,7 @@ export const VEHICLE_CATALOG: Record<string, CatalogEntry> = {
 export const VEHICLE_CATALOG_EN: Record<string, CatalogEntry> = {
   'honda-hrv-exl-18-2021': {
     label: 'Honda HR-V EXL 1.8 FlexOne CVT · 2021',
+    tankLiters: 50,
     headline: [
       { label: 'Power', value: '140 hp' },
       { label: 'Torque', value: '17,5 kgfm' },
