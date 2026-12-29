@@ -99,3 +99,70 @@ describe('cards in another currency', () => {
     expect(await createMarket({ fetchJson: async () => { throw new Error('down'); } }).currencyRates(['UAH'])).toBeNull();
   });
 });
+
+describe('payments connected to the card', () => {
+  const fm = require('../financeManage');
+  const now = { year: 2026, month: 12, day: 29 };
+  const ctx = { today: now, rates };
+  const setup = () => {
+    const d = doc();
+    const { cardId } = fc.saveCard(d, { name: 'Mono', startOwed: 1000, startDate: '2026-12-01' }, today).added;
+    const spend = add(d, { kind: 'spend', amount: 300, name: 'Platinum', categoryId: 'sub', date: '2026-12-05' }).added.id;
+    const t = fm.addRecurring(d, { name: 'Platinum', amountBRL: 37.5, nativeAmount: 300, categoryId: 'sub', foreignCardId: cardId, firstEntryId: spend, dueDay: 5 }).added;
+    return { d, cardId, spend, t };
+  };
+  const bill = (d, t, more = {}) => {
+    const e = { id: 'jan', year: 2026, month: 12, templateId: t, categoryId: 'sub', name: 'Bill', plannedAmount: 10000, isPaid: false, ...more };
+    entries(d).push(e);
+    return e;
+  };
+
+  test('a spend already logged becomes the first month of a recurring payment', () => {
+    const { d, cardId, spend } = setup();
+    const t = d['finance-templates'].state.templates[0];
+    expect(t).toMatchObject({ paidFromWallet: cardId, currency: 'UAH', nativePlannedAmount: 30000 });
+    expect(t.skippedMonths[2026]).toHaveLength(11);
+    expect(read(d).recurring).toEqual([{ templateId: t.id, name: 'Platinum', amount: 300, amountBRL: 37.5, dueDay: 5, entryId: spend, paidThisMonth: true }]);
+    expect(() => fc.saveCard(d, { cardId, currency: 'USD' }, today)).toThrow(/cannot change/);
+  });
+
+  test('a connected bill adds to the debt only once paid, and un-paying keeps it on the card', () => {
+    const { d, cardId } = setup();
+    const e = bill(d, d['finance-templates'].state.templates[0].id, { paidFromWallet: cardId, currency: 'UAH', nativePlannedAmount: 30000 });
+    expect(read(d).owed).toBe(1300);
+    expect(fw.payEntry(d, { entryId: 'jan', date: today }, ctx).foreignCard.owed).toBe(1600);
+    expect(e).toMatchObject({ isPaid: true, actualAmount: 3750, plannedAmount: 10000, nativePaidAmount: 30000 });
+    fc.updateMovement(d, { movementId: 'jan', amount: 400, date: '2026-12-28' }, { today });
+    expect(e).toMatchObject({ plannedAmount: 10000, actualAmount: 5000, nativePaidAmount: 40000 });
+    fw.unpayEntry(d, { entryId: 'jan' }, ctx);
+    expect(e).toMatchObject({ isPaid: false, paidFromWallet: cardId, currency: 'UAH' });
+    expect(read(d).owed).toBe(1300);
+    fw.payEntry(d, { entryId: 'jan', date: today, paidWith: 'account', amountBRL: 40, nativeAmount: 300 }, ctx);
+    expect(e).not.toHaveProperty('paidFromWallet');
+    expect(read(d).owed).toBe(1300);
+  });
+
+  test('any planned bill in reais can be paid with the card, and goes back to reais when un-paid', () => {
+    const { d, cardId } = setup();
+    const e = bill(d, undefined);
+    expect(() => fw.payEntry(d, { entryId: 'jan', date: today, foreignCardId: cardId }, ctx)).toThrow(/nativeAmount/);
+    fw.payEntry(d, { entryId: 'jan', date: today, foreignCardId: cardId, nativeAmount: 800 }, ctx);
+    expect(e).toMatchObject({ paidFromWallet: cardId, currency: 'UAH', nativePaidAmount: 80000, actualAmount: 10000 });
+    fw.unpayEntry(d, { entryId: 'jan' }, ctx);
+    expect(e).toEqual(expect.not.objectContaining({ currency: 'UAH' }));
+    expect(e).not.toHaveProperty('paidFromWallet');
+  });
+
+  test('connect and disconnect an existing recurring payment: unpaid months follow, paid ones do not', () => {
+    const { d, cardId } = setup();
+    const id = fm.addRecurring(d, { name: 'Phone', amountBRL: 20, categoryId: 'sub' }).added.id;
+    const paid = bill(d, id, { id: 'paid', isPaid: true, actualAmount: 2000 });
+    const open = bill(d, id, { year: 2027, month: 1 });
+    expect(() => fm.updateRecurring(d, { templateId: id, foreignCardId: cardId }, today)).toThrow(/nativeAmount/);
+    fm.updateRecurring(d, { templateId: id, foreignCardId: cardId, nativeAmount: 160 }, today);
+    expect(open).toMatchObject({ paidFromWallet: cardId, currency: 'UAH', nativePlannedAmount: 16000 });
+    expect(paid).not.toHaveProperty('paidFromWallet');
+    fm.updateRecurring(d, { templateId: id, foreignCardId: null }, today);
+    for (const k of ['paidFromWallet', 'currency', 'nativePlannedAmount']) expect(open).not.toHaveProperty(k);
+  });
+});

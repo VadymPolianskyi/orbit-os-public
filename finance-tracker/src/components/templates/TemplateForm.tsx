@@ -8,6 +8,9 @@ import { formatBRL, formatCurrency, monthName } from '../../utils/formatters';
 import { yearRange } from '../../utils/dateUtils';
 import { isOneTimeTemplate } from '../../selectors/recurringDebtSelectors';
 import type { SpendingTemplate } from '../../types';
+import { useForeignWalletStore } from '../../store/foreignWalletStore';
+import { useFxRates } from '../../hooks/useFxRates';
+import { FOREIGN_CURRENCIES, suggestedBRL, type ForeignCurrency } from '../../utils/fxRates';
 import { t } from '../../i18n';
 
 
@@ -17,11 +20,13 @@ interface Props {
   defaultCategoryId?: string;
   /** A new template opened from Pagamentos → Pontuais starts as a one-time payment in this year. */
   defaultOneTime?: boolean;
+  /** A new template charged to this card in another currency (opened from the card on Wallets). */
+  defaultWalletId?: string;
   onSave: (data: Omit<SpendingTemplate, 'id'>) => void;
   onClose: () => void;
 }
 
-export function TemplateForm({ template, defaultCategoryId, defaultOneTime, onSave, onClose }: Props) {
+export function TemplateForm({ template, defaultCategoryId, defaultOneTime, defaultWalletId, onSave, onClose }: Props) {
   const MONTH_LABELS = Array.from({ length: 12 }, (_, i) => monthName(i + 1));
   const { categories, subcategories } = useCategoryStore();
   const { cards } = useCreditCardStore();
@@ -43,12 +48,18 @@ export function TemplateForm({ template, defaultCategoryId, defaultOneTime, onSa
   const yearOptions = yearRange(2024, new Date().getFullYear() + 3);
   const [dueDayOfMonth, setDueDayOfMonth] = useState<string>(template?.dueDayOfMonth?.toString() ?? '');
   const [comment, setComment] = useState(template?.comment ?? '');
-  const [creditCardId, setCreditCardId] = useState(template?.creditCardId ?? '');
+  const [creditCardId, setCreditCardId] = useState(template?.creditCardId ?? template?.paidFromWallet ?? defaultWalletId ?? '');
+  // The same choice also offers the cards in another currency (`paidFromWallet`), which set the currency.
+  const foreignWallets = useForeignWalletStore((s) => s.wallets);
+  const foreignCard = foreignWallets.find((w) => w.id === creditCardId);
+  const { rates } = useFxRates();
+  const [brlTyped, setBrlTyped] = useState(!!template);
   // "Esta é a fatura de": the account payment of that card's fatura (`paysCardId`). Counts in
   // Resto like any bill; a legacy display-only `linkedCreditCardId` is converted on save.
   const [linkedCreditCardId, setLinkedCreditCardId] = useState(template?.paysCardId ?? template?.linkedCreditCardId ?? '');
   // Paid in another currency (a debt owed in dollars) — see SpendingTemplate.currency.
-  const [currency, setCurrency] = useState<'' | 'USD' | 'EUR' | 'GBP'>(template?.currency ?? '');
+  const [ownCurrency, setCurrency] = useState<'' | ForeignCurrency>(template?.currency ?? '');
+  const currency = foreignCard?.currency ?? ownCurrency;
   const [nativePlannedAmount, setNativePlannedAmount] = useState(template?.nativePlannedAmount ?? 0);
 
   // Per-month amounts — scoped per year, so a custom value in one year never
@@ -176,7 +187,8 @@ export function TemplateForm({ template, defaultCategoryId, defaultOneTime, onSa
       recurringYears,
       dueDayOfMonth: dueDayOfMonth ? parseInt(dueDayOfMonth) : undefined,
       comment: comment.trim() || undefined,
-      creditCardId: creditCardId || undefined,
+      creditCardId: foreignCard ? undefined : creditCardId || undefined,
+      paidFromWallet: foreignCard?.id,
       paysCardId: linkedCreditCardId || undefined,
       linkedCreditCardId: undefined,
       currency: currency || undefined,
@@ -259,7 +271,7 @@ export function TemplateForm({ template, defaultCategoryId, defaultOneTime, onSa
             <label className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">
               {t('btpl.defaultAmount')} {variableMode && <span className="text-slate-400 dark:text-slate-500 font-normal">{t('btpl.fallback')}</span>} *
             </label>
-            <AmountInput value={plannedAmount} onChange={setPlannedAmount} className="w-full" />
+            <AmountInput value={plannedAmount} onChange={(v) => { setPlannedAmount(v); setBrlTyped(v > 0); }} className="w-full" />
             {variableMode && (
               <p className="text-xs text-slate-400 dark:text-slate-500 mt-1">{t('btpl.usedWhenNoValue')}</p>
             )}
@@ -284,19 +296,22 @@ export function TemplateForm({ template, defaultCategoryId, defaultOneTime, onSa
             <label className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">{t('btpl.otherCurrency')}</label>
             <select
               value={currency}
+              disabled={!!foreignCard}
               onChange={(e) => setCurrency(e.target.value as typeof currency)}
               className="w-full border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
             >
               <option value="">{t('btpl.onlyBRL')}</option>
-              <option value="USD">USD</option>
-              <option value="EUR">EUR</option>
-              <option value="GBP">GBP</option>
+              {FOREIGN_CURRENCIES.map((c) => <option key={c} value={c}>{c}</option>)}
             </select>
           </div>
           {currency && (
             <div>
               <label className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">{t('btpl.monthlyIn', { currency })}</label>
-              <AmountInput value={nativePlannedAmount} onChange={setNativePlannedAmount} currency={currency} placeholder={formatCurrency(0, currency)} className="w-full" />
+              <AmountInput value={nativePlannedAmount} onChange={(v) => {
+                setNativePlannedAmount(v);
+                const brl = suggestedBRL(v, rates[currency] ?? 0, { brlEdited: brlTyped, currentBRL: plannedAmount });
+                if (brl !== null) setPlannedAmount(brl);
+              }} currency={currency} placeholder={formatCurrency(0, currency)} className="w-full" />
               <p className="text-xs text-slate-400 dark:text-slate-500 mt-1">{t('btpl.payBoth', { currency })}</p>
             </div>
           )}
@@ -569,12 +584,12 @@ export function TemplateForm({ template, defaultCategoryId, defaultOneTime, onSa
         </div>
 
         {/* Credit card section */}
-        {cards.length > 0 && (
+        {cards.length + foreignWallets.length > 0 && (
           <div className="border border-slate-200 dark:border-slate-700 rounded-xl p-4 space-y-3 bg-slate-50/50 dark:bg-slate-800/50">
             <div className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wide">{t('btpl.creditCard')}</div>
 
             {/* Option A: this template IS the bill */}
-            <div>
+            {cards.length > 0 && <div>
               <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">{t('btpl.isBillOf')}</label>
               <select
                 value={linkedCreditCardId}
@@ -589,7 +604,7 @@ export function TemplateForm({ template, defaultCategoryId, defaultOneTime, onSa
               {linkedCreditCardId && (
                 <p className="text-xs text-violet-500 dark:text-violet-400 mt-1">{t('btpl.billHint')}</p>
               )}
-            </div>
+            </div>}
 
             {/* Option B: this template charges to a card */}
             {!linkedCreditCardId && (
@@ -597,15 +612,16 @@ export function TemplateForm({ template, defaultCategoryId, defaultOneTime, onSa
                 <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">{t('btpl.chargedTo')}</label>
                 <select
                   value={creditCardId}
-                  onChange={(e) => setCreditCardId(e.target.value)}
+                  onChange={(e) => { setCreditCardId(e.target.value); if (foreignCard && !foreignWallets.some((w) => w.id === e.target.value)) setCurrency(''); }}
                   className="w-full border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white dark:bg-slate-900"
                 >
                   <option value="">{t('btpl.direct')}</option>
                   {cards.map((c) => (
                     <option key={c.id} value={c.id}>💳 {c.name}{c.lastFour ? ` •••• ${c.lastFour}` : ''}</option>
                   ))}
+                  {foreignWallets.map((w) => <option key={w.id} value={w.id}>💳 {w.name} ({w.currency})</option>)}
                 </select>
-                {creditCardId && <p className="text-xs text-violet-500 dark:text-violet-400 mt-1">{t('btpl.inBill')}</p>}
+                {creditCardId && <p className="text-xs text-violet-500 dark:text-violet-400 mt-1">{foreignCard ? t('fxw.connectHint') : t('btpl.inBill')}</p>}
               </div>
             )}
           </div>

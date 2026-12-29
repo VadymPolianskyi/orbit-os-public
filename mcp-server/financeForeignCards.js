@@ -30,6 +30,7 @@ function findCard(doc, cardId) {
 function cardRows(card, entries) {
   const rows = (card.topUps || []).map((x) => ({ id: x.id, date: x.date, kind: 'topUp', name: x.note, delta: x.amount }));
   for (const e of entries) {
+    if (!e.isPaid) continue; // a bill planned on the card, not charged yet
     const native = e.nativePaidAmount ?? 0;
     const base = { id: e.id, date: R.dateOf(e), time: e.paidTime, name: e.name, entry: e };
     if (e.walletTransferTo === card.id) rows.push({ ...base, kind: 'payment', delta: native });
@@ -76,6 +77,13 @@ function cardView(doc, card, { month, today, rate }) {
   const key = month || today.slice(0, 7);
   const inMonth = rows.filter((r) => r.date.startsWith(key));
   const cats = st(doc, 'finance-categories');
+  const at = parseYm(key);
+  const recurring = (st(doc, 'finance-templates').templates || [])
+    .filter((t) => t.paidFromWallet === card.id)
+    .map((t) => {
+      const e = (st(doc, 'finance-entries').entries || []).find((x) => x.templateId === t.id && x.year === at.year && x.month === at.month);
+      return compact({ templateId: t.id, name: t.name, amount: reais(t.nativePlannedAmount), amountBRL: reais(t.plannedAmount), dueDay: t.dueDayOfMonth, entryId: e?.id, paidThisMonth: !!e?.isPaid });
+    });
   return compact({
     cardId: card.id,
     name: card.name,
@@ -93,6 +101,7 @@ function cardView(doc, card, { month, today, rate }) {
       estimatedPerMonthAtThisDebt: card.monthlyRate ? reais(Math.round((owed * card.monthlyRate) / 100)) : undefined,
       chargedInTotal: reais(totalOf(rows, 'interest')),
     }),
+    recurring: recurring.length ? recurring : undefined,
     month: {
       month: key,
       spent: reais(totalOf(inMonth, 'spend')),
@@ -107,6 +116,8 @@ function cardView(doc, card, { month, today, rate }) {
           name: r.name,
           amount: reais(Math.abs(r.delta)),
           amountBRL: r.entry ? reais(R.amountOf(r.entry)) : undefined,
+          bill: r.entry && !r.entry.isQuickExpense ? true : undefined,
+          subcategory: r.kind === 'spend' ? cats.subcategories?.find((c) => c.id === r.entry.subcategoryId)?.name : undefined,
           category: r.kind === 'spend' ? cats.categories?.find((c) => c.id === r.entry.categoryId)?.name : undefined,
           addedBy: r.entry?.addedBy,
         })
@@ -121,6 +132,7 @@ function cardsView(doc, { cardId, month }, { today, rates }) {
     note:
       'Amounts are in each card\'s own currency unless the name ends in BRL. kind: spend and interest raise the debt and never leave the Brazilian account (they count in their category); ' +
       'payment came from the Brazilian account and counts in that month\'s Resto; topUp came from elsewhere and changes only the card. ' +
+      'recurring = payments charged to the card every month (finance_add_recurring / finance_update_recurring with foreignCardId): each month is confirmed with finance_pay_entry, and only then adds to the debt. bill = such a payment, or another planned bill paid with the card: undone with finance_unpay_entry. ' +
       'Interest "estimated" uses the monthly rate on each day\'s debt and knows no grace period or fees: only recorded interest is in what is owed.',
     ratesUnavailable: rates ? undefined : true,
     cards: cards.map((c) => cardView(doc, c, { month, today, rate: rates?.[c.currency] })),
@@ -143,6 +155,8 @@ function ensureCategory(data, card) {
   return id;
 }
 
+/** Entries or recurring payments belong to the card. */
+const pointsAt = (data, card) => [...entriesOf(data), ...(st(data, 'finance-templates').templates || [])].some((x) => cardIdOf(x) === card.id);
 const entriesOf = (data) => C.entriesState(data).entries;
 
 function saveCard(data, { cardId, name, currency, startOwed, startHolds, startDate, creditLimit, monthlyRatePercent, color }, today) {
@@ -153,7 +167,7 @@ function saveCard(data, { cardId, name, currency, startOwed, startHolds, startDa
   let card;
   if (cardId) {
     card = findCard(data, cardId);
-    const used = card.topUps?.length || entriesOf(data).some((e) => cardIdOf(e) === card.id);
+    const used = card.topUps?.length || pointsAt(data, card);
     if (currency && currency !== card.currency && used) throw new InputError(`"${card.name}" already has movements in ${card.currency}: its currency cannot change`);
   } else {
     need({ name }, ['name'], 'card');
@@ -242,14 +256,15 @@ function updateMovement(data, { movementId, amount, amountBRL, date, name, categ
     patch(x, { amount: native, date, note: name?.trim() });
     return { updated: compact({ id: x.id, kind: 'topUp', date: x.date, name: x.note, amount: reais(x.amount) }), now: after(data, holder, today) };
   }
-  const e = entriesOf(data).find((x) => x.id === movementId && cardIdOf(x));
+  const e = entriesOf(data).find((x) => x.id === movementId && x.isPaid && cardIdOf(x));
   if (!e) throw new InputError(`no movement with id "${movementId}" on a card in another currency (finance_foreign_cards lists them)`);
   const card = findCard(data, cardIdOf(e));
   const kind = e.walletTransferTo ? 'payment' : e.cardInterest ? 'interest' : 'spend';
   if (kind !== 'spend' && (categoryId || subcategoryId)) throw new InputError('only a spend has a category');
   if (date) {
     checkDate(card, date, today);
-    Object.assign(e, parseYm(date), { paidDate: date });
+    // A planned bill stays in the month it was planned for.
+    Object.assign(e, e.isQuickExpense ? parseYm(date) : {}, { paidDate: date });
   }
   if (categoryId || subcategoryId !== undefined) {
     const cat = categoryId || e.categoryId;
@@ -262,12 +277,27 @@ function updateMovement(data, { movementId, amount, amountBRL, date, name, categ
   if (native !== undefined || amountBRL !== undefined) {
     const brl = amountBRL !== undefined ? positive(amountBRL) : e.nativePaidAmount > 0 ? Math.max(1, Math.round((R.amountOf(e) * native) / e.nativePaidAmount)) : undefined;
     if (brl === undefined) throw new InputError('this movement has no rate of its own: give amountBRL too');
-    Object.assign(e, { plannedAmount: brl, actualAmount: brl, nativePaidAmount: native ?? e.nativePaidAmount });
+    Object.assign(e, e.isQuickExpense ? { plannedAmount: brl } : {}, { actualAmount: brl, nativePaidAmount: native ?? e.nativePaidAmount });
   }
   return {
     updated: compact({ id: e.id, kind, name: e.name, date: R.dateOf(e), month: ymKey(e.year, e.month), categoryId: e.categoryId, amount: reais(e.nativePaidAmount), amountBRL: reais(R.amountOf(e)) }),
     now: after(data, card, today),
   };
+}
+
+/** Pays a whole planned bill with the card (finance_pay_entry): it adds to the debt and leaves Resto alone. */
+function payBill(data, e, { foreignCardId, nativeAmount, amountBRL, date }, { today, rates }) {
+  const card = findCard(data, foreignCardId);
+  if (e.actualAmount) throw new InputError(`"${e.name}" already has a partial payment from the account: undo it first`);
+  if (e.linkedCreditCardId || e.paysCardId) throw new InputError(`"${e.name}" is a card's fatura: it is paid from the account`);
+  if (e.currency && e.currency !== card.currency) throw new InputError(`"${e.name}" is paid in ${e.currency}, and ${card.name} is in ${card.currency}`);
+  checkDate(card, date, today);
+  const rate = rates?.[card.currency];
+  const native = nativeAmount !== undefined ? positive(nativeAmount, 'nativeAmount') : e.nativePlannedAmount;
+  if (!(native > 0)) throw new InputError(`give nativeAmount, the ${card.currency} charged`);
+  const brl = amountBRL !== undefined ? positive(amountBRL) : rate ? positive((native * rate) / 100) : e.plannedAmount;
+  Object.assign(e, { isPaid: true, actualAmount: brl, paidDate: date, paidFromWallet: card.id, currency: card.currency, nativePaidAmount: native });
+  return after(data, card, today);
 }
 
 function deleteTopUp(data, id) {
@@ -280,10 +310,10 @@ function deleteTopUp(data, id) {
 /** Only while nothing points at it, as in the app: its movements would be left with no card. */
 function deleteCard(data, id) {
   const card = findCard(data, id);
-  if (card.topUps?.length || entriesOf(data).some((e) => cardIdOf(e) === card.id)) throw new InputError(`"${card.name}" has movements: only a card with none can be deleted`);
+  if (card.topUps?.length || pointsAt(data, card)) throw new InputError(`"${card.name}" has movements or recurring payments: only a card with none can be deleted`);
   const s = cardsState(data);
   s.wallets = s.wallets.filter((c) => c !== card);
   return { deleted: card.name };
 }
 
-module.exports = { CURRENCIES, KINDS, cardIdOf, cardRows, accruedInterest, balanceOf, cardsView, saveCard, addMovement, updateMovement, deleteTopUp, deleteCard };
+module.exports = { CURRENCIES, KINDS, cardIdOf, cardRows, accruedInterest, balanceOf, cardsView, saveCard, addMovement, updateMovement, findCard, payBill, isForeignId, deleteTopUp, deleteCard };

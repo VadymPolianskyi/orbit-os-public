@@ -50,7 +50,8 @@ function walletRemainders(entries) {
   for (const person of new Set(entries.map((e) => e.walletTransferTo).filter(Boolean))) {
     const moves = entries.filter((e) => e.walletTransferTo === person).sort(byDate);
     const returns = moves.filter(isWalletReturn);
-    let spent = sum(entries.filter((e) => e.paidFromWallet === person), amountOf) - sum(returns, amountOf);
+    // A bill planned on a card in another currency spends nothing until it is paid.
+    let spent = sum(entries.filter((e) => e.paidFromWallet === person && (e.isPaid || !person.startsWith('fxw-'))), amountOf) - sum(returns, amountOf);
     for (const e of returns) out.set(e.id, 0);
     for (const tr of moves) {
       if (isWalletReturn(tr)) continue;

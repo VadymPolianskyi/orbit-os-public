@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { MonthlyEntry } from '../../types';
-import type { ForeignWallet } from '../../types/foreignWallet';
+import type { ForeignTopUp, ForeignWallet } from '../../types/foreignWallet';
 import { Modal } from '../shared/Modal';
 import { AmountInput } from '../shared/AmountInput';
 import { useCategoryStore } from '../../store/categoryStore';
@@ -28,21 +28,25 @@ export function ForeignEntryForm({ entry, onClose }: { entry: MonthlyEntry; onCl
 }
 
 /** A spend, a payment or interest on the card: the amount in its currency, and its worth in reais. */
-export function ForeignMoveForm({ wallet, kind, entry, suggestedNative = 0, onClose }: {
-  wallet: ForeignWallet; kind: ForeignMove['kind']; entry?: MonthlyEntry; suggestedNative?: number; onClose: () => void;
+export function ForeignMoveForm({ wallet, kind, entry, topUp: editedTopUp, suggestedNative = 0, onClose }: {
+  wallet: ForeignWallet; kind: ForeignMove['kind']; entry?: MonthlyEntry;
+  /** Editing money that came from elsewhere (kind `payment`). */
+  topUp?: ForeignTopUp; suggestedNative?: number; onClose: () => void;
 }) {
-  const categories = useCategoryStore((s) => s.categories);
-  const addTopUp = useForeignWalletStore((s) => s.addTopUp);
+  const { categories, subcategories } = useCategoryStore();
+  const { addTopUp, updateTopUp } = useForeignWalletStore();
   const { rates } = useFxRates();
   const rate = rates[wallet.currency] ?? 0;
-  const [native, setNative] = useState(entry?.nativePaidAmount ?? suggestedNative);
+  const [native, setNative] = useState(entry?.nativePaidAmount ?? editedTopUp?.amount ?? suggestedNative);
   // Untouched, the reais follow the quote (which may load after the form opened).
   const [typedBRL, setTypedBRL] = useState<number | null>(entry ? entry.actualAmount ?? entry.plannedAmount : null);
   const brl = typedBRL ?? suggestedBRL(native, rate, { brlEdited: false, currentBRL: 0 }) ?? 0;
-  const [date, setDate] = useState(entry?.paidDate?.slice(0, 10) ?? getTodayISO());
-  const [name, setName] = useState(entry?.name ?? '');
+  const [date, setDate] = useState(entry?.paidDate?.slice(0, 10) ?? editedTopUp?.date ?? getTodayISO());
+  const [name, setName] = useState(entry?.name ?? editedTopUp?.note ?? '');
   const [categoryId, setCategoryId] = useState(entry?.categoryId ?? '');
-  const [elsewhere, setElsewhere] = useState(false);
+  const [subcategoryId, setSubcategoryId] = useState(entry?.subcategoryId ?? '');
+  const subs = subcategories.filter((s) => s.categoryId === categoryId);
+  const [elsewhere, setElsewhere] = useState(!!editedTopUp);
   const symbol = CURRENCY_SYMBOLS[wallet.currency];
   const topUp = kind === 'payment' && elsewhere;
   const ok = native > 0 && !!date && date >= wallet.openingDate && (topUp || brl > 0)
@@ -50,18 +54,21 @@ export function ForeignMoveForm({ wallet, kind, entry, suggestedNative = 0, onCl
 
   function save() {
     if (!ok) return;
-    if (topUp) addTopUp(wallet.id, { date, amount: native, ...(name.trim() ? { note: name.trim() } : {}) });
-    else {
+    if (topUp) {
+      const data = { date, amount: native, ...(name.trim() ? { note: name.trim() } : {}) };
+      if (editedTopUp) updateTopUp(wallet.id, editedTopUp.id, data);
+      else addTopUp(wallet.id, data);
+    } else {
       const fallback = kind === 'interest' ? `${wallet.name}: juros` : `→ ${wallet.name}`; // i18n-ignore
-      saveForeignMove(wallet, { kind, native, brl, date, name: name.trim() || fallback, categoryId: categoryId || undefined }, entry?.id);
+      saveForeignMove(wallet, { kind, native, brl, date, name: name.trim() || fallback, categoryId: categoryId || undefined, subcategoryId: subcategoryId || undefined }, entry?.id);
     }
     onClose();
   }
 
   return (
-    <Modal title={`${t(TITLE[kind][entry ? 1 : 0])} · ${wallet.name}`} onClose={onClose} size="sm">
+    <Modal title={`${t(TITLE[kind][entry || editedTopUp ? 1 : 0])} · ${wallet.name}`} onClose={onClose} size="sm">
       <div className="space-y-3">
-        {kind === 'payment' && !entry && (
+        {kind === 'payment' && !entry && !editedTopUp && (
           <div>
             <label className={LABEL}>{t('fxw.source')}</label>
             <select value={elsewhere ? 'elsewhere' : 'account'} onChange={(e) => setElsewhere(e.target.value === 'elsewhere')} aria-label={t('fxw.source')} className={INPUT}>
@@ -95,12 +102,21 @@ export function ForeignMoveForm({ wallet, kind, entry, suggestedNative = 0, onCl
         {kind === 'spend' && (
           <div>
             <label className={LABEL}>{t('fxw.category')} *</label>
-            <select value={categoryId} onChange={(e) => setCategoryId(e.target.value)} aria-label={t('fxw.category')} className={INPUT}>
+            <select value={categoryId} onChange={(e) => { setCategoryId(e.target.value); setSubcategoryId(''); }} aria-label={t('fxw.category')} className={INPUT}>
               <option value="">—</option>
               {/* Wallet categories hold transfers, never purchases. */}
               {categories.filter((c) => !c.id.startsWith(walletCategoryId('')) || c.id === categoryId).map((c) => (
                 <option key={c.id} value={c.id}>{`${c.icon ?? ''} ${c.name}`.trim()}</option>
               ))}
+            </select>
+          </div>
+        )}
+        {kind === 'spend' && subs.length > 0 && (
+          <div>
+            <label className={LABEL}>{t('btpl.subcategory')}</label>
+            <select value={subcategoryId} onChange={(e) => setSubcategoryId(e.target.value)} aria-label={t('btpl.subcategory')} className={INPUT}>
+              <option value="">{t('btpl.none')}</option>
+              {subs.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
             </select>
           </div>
         )}

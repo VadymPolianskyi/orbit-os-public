@@ -21,6 +21,7 @@ const dateOf = (e: MonthlyEntry) => e.paidDate?.slice(0, 10) ?? `${e.year}-${Str
 export function foreignRows(wallet: ForeignWallet, entries: MonthlyEntry[]): ForeignRow[] {
   const rows: ForeignRow[] = wallet.topUps.map((x) => ({ id: x.id, date: x.date, kind: 'topUp', name: x.note ?? '', delta: x.amount }));
   for (const e of entries) {
+    if (!e.isPaid) continue; // a bill planned on the card, not charged yet
     const native = e.nativePaidAmount ?? 0;
     const base = { id: e.id, date: dateOf(e), time: e.paidTime, name: e.name, entry: e };
     if (e.walletTransferTo === wallet.id) rows.push({ ...base, kind: 'payment', delta: native });

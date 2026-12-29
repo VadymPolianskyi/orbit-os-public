@@ -66,7 +66,8 @@ export function walletRemainders(entries: MonthlyEntry[]): Map<string, number> {
   for (const person of people) {
     const moves = entries.filter((e) => e.walletTransferTo === person).sort(byDate);
     const returns = moves.filter(isWalletReturn);
-    let spent = entries.filter((e) => e.paidFromWallet === person).reduce((s, e) => s + amountOf(e), 0)
+    // A bill planned on a card in another currency spends nothing until it is paid.
+    let spent = entries.filter((e) => e.paidFromWallet === person && (e.isPaid || !isForeignWalletId(person))).reduce((s, e) => s + amountOf(e), 0)
       - returns.reduce((s, e) => s + amountOf(e), 0);
     for (const e of returns) out.set(e.id, 0);
     for (const tr of moves) {

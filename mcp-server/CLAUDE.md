@@ -136,6 +136,8 @@ their next 10 s poll. A refused change throws before the PUT, so nothing is half
   the item was on the list or bought, else "Outros"; an item already open is not added twice.
 - **Cards in another currency**: a movement holds two amounts, so `finance_update_entry` refuses its amount, date and
   payment. Reais not given come from `market.currencyRates` (the app's own source); with no rate, `amountBRL` is asked for.
+  A recurring payment connected to the card (`foreignCardId` on `add_recurring` / `update_recurring`) is charged to it by
+  `finance_pay_entry` unless `paidWith: account`; any planned bill can be, with `foreignCardId`. `firstEntryId` turns a logged spend into its first month.
 - **Debts**: own currency (a payment without `nativePaidAmount` is converted at the rate actually paid and
   flagged); no live FX quote here, unlike the app.
 - **Salary receipt with `toInvestments`**: two documents. Finança is saved first; if Investments refuses,

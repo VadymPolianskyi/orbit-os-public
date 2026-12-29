@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ArrowDownLeft, ChevronLeft, ChevronRight, Pencil, Percent, ShoppingBag, Trash2 } from 'lucide-react';
+import { ArrowDownLeft, ChevronLeft, ChevronRight, Pencil, Percent, Repeat, ShoppingBag, Trash2 } from 'lucide-react';
 import type { ForeignWallet } from '../../types/foreignWallet';
 import { useFinancialStore } from '../../store/financialStore';
 import { useCategoryStore } from '../../store/categoryStore';
@@ -12,7 +12,8 @@ import { formatDayHeader, getCurrentYearMonth, getTodayISO } from '../../utils/d
 import { ConfirmDialog } from '../shared/ConfirmDialog';
 import { ForeignWalletForm } from './ForeignWalletForm';
 import { ForeignEntryForm, ForeignMoveForm } from './ForeignMoveForm';
-import type { ForeignMove } from '../../store/foreignWalletActions';
+import { repeatMonthly, type ForeignMove } from '../../store/foreignWalletActions';
+import { ConnectedPayments } from './ConnectedPayments';
 import { t } from '../../i18n';
 
 const CARD = 'bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 shadow-sm p-4 min-w-0';
@@ -28,8 +29,9 @@ const ICON: Record<ForeignRowKind, React.ReactNode> = {
 export function ForeignWalletPanel({ wallet, onDeleted }: { wallet: ForeignWallet; onDeleted: () => void }) {
   const entries = useFinancialStore((s) => s.entries);
   const deleteEntry = useFinancialStore((s) => s.deleteEntry);
+  const resetPayment = useFinancialStore((s) => s.resetPayment);
   const deleteTopUp = useForeignWalletStore((s) => s.deleteTopUp);
-  const categories = useCategoryStore((s) => s.categories);
+  const { categories, subcategories } = useCategoryStore();
   const { rates } = useFxRates();
   const rate = rates[wallet.currency] ?? 0;
   const today = getTodayISO();
@@ -50,7 +52,11 @@ export function ForeignWalletPanel({ wallet, onDeleted }: { wallet: ForeignWalle
   const monthLabel = `${monthNameFull(month)}/${year}`;
   const usedPct = wallet.creditLimit ? Math.round((sum.owed / wallet.creditLimit) * 100) : 0;
   const nameOf = (r: ForeignRow) => r.name || t(`fxw.kind.${r.kind}`);
-  const categoryOf = (r: ForeignRow) => r.kind === 'spend' ? categories.find((c) => c.id === r.entry?.categoryId)?.name : t(`fxw.kind.${r.kind}`);
+  const categoryOf = (r: ForeignRow) => r.kind === 'spend'
+    ? [categories.find((c) => c.id === r.entry?.categoryId)?.name, subcategories.find((s) => s.id === r.entry?.subcategoryId)?.name].filter(Boolean).join(' › ')
+    : t(`fxw.kind.${r.kind}`);
+  const isBill = (r: ForeignRow) => !!r.entry && !r.entry.isQuickExpense;
+  const editedTopUp = editing?.kind === 'topUp' ? wallet.topUps.find((x) => x.id === editing.id) : undefined;
 
   return (
     <div className="space-y-5">
@@ -104,6 +110,8 @@ export function ForeignWalletPanel({ wallet, onDeleted }: { wallet: ForeignWalle
         </div>
       </div>
 
+      <ConnectedPayments wallet={wallet} year={year} month={month} />
+
       <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 shadow-sm overflow-hidden">
         <h2 className="px-4 pt-3 pb-2 text-sm font-semibold text-slate-700 dark:text-slate-200">{t('fxw.movements', { month: monthLabel })}</h2>
         {st.rows.length === 0 ? (
@@ -121,7 +129,8 @@ export function ForeignWalletPanel({ wallet, onDeleted }: { wallet: ForeignWalle
                   <div className={`text-sm font-semibold tabular-nums ${r.delta > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-700 dark:text-slate-200'}`}>{r.delta > 0 ? '+' : '−'}{money(Math.abs(r.delta))}</div>
                   {r.entry && <div className="text-xs tabular-nums text-slate-400 dark:text-slate-500">{formatBRL(r.entry.actualAmount ?? r.entry.plannedAmount)}</div>}
                 </div>
-                {r.entry && <button onClick={() => setEditing(r)} aria-label={t(r.kind === 'payment' ? 'fxw.editPayment' : r.kind === 'interest' ? 'fxw.editInterest' : 'fxw.editSpend')} className="p-1 text-slate-300 hover:text-cyan-600"><Pencil size={14} /></button>}
+                {r.kind === 'spend' && r.entry && !r.entry.templateId && !isBill(r) && <button onClick={() => repeatMonthly(r.entry!, wallet)} aria-label={t('fxw.repeat', { name: nameOf(r) })} title={t('fxw.repeat', { name: nameOf(r) })} className="p-1 text-slate-300 hover:text-cyan-600"><Repeat size={14} /></button>}
+                <button onClick={() => setEditing(r)} aria-label={t(r.kind === 'payment' || r.kind === 'topUp' ? 'fxw.editPayment' : r.kind === 'interest' ? 'fxw.editInterest' : 'fxw.editSpend')} className="p-1 text-slate-300 hover:text-cyan-600"><Pencil size={14} /></button>
                 <button onClick={() => setDeleting(r)} aria-label={t('wallet.delete')} className="p-1 text-slate-300 hover:text-red-500"><Trash2 size={14} /></button>
               </li>
             ))}
@@ -131,13 +140,14 @@ export function ForeignWalletPanel({ wallet, onDeleted }: { wallet: ForeignWalle
 
       {adding && <ForeignMoveForm wallet={wallet} kind={adding} suggestedNative={adding === 'interest' ? sum.interestAccrued : 0} onClose={() => setAdding(null)} />}
       {editing?.entry && <ForeignEntryForm entry={editing.entry} onClose={() => setEditing(null)} />}
+      {editedTopUp && <ForeignMoveForm wallet={wallet} kind="payment" topUp={editedTopUp} onClose={() => setEditing(null)} />}
       {settings && <ForeignWalletForm wallet={wallet} onDeleted={onDeleted} onClose={() => setSettings(false)} />}
       {deleting && (
         <ConfirmDialog
           title={t('wallet.deleteTitle')}
-          message={t('wallet.deleteMsg', { name: nameOf(deleting), amount: money(Math.abs(deleting.delta)) })}
+          message={isBill(deleting) ? t('fxw.unpayMsg', { name: nameOf(deleting) }) : t('wallet.deleteMsg', { name: nameOf(deleting), amount: money(Math.abs(deleting.delta)) })}
           confirmLabel={t('wallet.delete')}
-          onConfirm={() => { if (deleting.entry) deleteEntry(deleting.id); else deleteTopUp(wallet.id, deleting.id); setDeleting(null); }}
+          onConfirm={() => { if (isBill(deleting)) resetPayment(deleting.id); else if (deleting.entry) deleteEntry(deleting.id); else deleteTopUp(wallet.id, deleting.id); setDeleting(null); }}
           onCancel={() => setDeleting(null)}
         />
       )}

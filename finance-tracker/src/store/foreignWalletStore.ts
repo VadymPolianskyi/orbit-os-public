@@ -12,6 +12,7 @@ interface ForeignWalletState {
   updateWallet: (id: string, w: Partial<Omit<ForeignWallet, 'id'>>) => void;
   deleteWallet: (id: string) => void;
   addTopUp: (walletId: string, topUp: Omit<ForeignTopUp, 'id'>) => void;
+  updateTopUp: (walletId: string, id: string, topUp: Omit<ForeignTopUp, 'id'>) => void;
   deleteTopUp: (walletId: string, id: string) => void;
   importData: (wallets: ForeignWallet[]) => void;
 }
@@ -31,6 +32,7 @@ export const useForeignWalletStore = create<ForeignWalletState>()(
         updateWallet: (id, w) => patch(id, (x) => ({ ...x, ...w })),
         deleteWallet: (id) => set((s) => ({ wallets: s.wallets.filter((w) => w.id !== id) })),
         addTopUp: (walletId, topUp) => patch(walletId, (w) => ({ ...w, topUps: [...w.topUps, { ...topUp, id: nanoid() }] })),
+        updateTopUp: (walletId, id, topUp) => patch(walletId, (w) => ({ ...w, topUps: w.topUps.map((x) => (x.id === id ? { ...topUp, id } : x)) })),
         deleteTopUp: (walletId, id) => patch(walletId, (w) => ({ ...w, topUps: w.topUps.filter((x) => x.id !== id) })),
         importData: (wallets) => set({ wallets }),
       };

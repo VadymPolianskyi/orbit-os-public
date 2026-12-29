@@ -132,7 +132,7 @@ export function EntryForm({ year, month, entry, initial, onSave, onClose }: Prop
     onClose();
   }
 
-  if (entry && foreignWalletIdOf(entry)) return <ForeignEntryForm entry={entry} onClose={onClose} />;
+  if (entry?.isPaid && foreignWalletIdOf(entry)) return <ForeignEntryForm entry={entry} onClose={onClose} />;
   if (entry && isWalletReturn(entry)) return <WalletMoveForm person={entry.walletTransferTo!} back entry={entry} onClose={onClose} />;
   if (entry && (entry.refundOf || refunding)) return <RefundModal entry={entry} onClose={onClose} />;
 

@@ -3,6 +3,7 @@ import { Modal } from '../shared/Modal';
 import { AmountInput } from '../shared/AmountInput';
 import { ConfirmDialog } from '../shared/ConfirmDialog';
 import { useFinancialStore } from '../../store/financialStore';
+import { useTemplateStore } from '../../store/templateStore';
 import { useForeignWalletStore } from '../../store/foreignWalletStore';
 import { saveForeignWallet } from '../../store/foreignWalletActions';
 import { foreignRows } from '../../selectors/foreignWalletSelectors';
@@ -22,6 +23,7 @@ export function ForeignWalletForm({ wallet, onSaved, onDeleted, onClose }: {
   wallet?: ForeignWallet; onSaved?: (id: string) => void; onDeleted?: () => void; onClose: () => void;
 }) {
   const entries = useFinancialStore((s) => s.entries);
+  const templates = useTemplateStore((s) => s.templates);
   const deleteWallet = useForeignWalletStore((s) => s.deleteWallet);
   const [name, setName] = useState(wallet?.name ?? '');
   const [currency, setCurrency] = useState<ForeignCurrency>(wallet?.currency ?? 'UAH');
@@ -36,6 +38,8 @@ export function ForeignWalletForm({ wallet, onSaved, onDeleted, onClose }: {
   // Every movement, whatever its date: they are in this currency, and a later start would hide some.
   const all = wallet ? foreignRows({ ...wallet, openingDate: '' }, entries) : [];
   const before = all.filter((r) => r.date < openingDate).length;
+  // Nor while a recurring payment, or an unpaid bill, is charged to it.
+  const used = all.length > 0 || (!!wallet && [...templates, ...entries].some((x) => x.paidFromWallet === wallet.id));
   const ok = name.trim().length > 0 && !!openingDate;
 
   function save() {
@@ -72,7 +76,7 @@ export function ForeignWalletForm({ wallet, onSaved, onDeleted, onClose }: {
           </div>
           <div>
             <label className={LABEL}>{t('fxw.currency')}</label>
-            <select value={currency} disabled={all.length > 0} onChange={(e) => setCurrency(e.target.value as ForeignCurrency)} aria-label={t('fxw.currency')} className={INPUT}>
+            <select value={currency} disabled={used} onChange={(e) => setCurrency(e.target.value as ForeignCurrency)} aria-label={t('fxw.currency')} className={INPUT}>
               {FOREIGN_CURRENCIES.map((c) => <option key={c} value={c}>{CURRENCY_SYMBOLS[c]} {c}</option>)}
             </select>
           </div>
@@ -105,7 +109,7 @@ export function ForeignWalletForm({ wallet, onSaved, onDeleted, onClose }: {
           <input type="color" value={color} onChange={(e) => setColor(e.target.value)} className="h-8 w-10 rounded" /> {t('fxw.color')}
         </label>
         <div className="flex items-center gap-2 pt-1">
-          {wallet && all.length === 0 && (
+          {wallet && !used && (
             <button type="button" onClick={() => setDeleting(true)} className="mr-auto text-sm text-red-600 dark:text-red-400 hover:underline">{t('fxw.delete')}</button>
           )}
           <button type="button" onClick={onClose} className="ml-auto px-3 py-2 text-sm rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800">{t('wallet.cancel')}</button>

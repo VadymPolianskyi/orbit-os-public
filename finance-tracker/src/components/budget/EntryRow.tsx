@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { CheckCircle2, Circle, CircleDot, Pencil, Trash2, MessageSquare, AlertCircle, ArrowRightCircle } from 'lucide-react';
 import type { MonthlyEntry } from '../../types';
+import { foreignWalletIdOf } from '../../selectors/walletSelectors';
+import { walletLabel } from '../../store/foreignWalletStore';
 import { formatBRL } from '../../utils/formatters';
 import { CategoryBadge } from '../shared/CategoryBadge';
 import { useCategoryStore } from '../../store/categoryStore';
@@ -105,6 +107,9 @@ export function EntryRow({ entry }: Props) {
               <span className="text-xs px-1.5 py-0.5 rounded-full bg-violet-50 dark:bg-violet-400/10 text-violet-600 dark:text-violet-400 font-medium flex-shrink-0" title={t('budgetA.row.cardTitle')}>
                 💳 {t('budgetA.row.card')}
               </span>
+            )}
+            {foreignWalletIdOf(entry) && (
+              <span className="text-xs px-1.5 py-0.5 rounded-full bg-cyan-50 dark:bg-cyan-400/10 text-cyan-800 dark:text-cyan-300 font-medium flex-shrink-0">💳 {walletLabel(foreignWalletIdOf(entry)!)}</span>
             )}
             {entry.linkedCreditCardId && (
               <span className="text-xs px-1.5 py-0.5 rounded-full bg-violet-100 text-violet-700 dark:text-violet-400 font-semibold flex-shrink-0" title={t('budgetA.row.billTitle')}>
