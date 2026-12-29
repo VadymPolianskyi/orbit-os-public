@@ -7,12 +7,16 @@ import { useCaixinhaPlan } from '../../hooks/useCaixinhaFlow';
 import { useCaixinhaActions } from './useCaixinhaActions';
 import { t } from '../../i18n';
 
-/** Dashboard: open caixinhas at a glance — balance, what the next fatura takes, one-tap Guardar; click one for its detail. Paying happens in «A pagar». Hidden when there are none. */
+/** Dashboard: open caixinhas at a glance, fullest first — balance, what the next fatura takes, one-tap Guardar; click one for its detail. Paying happens in «A pagar». Hidden when there are none. */
 export function CaixinhasStrip() {
   const caixinhas = useCaixinhaStore((s) => s.caixinhas);
   const { plan } = useCaixinhaPlan();
   const actions = useCaixinhaActions();
-  const open = caixinhas.filter((c) => !c.closedAt);
+  // Fullest first; equal balances keep the order they were created in (the sort is stable).
+  const open = caixinhas
+    .filter((c) => !c.closedAt)
+    .map((c) => ({ c, balance: caixinhaTotals(c).balance }))
+    .sort((a, b) => b.balance - a.balance);
   if (open.length === 0) return null;
 
   return (
@@ -24,8 +28,7 @@ export function CaixinhasStrip() {
         <Link to="/payments?tab=caixinhas" className="text-xs text-sky-600 dark:text-sky-400 hover:underline">{t('caixinha.manage')}</Link>
       </div>
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
-        {open.map((c) => {
-          const { balance } = caixinhaTotals(c);
+        {open.map(({ c, balance }) => {
           const next = plan.takes.get(c.id)?.[0];
           return (
             <div
