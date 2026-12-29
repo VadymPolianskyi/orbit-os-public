@@ -5,12 +5,13 @@ import { CornerDownLeft, Search } from 'lucide-react';
 import { useDialog } from './useDialog';
 import { useNavStore } from '../../store/navStore';
 import { useHabitStore } from '../../store/habitStore';
+import { useHobbyStore } from '../../store/hobbyStore';
 import { useRoadmapData } from '../../hooks/useRoadmapData';
 import { buildSearchIndex, scoreMatch, searchEntries, type SearchEntry } from '../../utils/search';
 import { NAV } from '../layout/nav';
 import { t, type TKey } from '../../i18n';
 
-const KIND_LABEL: Record<string, TKey> = { goal: 'shared.kind.goal', subgoal: 'shared.kind.subgoal', task: 'shared.kind.task', habit: 'shared.kind.habit', page: 'shared.kind.page' };
+const KIND_LABEL: Record<string, TKey> = { goal: 'shared.kind.goal', subgoal: 'shared.kind.subgoal', task: 'shared.kind.task', habit: 'shared.kind.habit', hobby: 'shared.kind.hobby', page: 'shared.kind.page' };
 
 type Result = SearchEntry | { key: string; kind: 'page'; id: string; title: string; context: string; icon: string };
 
@@ -43,6 +44,7 @@ function PaletteDialog({ onClose }: { onClose: () => void }) {
   const navigate = useNavigate();
   const roadmap = useRoadmapData();
   const habits = useHabitStore((s) => s.habits);
+  const hobbies = useHobbyStore((s) => s.hobbies);
   const { setView, setPathId, setFocusId, setSelectedId } = useNavStore.getState();
   const panelRef = useDialog(onClose);
   const listId = useId();
@@ -50,7 +52,7 @@ function PaletteDialog({ onClose }: { onClose: () => void }) {
   const [active, setActive] = useState(0);
   const listRef = useRef<HTMLUListElement>(null);
 
-  const index = useMemo(() => buildSearchIndex(roadmap, habits), [roadmap, habits]);
+  const index = useMemo(() => buildSearchIndex(roadmap, habits, hobbies), [roadmap, habits, hobbies]);
   const results = useMemo<Result[]>(() => {
     const pages: Result[] = NAV.filter((n) => query.trim() !== '' && scoreMatch(query, n.label) > 0).map((n) => ({
       key: `p:${n.to}`,
@@ -73,6 +75,7 @@ function PaletteDialog({ onClose }: { onClose: () => void }) {
     onClose();
     if (r.kind === 'page') return void navigate(r.id);
     if (r.kind === 'habit') return void navigate('/habits');
+    if (r.kind === 'hobby') return void navigate('/hobbies', { state: { hobbyId: r.id } });
     const entry = r as SearchEntry;
     const goal = roadmap.find((g) => g.id === entry.goalId);
     setView('map');

@@ -68,3 +68,21 @@ describe('a person with no goals document yet', () => {
     expect(goals.goals.map((g: { id: string }) => g.id)).toEqual(['g1']);
   });
 });
+
+describe('hobbies', () => {
+  it("are saved in the person's own document, and a document from before them just has none", async () => {
+    server.seed('goals', 'vadym', { 'goals-roadmap': { state: { goals: [] }, version: 2 } } as never);
+    const c = client('vadym');
+    await c.boot();
+    await loadStores();
+    const { useHobbyStore } = await import('../store/hobbyStore');
+    const { blankHobby } = await import('../data/hobbyPresets');
+    const { ALL_PERSISTED_STORES } = await import('./persistedStores');
+    expect(useHobbyStore.getState().hobbies).toEqual([]);
+    c.attach(ALL_PERSISTED_STORES);
+    useHobbyStore.getState().addHobby({ ...blankHobby('try'), name: 'Sailing' });
+    await c.flush();
+    expect(server.doc('goals', 'vadym')?.data).toMatchObject({ 'goals-hobbies': { state: { hobbies: [{ name: 'Sailing', status: 'try' }] } } });
+    expect(server.doc('goals', 'joyce')).toBeFalsy();
+  });
+});

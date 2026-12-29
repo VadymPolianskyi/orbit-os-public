@@ -48,7 +48,7 @@ export function Modal({ title, onClose, children, size = 'md', footer }: Props) 
           </button>
         </div>
         <div className="overflow-y-auto p-5 sm:p-6">{children}</div>
-        {footer && <div className="border-t border-slate-100 dark:border-slate-800 px-5 sm:px-6 py-3 pb-safe">{footer}</div>}
+        {footer && <div className="border-t border-slate-100 dark:border-slate-800 px-5 sm:px-6 pt-3 pb-safe"><div className="pb-3">{footer}</div></div>}
       </div>
     </div>,
     document.body

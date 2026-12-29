@@ -36,6 +36,7 @@ consistently everywhere (`violet-500` solid buttons, `violet-600/400` text,
 |---|---|---|
 | `/` (index) | `pages/Roadmap.tsx` | The roadmap, with a **Map | List** toggle (remembered in `localStorage['goals-roadmap-view']`) — see § The Roadmap. Map: the path of goals; opening a goal shows its sub-goals as a flow that leads into it as the final step (and so on, any depth). List: every goal/sub-goal/task as one collapsible tree. No separate goal-detail route; the focused node is page state. |
 | `/habits` | `pages/Habits.tsx` | Starts with a **Today check-in** (`TodayCheckIn.tsx`: every habit, one tap for Done/Missed — "Resisted/Slipped" for avoid-habits — with a progress bar), then the month grid below, which is for looking back. The rest is **1:1 preserved** from the old app: month grid (sticky name column, avoid/do section headers, colored success/fail/empty day dots, dimmed non-clickable future days), per-habit stat cards (current streak/best streak/this-month %/progress bar), 3 charts (weekly completion, streak leaderboard, day-of-week success rate), add/edit modal (name, avoid/do type, 30-emoji picker, 12-color swatch picker), delete-with-confirm. Adds a "Link to goal" select and a linked-goal badge on stat cards. |
+| `/hobbies` | `pages/Hobbies.tsx` | Hobbies: what the person does now, wants to return to, wants to try or tried before; the room they take; what to take up next; the week. See § Hobbies. |
 | `/progress` | `pages/Progress.tsx` | The 3 habit charts again + an active-goals progress overview, same `ChartCard`-grid composition style as `fitness-tracker/src/pages/Progress.tsx`. |
 | `/settings` | `pages/Settings.tsx` | Data counts (goals/sub-goals/tasks/habits/tracked days/attached files) + full-backup JSON export and import — see § Backup (export/import). |
 
@@ -144,6 +145,7 @@ before it was retired.
 | localStorage key | File | Owns |
 |---|---|---|
 | `goals-roadmap` | `goalStore.ts` | `GoalPath[]`, `Goal[]`, `SubGoal[]`, `Task[]` — add/update/delete/reorder for all of them, `cycleTaskStatus`, `setGoalStatusOverride`, `addPath`/`updatePath`/`deletePath` (deleting a path keeps its goals — they go back to unplaced), `placeOnPath(goalId, pathId)` (last on that path; also moves a goal between paths) / `removeFromPath` (clear `pathId` + `priority`), `addAttachment`/`removeAttachment`, `addTimeEntry`/`deleteTimeEntry`. `addGoal` returns the new id. `addSubGoal(goalId, {parentId?, …})` returns the new id and numbers siblings per parent. `deleteSubGoal` cascades to every nested sub-goal and all their tasks (and the time logged on any of them), and drops the id from its siblings' `dependsOn`; `reorderSubGoals(orderedIds)` renumbers just those siblings (nested ones untouched). `deleteGoal` cascades the whole tree, calls `useHabitStore.getState().unlinkFromGoal(id)`, and purges any file-kind attachment blobs from IndexedDB |
+| `goals-hobbies` | `hobbyStore.ts` | `Hobby[]`, `HobbySession[]` (each "Did it"), `limits` (hours a week, budget a month), `weights` (what matters when ranking). `deleteHobby` takes its sessions along and returns the function that undoes it; `unlinkFromGoal` / `relinkGoal` are called by `goalStore`, as for habits |
 | `goals-habits` | `habitStore.ts` | `Habit[]`, `HabitLogs` — add/update/delete, `cycleLog` (null→success→fail→null), `linkHabitToGoal`/`unlinkFromGoal` |
 
 ### Persist versions & `migrate`
@@ -179,7 +181,7 @@ ever cleared, it reseeds back to the legacy baseline instead of ending up empty.
 
 - **`src/utils/exportImport.ts`** — pure, no store/IndexedDB imports (modeled on
   `finance-tracker/src/utils/exportImport.ts`). Payload `{app: 'goals-tracker',
-  version: EXPORT_VERSION (2), exportedAt, paths, goals, subGoals, tasks, timeEntries, habits, logs,
+  version: EXPORT_VERSION (3), exportedAt, paths, goals, subGoals, tasks, timeEntries, habits, logs, hobbies,
   attachmentFiles: {id, name, mimeType, size, data (base64)}[]}`.
   `buildBackupPayload(state, getBlob)` takes the blob getter injected (file
   attachments whose blob is missing are skipped and counted). `validateImport(json)`
@@ -190,8 +192,9 @@ ever cleared, it reseeds back to the legacy baseline instead of ending up empty.
   sub-goals, attachment files not referenced by any goal or with non-base64 data, newer
   `version`, other `app`; a goal pointing at a missing path, malformed paths. A file with no
   `paths` (v1, or v2 from before paths) gets its already-placed goals adopted onto "Main".
-  `EXPORT_VERSION` is **2** (nesting): v1 files still import, but
-  an older build refuses a v2 file instead of silently flattening it. The old pre-v1 Settings
+  `EXPORT_VERSION` is **3**: v2 added nesting, v3 the hobbies (checked by `utils/hobbyBackup.ts`; a file
+  without them leaves the current hobbies alone). Older files still import, but
+  an older build refuses a newer file instead of silently flattening it. The old pre-v1 Settings
   export (no `version`/`app`/`attachmentFiles`) is still accepted — it just restores
   no file bytes, and `describeImport` warns about that. `downloadJSON` appends the
   anchor and revokes the object URL on a later tick (a synchronous revoke right after
@@ -203,6 +206,32 @@ ever cleared, it reseeds back to the legacy baseline instead of ending up empty.
   `setState`s both stores — a failed blob write leaves the app completely untouched.
 - Settings shows a `ConfirmDialog` (counts + "overwrites all current data") before
   restoring, and inline success/error lines under each card.
+
+---
+
+## Hobbies (`src/pages/Hobbies.tsx` + `src/components/hobbies/`)
+
+A `Hobby` has a status (`active` doing now / `return` / `try` / `past`), what it takes (`energy` = % of the
+person's hobby energy, `effort` and `cost` 1–5, `monthlyCost`), what it gives (`health`: 5 areas, level 1–3;
+`together`: no / could / yes), a schedule (`rhythm`, replaced by fixed weekly `slots` once there are any), what was
+already done (`experience`: "10 lessons, 2024"), what is in the way (`blockers`, each with an optional price) and an
+optional `linkedGoalId`. Three views:
+- **My hobbies**: `BalanceCard` (energy out of 100%, hours and cost against the optional limits, health coverage), then
+  the cards by status, filtered by "good for two" / "nothing in the way".
+- **What next** (`WhatNext.tsx`): `return` and `try` hobbies ranked by `rankHobbies()`; ticking some adds them,
+  striped, to the balance. The weights (0–3 per factor) are the person's.
+- **Week** (`WeekPlan.tsx`): the active hobbies' slots, Monday to Sunday.
+
+`utils/hobbies.ts` is the arithmetic, pure and tested:
+- Health coverage of an area = Σ level × sessions a week ÷ 6, at most 100%. A rule of thumb for comparing hobbies.
+- Score = weighted average of six factors, each 0–1: wish, health (how much of the areas the *active* hobbies leave
+  uncovered it helps), together, low effort, cheap, ready (1 ÷ (1 + open blockers)).
+- Blockers and broken limits are information, never a lock: any hobby can be started.
+
+`data/hobbyPresets.ts` is the catalog behind **Add several** and the form's suggestions, with typical numbers. There is
+no seed: everyone starts empty, and the repo is public, so nobody's real hobbies belong in it. `utils/hobbyForm.ts` turns
+the form's typed text into a hobby and back. A hobby is opened from elsewhere (search palette, the badge on a linked goal)
+with `navigate('/hobbies', { state: { hobbyId } })`.
 
 ---
 
@@ -516,7 +545,7 @@ Don't confuse it with `importance` (the "Priority" label), which is just a badge
   plus `focusId` / `selectedId` and `paletteOpen`. It lives outside `Roadmap.tsx` so other parts
   of the app can send the user somewhere in the roadmap.
 - **Search palette** — `shared/CommandPalette.tsx`: ⌘K / Ctrl+K from anywhere, or `/` when not
-  typing, or the sidebar/top-bar button. Finds goals, sub-goals (any depth), tasks, habits and
+  typing, or the sidebar/top-bar button. Finds goals, sub-goals (any depth), tasks, habits, hobbies and
   pages. `utils/search.ts` builds the flat index (`buildSearchIndex`) and ranks matches
   (`scoreMatch`: exact > prefix > word start > contains > letters in order; context — the
   `Goal › Sub-goal` trail — matches too). Choosing a goal selects it on its path tab (the dock

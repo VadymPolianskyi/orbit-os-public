@@ -6,6 +6,7 @@ export default defineDict(
     'layout.appName': 'Goals',
     'layout.nav.roadmap': 'Roadmap',
     'layout.nav.habits': 'Habits',
+    'layout.nav.hobbies': 'Hobbies',
     'layout.nav.progress': 'Progress',
     'layout.nav.settings': 'Settings',
     'layout.skip': 'Skip to content',
@@ -23,6 +24,7 @@ export default defineDict(
     'layout.appName': 'Goals', // the app's name, as the hub calls it
     'layout.nav.roadmap': 'Roadmap',
     'layout.nav.habits': 'Hábitos',
+    'layout.nav.hobbies': 'Hobbies',
     'layout.nav.progress': 'Progresso',
     'layout.nav.settings': 'Configurações',
     'layout.skip': 'Pular para o conteúdo',

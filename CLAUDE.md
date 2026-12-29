@@ -49,7 +49,7 @@ one needs the owner's OK first and a check against the backups afterwards.
 | `finance-tracker` ("Finança") | Household budget/finance tracker — PT-BR UI | 5174 | Vite + React 18 + TS + Tailwind v3 + Zustand + Recharts | Zustand `persist` in `localStorage`, synced to `sync-server` (shared by both people) | `finance-tracker/CLAUDE.md` |
 | `investment-tracker` | Portfolio/transactions tracker across wallets & asset classes | 5177 | Vite + React + TS + Tailwind + Zustand | Zustand `persist` in `localStorage`, synced to `sync-server` (shared) | `investment-tracker/CLAUDE.md` |
 | `fitness-tracker` | Food log, workouts, body metrics, supplements, goals — orange accent | 5178 (frontend) + 8747 (`fitness-tracker/server`, Apple Health sync webhook — polled only by this app itself, not by `hub`) | Vite + React + TS + Tailwind + Zustand (+ small Express sync server, see own CLAUDE.md) | Zustand `persist` in `localStorage`, synced to `sync-server` per person; photos in IndexedDB (device only) | `fitness-tracker/CLAUDE.md` |
-| `goals-tracker` ("Goals") | Visual roadmap (Goal → nestable Sub-goals → Task, as a bubble map or a list) + daily habit tracking — violet accent | 5179 | Vite + React + TS + Tailwind + Zustand | Zustand `persist` in `localStorage`, synced to `sync-server` per person | `goals-tracker/CLAUDE.md` |
+| `goals-tracker` ("Goals") | Visual roadmap (Goal → nestable Sub-goals → Task, as a bubble map or a list) + daily habit tracking + hobbies (what they take and give, what to take up next) — violet accent | 5179 | Vite + React + TS + Tailwind + Zustand | Zustand `persist` in `localStorage`, synced to `sync-server` per person | `goals-tracker/CLAUDE.md` |
 | `saude` ("Saúde") | Household medicine cabinet (expiry, symptom finder, dose log) + medical records (exams, documents, follow-ups) — teal accent | 5180 (frontend) + 8748 (`saude/server`, its Express API — polled only by this app itself, not by `hub`) | Vite + React + TS + Tailwind + Zustand + Express server | Server-owned: `saude/server/data.json` + photo/document files on disk (all gitignored) | `saude/CLAUDE.md` |
 | `sync-server` | Stores the household's data for the four apps above: one JSON document per app and scope | 8749 | Express | `sync-server/data/` (gitignored); `/opt/orbit/data/sync` in production | `sync-server/CLAUDE.md` |
 | `mcp-server` | The ChatGPT connector: MCP endpoint + its own OAuth 2.1 server. Reads and changes all apps' data as the person who connected it | 8751 | Express + `@modelcontextprotocol/sdk` | OAuth clients and token hashes only (`mcp-server/data/`, gitignored; `/opt/orbit/data/mcp`). The data stays with sync-server, saude-api, events-api | `mcp-server/CLAUDE.md` |
@@ -119,7 +119,7 @@ the signed-in user to upstreams as `Remote-User` / `Remote-Email`.
 | Finança | **Shared**: both see and edit everything. Every hand-added spending says who added it (`MonthlyEntry.addedBy`) | `finance/shared` |
 | Investments | **Shared** | `investment/shared` |
 | Fitness | **Per person**. The sidebar switch shows the other person's data, **view only** | `fitness/<person>` |
-| Goals (roadmap + habits) | **Per person**, fully separate (the server refuses the other's) | `goals/<person>` |
+| Goals (roadmap + habits + hobbies) | **Per person**, fully separate (the server refuses the other's) | `goals/<person>` |
 | Saúde, Event Scout | Unchanged: their own servers, common to both | — |
 
 How it works:
@@ -520,6 +520,7 @@ it with a postMessage-pushed `GoalsSummary`, same as finance/investment/fitness.
 | Change theme sync behavior | Every app's `src/hooks/useTheme.ts` — near-identical: one module-level theme shared by all `useTheme()` callers (`useSyncExternalStore`), so charts re-theme when the sidebar toggles. Copy the pattern if adding a new app |
 | Back up / restore an app's data | Each app's Settings (finance: Insights page) — every app has a versioned full JSON export + validated import; see its own CLAUDE.md § Backup. There is no suite-wide backup yet (each port is its own origin, so each app has separate localStorage/IndexedDB) |
 | Change the roadmap (goals/sub-goals/tasks) | `goals-tracker/` — see its own CLAUDE.md |
+| Change hobbies | `goals-tracker/src/pages/Hobbies.tsx` + `src/store/hobbyStore.ts` + `src/utils/hobbies.ts` |
 | Change habit tracking | `goals-tracker/src/pages/Habits.tsx` + `src/store/habitStore.ts` |
 | Change big plans (roadmap, stages, costs, photos) | `finance-tracker/` § Big plans; files in `sync-server/fileStore.js`; MCP in `mcp-server/financeProjects.js` + `toolsProjects.js` |
 | Change the medicine cabinet, expiry, doses or medical records | `saude/` (frontend) and `saude/server/` (backend) — see its own CLAUDE.md |

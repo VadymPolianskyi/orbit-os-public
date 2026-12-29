@@ -6,7 +6,7 @@ import { HABIT_STORE_VERSION } from '../store/habitStoreVersion';
 import { isParked } from '../shell/parked';
 
 /** Every persisted store of this app. Attachments (IndexedDB) and nav state stay on the device. */
-export const GOALS_SYNC_KEYS = ['goals-roadmap', 'goals-habits'];
+export const GOALS_SYNC_KEYS = ['goals-roadmap', 'goals-habits', 'goals-hobbies'];
 
 /**
  * A person's very first document. The habit store's built-in default is the owner's

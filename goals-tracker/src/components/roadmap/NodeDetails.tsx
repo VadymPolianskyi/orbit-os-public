@@ -11,6 +11,8 @@ import { TimeSection } from './TimeSection';
 import { useTimeLog } from './useTimeLog';
 import { useGoalStore } from '../../store/goalStore';
 import { useHabitStore } from '../../store/habitStore';
+import { useHobbyStore } from '../../store/hobbyStore';
+import { Link } from 'react-router-dom';
 import { currentStreak } from '../../utils/habitStats';
 import { formatMinutes } from '../../utils/timeStats';
 import { formatMeasure } from '../../utils/progress';
@@ -63,6 +65,7 @@ export function NodeDetails({ node, listSubGoals, onOpenChild, onGoTo, onEdit, o
   const deleteTask = useGoalStore((s) => s.deleteTask);
   const habits = useHabitStore((s) => s.habits);
   const logs = useHabitStore((s) => s.logs);
+  const hobbies = useHobbyStore((s) => s.hobbies);
   const [newTask, setNewTask] = useState('');
   const [attaching, setAttaching] = useState(false);
   const { dialog: timeDialog, openLog } = useTimeLog();
@@ -71,6 +74,7 @@ export function NodeDetails({ node, listSubGoals, onOpenChild, onGoTo, onEdit, o
     node.kind === 'goal'
       ? habits.filter((h) => h.linkedGoalId === node.id).map((h) => ({ id: h.id, name: h.name, emoji: h.emoji, streakDays: currentStreak(logs, h.id) }))
       : [];
+  const linkedHobbies = node.kind === 'goal' ? hobbies.filter((h) => h.linkedGoalId === node.id) : [];
   const attachments = node.kind === 'goal' ? (node.attachments ?? []) : [];
   const bareLeaf = node.kind === 'subgoal' && node.tasks.length === 0 && node.subGoals.length === 0;
   const hasLinks = node.dependencies.length + node.dependents.length > 0;
@@ -97,7 +101,7 @@ export function NodeDetails({ node, listSubGoals, onOpenChild, onGoTo, onEdit, o
   return (
     <div className="space-y-4">
       {node.description && <p className="text-sm text-slate-600 dark:text-slate-300 whitespace-pre-line">{node.description}</p>}
-      {((node.tags?.length ?? 0) > 0 || linkedHabits.length > 0) && (
+      {((node.tags?.length ?? 0) > 0 || linkedHabits.length > 0 || linkedHobbies.length > 0) && (
         <div className="flex flex-wrap items-center gap-1.5">
           {node.tags?.map((tag) => (
             <span key={tag} className="text-[11px] px-2 py-0.5 rounded-full bg-violet-50 dark:bg-violet-400/10 text-violet-600 dark:text-violet-400">
@@ -106,6 +110,16 @@ export function NodeDetails({ node, listSubGoals, onOpenChild, onGoTo, onEdit, o
           ))}
           {linkedHabits.map((h) => (
             <LinkedHabitBadge key={h.id} emoji={h.emoji} name={h.name} streakDays={h.streakDays} />
+          ))}
+          {linkedHobbies.map((h) => (
+            <Link
+              key={h.id}
+              to="/hobbies"
+              state={{ hobbyId: h.id }}
+              className="inline-flex items-center gap-1 text-xs bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-violet-600 hover:dark:text-violet-400 px-2 py-1 rounded-full"
+            >
+              {h.emoji} {h.name}
+            </Link>
           ))}
         </div>
       )}
