@@ -47,7 +47,8 @@ npm test       # vitest + supertest against a temp DATA_DIR
 the person starts in until they pick one; the local default is Vadym `en`, Joyce `pt`; logins: tinyauth usernames, Google emails;
 case-insensitive; duplicates rejected at start). The person comes from `Remote-User`, then
 `Remote-Email`, and those headers are believed only from `TRUSTED_PROXIES` (Caddy's
-address; loopback by default). Unknown person → 403. `DEV_USER` (loopback only) makes every
+address; loopback by default). Unknown person → 403. `DEV_USER` (loopback only, and only when the
+request names a local host, see `localRequest.js`) makes every
 request that person, and `X-Orbit-Dev-User` picks another one; never set it in production.
 
 Restoring a document by hand: copy a file from `history/` over `docs/<app>/<scope>.json`

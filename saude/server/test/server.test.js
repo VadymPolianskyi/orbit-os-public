@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import request from 'supertest';
 import fs from 'node:fs';
 import path from 'node:path';
+import JSZip from 'jszip';
 import { loadApp, readData, geminiText, TYLENOL_INFO, makeTempDataFile } from './loadApp.js';
 
 const IDENTIFY_TEXT = 'IDENTIFIED: yes\nTylenol 750 mg, paracetamol 750 mg, comprimido revestido.';
@@ -436,7 +437,52 @@ describe('backup', () => {
   });
 });
 
+describe('an edited backup cannot reach outside the data folder', () => {
+  const doc = (over = {}, file = {}) => ({ id: 'd1', personId: 'p1', type: 'other', tags: [], uploadedAt: '2026-01-01T00:00:00.000Z', files: [{ name: 'a.pdf', mime: 'application/pdf', size: 1, storedAs: '1-a.pdf', ...file }], ...over });
+  const backup = async (data) => {
+    const zip = new JSZip();
+    zip.file('data.json', JSON.stringify({ format: 'saude-backup', data: { medicines: [], ...data } }));
+    return { base64: (await zip.generateAsync({ type: 'nodebuffer' })).toString('base64') };
+  };
+
+  it('refuses ids, file names and types that are not ours, and changes nothing', async () => {
+    const { app } = loadApp();
+    for (const documents of [
+      [doc({}, { storedAs: '../../../../../../etc/passwd' })],
+      [doc({}, { storedAs: '..' })],
+      [doc({}, { storedAs: 'a\\b' })],
+      [doc({}, { mime: 'text/html' })],
+      [doc({ id: '../..' })],
+      [doc({ id: undefined })],
+      [doc({ personId: '..' })],
+      [doc({ files: undefined })],
+    ]) {
+      const res = await request(app).post('/api/import').send(await backup({ documents }));
+      expect(res.status, JSON.stringify(documents)).toBe(400);
+    }
+    expect((await request(app).post('/api/import').send(await backup({ medicines: [{ id: '../x' }] }))).status).toBe(400);
+    expect((await request(app).get('/api/state')).body.data.documents).toEqual([]);
+    await request(app).post('/api/import').send(await backup({ documents: [doc()] })).expect(200);
+  });
+
+  it('even data that got in some other way serves and purges only its own folder', async () => {
+    const dataFile = makeTempDataFile({ documents: [doc({}, { storedAs: '../../../data.json' }), doc({ id: '../../keep', deletedAt: '2020-01-01T00:00:00.000Z' })] });
+    const keep = path.join(path.dirname(dataFile), 'keep');
+    fs.mkdirSync(keep);
+    const { app } = loadApp({ dataFile });
+    expect((await request(app).get('/api/documents/d1/files/0')).status).toBe(400);
+    app.purgeTrash();
+    expect(fs.existsSync(keep)).toBe(true);
+  });
+});
+
 describe('safety', () => {
+  it('refuses a website that re-points its own name at this machine', async () => {
+    const { app } = loadApp();
+    expect((await request(app).get('/api/state').set('Host', 'rebind.evil.example:8748')).status).toBe(403);
+    expect((await request(app).get('/api/state').set('Host', 'localhost:5180')).status).toBe(200);
+  });
+
   it('rejects browser requests from other origins', async () => {
     const { app } = loadApp();
     const res = await request(app).get('/api/state').set('Origin', 'http://evil.example');

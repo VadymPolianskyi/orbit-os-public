@@ -1,4 +1,6 @@
 // Open Graph image of a page — the same picture any link-preview card shows.
+const publicFetch = require('./publicFetch');
+
 const TIMEOUT_MS = 4000;
 const MAX_HTML_BYTES = 600_000;
 
@@ -71,9 +73,9 @@ async function fetchPagePreview(pageUrl, { timeoutMs = TIMEOUT_MS } = {}) {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const res = await fetch(url, {
-      redirect: 'follow',
+    const res = await publicFetch.fetchPublic(url, {
       signal: controller.signal,
+      maxBytes: MAX_HTML_BYTES,
       headers: { 'user-agent': 'Mozilla/5.0 (compatible; EventScout/1.0; link preview)', accept: 'text/html' },
     });
     if (!res.ok) return { status: res.status, finalUrl: res.url || url, image: undefined, title: null, canonical: null };

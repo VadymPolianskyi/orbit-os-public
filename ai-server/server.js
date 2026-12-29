@@ -15,6 +15,7 @@ const openai = require('./openai');
 const { createStore, localDay } = require('./store');
 const { TASKS, buildPrompt } = require('./tasks');
 const { parsePeople, findPerson, LANGS } = require('./people');
+const { isLocalRequest } = require('./localRequest');
 
 const MAX_FACTS_CHARS = 30000;
 const MAX_QUESTION_CHARS = 1000;
@@ -62,7 +63,7 @@ function createApp({
     if (!trusted.has(ip)) return null;
     const person = findPerson(people, req.get('remote-user'), req.get('remote-email'));
     if (person) return person;
-    if (devUser && (ip === '127.0.0.1' || ip === '::1')) {
+    if (devUser && isLocalRequest(req)) {
       return findPerson(people, req.get('x-orbit-dev-user')) || people.find((p) => p.id === devUser);
     }
     return null;

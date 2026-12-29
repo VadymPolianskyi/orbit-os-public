@@ -4,6 +4,7 @@ const path = require('path');
 // keys never leak into (or change the outcome of) the test suite.
 if (process.env.NODE_ENV !== 'test') require('dotenv').config({ path: path.join(__dirname, '.env'), quiet: true });
 const express = require('express');
+const { refuseRebinding } = require('./localRequest');
 const cors = require('cors');
 const crypto = require('crypto');
 const fs = require('fs');
@@ -252,6 +253,7 @@ function allEvents() {
   return scored([...data.manualEvents, ...data.events]);
 }
 
+app.use(refuseRebinding);
 app.use(
   cors({
     origin(origin, cb) {
@@ -485,6 +487,8 @@ app.post('/api/my-events', (req, res) => {
     return res.status(400).json({ error: `status inválido, use um de: ${VALID_STATUSES.join(', ')}` });
   }
   const { reason, status: requested, ...fields } = event;
+  // Shown as links and pictures: anything but a web address (javascript:, data:) is dropped.
+  for (const key of ['venueUrl', 'imageUrl', 'imageCredit']) if (fields[key] !== undefined && !isHttpUrl(fields[key])) delete fields[key];
   if (reason !== undefined && !DISMISS_REASONS.includes(reason)) {
     return res.status(400).json({ error: `motivo inválido, use um de: ${DISMISS_REASONS.join(', ')}` });
   }

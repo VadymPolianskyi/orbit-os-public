@@ -3,6 +3,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const require = createRequire(import.meta.url);
 const gemini = require('../ai/geminiClient.js');
+// The pages are faked through fetch; the real fetchPublic has its own test (publicFetch.test.js).
+const publicFetch = require('../images/publicFetch.js');
+publicFetch.fetchPublic = (...args) => fetch(...args);
 const { curateEvents, applyCuration, BATCH_SIZE } = require('../ai/curate.js');
 const { reflectOnFeedback, buildReflectionPrompt } = require('../ai/reflect.js');
 const { buildTasteBrief } = require('../ranking/profile.js');

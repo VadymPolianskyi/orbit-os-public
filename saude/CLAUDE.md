@@ -182,7 +182,8 @@ page and the sidebar (left out of the phone's bottom tabs).
 ## Backup
 `GET /api/export` returns a zip with `data.json`, photos and documents (format
 `saude-backup`). `POST /api/import` (`{base64}`) replaces everything; Settings asks for
-confirmation first.
+confirmation first. The zip is untrusted: `checkImported()` refuses ids and file names that could
+point outside `photos/` and `documents/`, and `inside()` checks every path again when it is used.
 
 ## Gotchas
 - Express 4 doesn't forward errors from async handlers to the error handler. Wrap async routes in `wrap()`.

@@ -5,6 +5,7 @@ if (process.env.NODE_ENV !== 'test') require('dotenv').config({ path: path.join(
 const fs = require('fs');
 const crypto = require('crypto');
 const express = require('express');
+const { refuseRebinding } = require('./localRequest');
 const cors = require('cors');
 const JSZip = require('jszip');
 const { createStore } = require('./store');
@@ -27,6 +28,12 @@ const store = createStore(DATA_FILE);
 const worker = createWorker({ store, gapMs: process.env.NODE_ENV === 'test' ? 0 : undefined });
 
 const app = express();
+app.disable('x-powered-by');
+app.use(refuseRebinding);
+app.use((req, res, next) => {
+  res.set('X-Content-Type-Options', 'nosniff'); // a stored file is only ever what its type says
+  next();
+});
 app.use(
   cors({
     origin(origin, cb) {
@@ -382,8 +389,14 @@ app.get('/api/photos/:id', (req, res) => {
 
 // ── documents ───────────────────────────────────────────────────────────────
 
-const docDir = (doc) => path.join(store.dirs.documents, doc.personId, doc.id);
-const trashDir = (doc) => path.join(store.dirs.documents, '.trash', doc.id);
+/** path.join that can't leave `base`, whatever the ids and file names in data.json say. */
+function inside(base, ...parts) {
+  const target = path.resolve(base, ...parts.map(String));
+  if (!target.startsWith(path.resolve(base) + path.sep)) throw bad('bad file path');
+  return target;
+}
+const docDir = (doc) => inside(inside(store.dirs.documents, doc.personId), doc.id);
+const trashDir = (doc) => inside(path.join(store.dirs.documents, '.trash'), doc.id);
 const DOC_META = ['type', 'date', 'title', 'provider', 'doctor', 'tags', 'followUpOn', 'note'];
 
 app.post('/api/documents', wrap(async (req, res) => {
@@ -411,7 +424,7 @@ app.post('/api/documents', wrap(async (req, res) => {
   const queue = !reading && (body.read ?? settings.aiReadDocuments);
   if (queue) Object.assign(doc, { aiState: 'queued', aiQueuedAt: nowIso() });
   fs.mkdirSync(docDir(doc), { recursive: true });
-  doc.files.forEach((f, i) => fs.writeFileSync(path.join(docDir(doc), f.storedAs), buffers[i]));
+  doc.files.forEach((f, i) => fs.writeFileSync(inside(docDir(doc), f.storedAs), buffers[i]));
   store.update((d) => {
     d.documents.push(doc);
     const person = d.people.find((p) => p.id === owner.id);
@@ -428,7 +441,7 @@ app.get('/api/documents/export', wrap(async (req, res) => {
   const zip = new JSZip();
   for (const doc of docs) {
     const folder = zip.folder(safeName(`${doc.date || doc.uploadedAt.slice(0, 10)} ${doc.title || doc.id}`));
-    for (const f of doc.files) folder.file(f.storedAs, fs.readFileSync(path.join(docDir(doc), f.storedAs)));
+    for (const f of doc.files) folder.file(f.storedAs, fs.readFileSync(inside(docDir(doc), f.storedAs)));
   }
   const buf = await zip.generateAsync({ type: 'nodebuffer' });
   res.set('Content-Disposition', 'attachment; filename="documentos.zip"').type('application/zip').send(buf);
@@ -441,7 +454,7 @@ app.get('/api/documents/:id/files/:n', (req, res) => {
   const dir = doc.deletedAt ? trashDir(doc) : docDir(doc);
   res.type(f.mime);
   if (req.query.download) res.set('Content-Disposition', `attachment; filename="${f.name}"`);
-  res.sendFile(path.join(dir, f.storedAs));
+  res.sendFile(inside(dir, f.storedAs));
 });
 
 app.patch('/api/documents/:id', (req, res) => {
@@ -470,7 +483,7 @@ app.post('/api/documents/:id/read', wrap(async (req, res) => {
   // Re-reading tries code first too; `{ai: true}` forces Gemini.
   const found = findOr404(store.get().documents, req.params.id, 'Document');
   if (!found.deletedAt && !found.aiState && !req.body?.ai) {
-    const files = found.files.map((f) => ({ mime: f.mime, buffer: fs.readFileSync(path.join(docDir(found), f.storedAs)) }));
+    const files = found.files.map((f) => ({ mime: f.mime, buffer: fs.readFileSync(inside(docDir(found), f.storedAs)) }));
     const reading = await labs.readLabFiles(files);
     if (reading) {
       const doc = store.update((d) => {
@@ -525,7 +538,15 @@ app.post('/api/documents/:id/restore', (req, res) => {
 
 function purgeTrash() {
   const cutoff = Date.now() - TRASH_DAYS * 86400000;
-  const old = store.get().documents.filter((d) => d.deletedAt && Date.parse(d.deletedAt) < cutoff);
+  const old = store.get().documents.filter((d) => {
+    if (!d.deletedAt || !(Date.parse(d.deletedAt) < cutoff)) return false;
+    try {
+      return Boolean(trashDir(d));
+    } catch {
+      console.error('[saude] not purging a document whose id is not a folder name'); // would delete elsewhere
+      return false;
+    }
+  });
   if (old.length === 0) return;
   for (const doc of old) fs.rmSync(trashDir(doc), { recursive: true, force: true });
   const ids = new Set(old.map((d) => d.id));
@@ -540,6 +561,30 @@ function purgeTrash() {
 // ── backup ──────────────────────────────────────────────────────────────────
 
 const BACKUP_FORMAT = 'saude-backup';
+const isSafeId = (id) => typeof id === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(id);
+
+/**
+ * A backup is a file somebody handed over. Its ids and file names become paths on this server
+ * (which file to serve, which folder the trash purge deletes) and its types become response
+ * types, so an edited one could read or delete anything the server can reach.
+ */
+function checkImported(data) {
+  const refuse = (what) => {
+    throw bad(`Backup refused: ${what}`);
+  };
+  const list = (v, name) => (v === undefined ? [] : Array.isArray(v) ? v : refuse(`${name} is not a list`));
+  for (const name of ['medicines', 'packages', 'doseLog', 'documents', 'people']) {
+    for (const item of list(data[name], name)) if (!item || typeof item !== 'object' || !isSafeId(item.id)) refuse(`bad id in ${name}`);
+  }
+  for (const doc of list(data.documents, 'documents')) {
+    if (!isSafeId(doc.personId)) refuse('bad person in a document');
+    if (!Array.isArray(doc.files)) refuse('a document has no files');
+    for (const f of doc.files) {
+      if (typeof f?.storedAs !== 'string' || /[/\\\0]/.test(f.storedAs) || /^\.*$/.test(f.storedAs)) refuse('bad file name');
+      if (!Object.hasOwn(EXT_BY_MIME, f.mime)) refuse('unknown file type');
+    }
+  }
+}
 
 app.get('/api/export', wrap(async (req, res) => {
   const zip = new JSZip();
@@ -547,7 +592,7 @@ app.get('/api/export', wrap(async (req, res) => {
   for (const f of fs.readdirSync(store.dirs.photos)) zip.file(`photos/${f}`, fs.readFileSync(path.join(store.dirs.photos, f)));
   for (const doc of store.get().documents.filter((d) => !d.deletedAt)) {
     for (const f of doc.files) {
-      const p = path.join(docDir(doc), f.storedAs);
+      const p = inside(docDir(doc), f.storedAs);
       if (fs.existsSync(p)) zip.file(`documents/${doc.personId}/${doc.id}/${f.storedAs}`, fs.readFileSync(p));
     }
   }
@@ -572,13 +617,14 @@ app.post('/api/import', wrap(async (req, res) => {
     throw bad('Backup data.json is not valid JSON');
   }
   if (parsed?.format !== BACKUP_FORMAT || !parsed.data || !Array.isArray(parsed.data.medicines)) throw bad('Not a Saúde backup');
+  checkImported(parsed.data);
   // Files first, data last: a failed import never leaves data pointing at missing files.
   const writes = [];
   zip.forEach((rel, file) => {
     if (file.dir || (!rel.startsWith('photos/') && !rel.startsWith('documents/'))) return;
     if (rel.includes('..')) return;
     writes.push(file.async('nodebuffer').then((buf) => {
-      const target = path.join(path.dirname(DATA_FILE), rel);
+      const target = inside(path.dirname(DATA_FILE), rel);
       fs.mkdirSync(path.dirname(target), { recursive: true });
       fs.writeFileSync(target, buf);
     }));

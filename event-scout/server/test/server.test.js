@@ -204,6 +204,17 @@ describe('/api/my-events', () => {
   });
 });
 
+describe('links kept with a saved event', () => {
+  it('drops anything that is not a web address', async () => {
+    const { app } = loadApp();
+    const event = sampleEvent({ venueUrl: 'javascript:alert(1)', imageCredit: 'data:text/html,x', imageUrl: 'https://cdn.example/a.jpg' });
+    const [saved] = (await request(app).post('/api/my-events').send(event).expect(200)).body;
+    expect(saved.imageUrl).toBe('https://cdn.example/a.jpg');
+    expect(saved).not.toHaveProperty('venueUrl');
+    expect(saved).not.toHaveProperty('imageCredit');
+  });
+});
+
 describe('/api/manual-events', () => {
   it('requires a title and an http(s) url', async () => {
     const { app } = loadApp();

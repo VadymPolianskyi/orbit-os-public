@@ -1,5 +1,6 @@
 require('dotenv').config();
 const express = require('express');
+const { refuseRebinding } = require('./localRequest');
 const cors = require('cors');
 const crypto = require('crypto');
 const fs = require('fs');
@@ -49,6 +50,7 @@ function saveData(data) {
 
 let data = loadData();
 
+app.use(refuseRebinding);
 app.use(
   cors({
     origin(origin, cb) {

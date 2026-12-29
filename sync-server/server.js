@@ -19,6 +19,7 @@ const { isDeepStrictEqual } = require('util');
 const { createDocStore } = require('./docStore');
 const { createFileStore, MAX_BYTES } = require('./fileStore');
 const { parsePeople, findPerson, LANGS } = require('./people');
+const { isLocalRequest } = require('./localRequest');
 
 // shared: one document for everybody. person: one per person; `othersCanRead` allows the
 // view-only switch (fitness), otherwise another person's document is off limits.
@@ -106,7 +107,7 @@ function createApp({
     // Local development has no tinyauth in front: requests from this machine act as
     // DEV_USER, or as whoever X-Orbit-Dev-User names (how tests and a second tab act as
     // the other person). Never active in production, where DEV_USER is unset.
-    if (devUser && (ip === '127.0.0.1' || ip === '::1')) {
+    if (devUser && isLocalRequest(req)) {
       return findPerson(people, req.get('x-orbit-dev-user')) || people.find((p) => p.id === devUser);
     }
     return null;
