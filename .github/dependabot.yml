@@ -1,0 +1,18 @@
+# Known holes in dependencies become pull requests, which then need CI and the owner like any other.
+# Grouped, once a month, so they stay a handful. Security fixes come as soon as they exist
+# (Settings → Advanced Security → Dependabot security updates).
+version: 2
+updates:
+  - package-ecosystem: npm
+    directories: ['/*', '/*/server', '/deploy/backup-server']
+    schedule: { interval: monthly }
+    open-pull-requests-limit: 3
+    groups:
+      npm: { patterns: ['*'], update-types: [minor, patch] }
+    ignore:
+      - { dependency-name: '*', update-types: ['version-update:semver-major'] }
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: monthly }
+    groups:
+      actions: { patterns: ['*'] }

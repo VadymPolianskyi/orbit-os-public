@@ -48,7 +48,8 @@ server too, behind one login, instead of on Vercel. Why:
 What each deploy does: builds the 7 frontends and the login page with production URLs →
 rsyncs the repo and the built `sites/` to `/opt/orbit/app` → writes `/opt/orbit/.env` from
 GitHub secrets → checks the new Caddyfile loads (`caddy validate`; the deploy stops here if
-not, before Caddy is restarted) → `docker compose up -d --build` → checks that the login page
+not, before Caddy is restarted) → pulls the current Caddy, tinyauth and Node images →
+`docker compose up -d` → checks that the login page
 answers, is Orbit's own, and that the hub refuses anonymous visitors.
 
 ---
@@ -146,6 +147,7 @@ GitHub → **orbit-os** → Settings → **Environments** → **New environment*
 | `VPS_HOST` | `<server-ip>` |
 | `VPS_USER` | `deploy` |
 | `VPS_SSH_KEY` | the whole private key: `cat ~/.ssh/orbit_deploy` (including the BEGIN/END lines) |
+| `VPS_KNOWN_HOSTS` | the server's SSH host key, so the deploy can tell the real server from an impostor (command below). Without it the deploy trusts whatever answers, and says so in its log |
 | `ACME_EMAIL` | your email, used by Let's Encrypt for certificate expiry notices |
 | `AUTH_USERS` | from step 5 |
 | `WEBHOOK_SECRET` | `openssl rand -hex 32` (it also goes into the iPhone Shortcut) |
@@ -153,6 +155,13 @@ GitHub → **orbit-os** → Settings → **Environments** → **New environment*
 | `ANTHROPIC_API_KEY` | from `event-scout/server/.env` (optional: AI event notes) |
 | `OPENAI_API_KEY` | from your OpenAI project (optional: the apps' AI helpers and the second event search) |
 | `ORBIT_PEOPLE` | who is who in the shared apps: `vadym\|Vadym Polianskyi\|vadym,<his Google email>\|en;joyce\|Joyce Example\|<her Google email>\|pt` — each person's tinyauth usernames and Google emails after the second `\|`, comma-separated, then (optional) the language they start in, `en` or `pt` (default `en`; their own EN/PT switch overrides it and is saved in `/opt/orbit/data/sync/prefs/`). A login missing here gets 403 from the apps' data (the login page still lets them in) |
+
+For `VPS_KNOWN_HOSTS`, copy the key your Mac already trusts from connecting before:
+```bash
+ssh-keygen -F <server-ip> | grep -v '^#'
+```
+It must be the same address as `VPS_HOST`. If the server is ever rebuilt its key changes and the
+deploy stops at the SSH step until you update the secret.
 
 The domain defaults to `orbitos.live`. To change it, add an environment **variable**
 `DOMAIN`. Two more optional variables: `AI_MONTHLY_BUDGET_USD` (what `ai-server` may spend at OpenAI
@@ -259,6 +268,10 @@ Each person connects their own ChatGPT:
 2. Create a connector: URL `https://mcp.orbitos.live/mcp`, authentication **OAuth**.
 3. Sign in to Orbit when asked, then **Allow** (untick "also allow changes" for read-only).
 
+Only ChatGPT and Claude (and programs on your own computer) may register as a client. For another
+assistant, set `OAUTH_REDIRECT_HOSTS` for `mcp-server` in `deploy/docker-compose.yml` to the full
+comma-separated list of hosts; it replaces the default list.
+
 To cut a connection off: delete the connector in ChatGPT, or remove its client and tokens from
 `/opt/orbit/data/mcp/oauth.json` and restart `mcp-server`. See `mcp-server/CLAUDE.md`.
 
@@ -311,12 +324,32 @@ Hetzner Backups are optional (+20% of the server price); the setup below doesn't
    ```bash
    ssh root@<server-ip> 'chmod 600 /opt/orbit/rclone.conf && bash /opt/orbit/app/deploy/offsite-backup.sh; tail -3 /var/log/orbit-offsite.log'
    ```
+
+   **Encrypt it.** A snapshot holds everything (health records, finances, access tokens), so
+   without this step anyone who gets into the Google account can read it all. Add an encrypted
+   remote on top of `gdrive`, once:
+   ```bash
+   ssh -t root@<server-ip> 'rclone --config /opt/orbit/rclone.conf config'
+   ```
+   Choose **n** (new remote), name `gdrive-crypt`, type `crypt`, remote
+   `gdrive:orbit-backups-encrypted`, keep the default name encryption, and let it **generate**
+   both passwords. **Save both passwords in your password manager**: they exist only on the
+   server, and without them the copies can't be opened after losing it. The next run uses the
+   encrypted remote by itself. Check it, then delete the old readable copies (also from the
+   Drive bin):
+   ```bash
+   ssh root@<server-ip> 'bash /opt/orbit/app/deploy/offsite-backup.sh; tail -3 /var/log/orbit-offsite.log; rclone --config /opt/orbit/rclone.conf ls gdrive-crypt:'
+   ```
+   The old copies are in the `orbit-backups` folder; the encrypted ones are in
+   `orbit-backups-encrypted`.
 3. **Each app's own backups:** Finança and Investments keep disk copies under
    `/opt/orbit/data/backups`, Saúde under `/opt/orbit/data/saude/backups`, plus every
    app's export/import in its Settings.
 
-To restore from Drive, download the `data-YYYY-MM-DD.tar.gz` and copy it to
-`/opt/orbit/snapshots/` on the server, then follow the steps below.
+To restore from Drive, on the server:
+`rclone --config /opt/orbit/rclone.conf copy gdrive-crypt:data-YYYY-MM-DD.tar.gz /opt/orbit/snapshots/`,
+then follow the steps below. On a new server, first set up `gdrive` and `gdrive-crypt` again with
+the two saved passwords.
 
 Restoring a snapshot (example: Saúde):
 ```bash

@@ -64,7 +64,10 @@ chown deploy:deploy /home/deploy/.ssh/authorized_keys
 chmod 600 /home/deploy/.ssh/authorized_keys
 
 echo "==> Folders"
-install -d -o deploy -g deploy /opt/orbit /opt/orbit/app /opt/orbit/snapshots
+install -d -o deploy -g deploy /opt/orbit /opt/orbit/app
+# Snapshots hold all the data in one file: only root (cron) reads and writes them.
+install -d -o root -g root -m 700 /opt/orbit/snapshots
+find /opt/orbit/snapshots -name 'data-*.tar.gz' -exec chown root:root {} + -exec chmod 600 {} +
 install -d -o deploy -g deploy /opt/orbit/data /opt/orbit/data/caddy
 # The Node containers run as the image's "node" user (uid 1000).
 for d in saude events fitness backups sync mcp ai; do
@@ -73,7 +76,7 @@ done
 
 echo "==> Nightly data snapshot (03:30, keeps 14)"
 cat > /etc/cron.d/orbit-snapshot <<'CRON'
-30 3 * * * root tar -czf /opt/orbit/snapshots/data-$(date +\%F).tar.gz -C /opt/orbit data --exclude=data/caddy && find /opt/orbit/snapshots -name 'data-*.tar.gz' -mtime +14 -delete
+30 3 * * * root umask 077 && tar -czf /opt/orbit/snapshots/data-$(date +\%F).tar.gz -C /opt/orbit data --exclude=data/caddy && find /opt/orbit/snapshots -name 'data-*.tar.gz' -mtime +14 -delete
 CRON
 chmod 644 /etc/cron.d/orbit-snapshot
 

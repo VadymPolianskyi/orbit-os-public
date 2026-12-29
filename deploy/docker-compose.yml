@@ -28,6 +28,12 @@ x-node-server-dockerfile: &node-server-dockerfile |
   USER node
   CMD ["node", "server.js"]
 
+# Our own Node servers run as "node", bind high ports and write only to /data, so they need no
+# Linux capabilities and nothing in them may gain any.
+x-hardened: &hardened
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+
 x-logging: &logging
   driver: json-file
   options:
@@ -102,6 +108,7 @@ services:
     logging: *logging
 
   saude-api:
+    <<: *hardened
     build:
       context: ../saude/server
       dockerfile_inline: *node-server-dockerfile
@@ -118,6 +125,7 @@ services:
     logging: *logging
 
   events-api:
+    <<: *hardened
     build:
       context: ../event-scout/server
       dockerfile_inline: *node-server-dockerfile
@@ -136,6 +144,7 @@ services:
     logging: *logging
 
   fitness-sync:
+    <<: *hardened
     build:
       context: ../fitness-tracker/server
       dockerfile_inline: *node-server-dockerfile
@@ -155,6 +164,7 @@ services:
     logging: *logging
 
   sync-server:
+    <<: *hardened
     build:
       context: ../sync-server
       dockerfile_inline: *node-server-dockerfile
@@ -177,6 +187,7 @@ services:
   # only OAuth clients and token hashes; the data is read from (and the few changes saved to)
   # sync-server as the signed-in person, and from saude-api / events-api. See mcp-server/.
   mcp-server:
+    <<: *hardened
     build:
       context: ../mcp-server
       dockerfile_inline: *node-server-dockerfile
@@ -192,6 +203,8 @@ services:
       SYNC_URL: http://sync-server:8749
       SAUDE_URL: http://saude-api:8748
       EVENTS_URL: http://events-api:8745
+      # Which MCP clients may connect, by host name (blank = ChatGPT and Claude).
+      OAUTH_REDIRECT_HOSTS: ${OAUTH_REDIRECT_HOSTS:-}
     volumes:
       - ${DATA_DIR:-/opt/orbit/data}/mcp:/data
     networks:
@@ -206,6 +219,7 @@ services:
   # (ai-server/CLAUDE.md). /__ai is per person, from Caddy; /internal is for events-api only and
   # Caddy never routes it.
   ai-server:
+    <<: *hardened
     build:
       context: ../ai-server
       dockerfile_inline: *node-server-dockerfile
@@ -225,6 +239,7 @@ services:
     logging: *logging
 
   backup-server:
+    <<: *hardened
     build:
       context: ..
       dockerfile: deploy/backup-server/Dockerfile

@@ -3,14 +3,21 @@
 
 {
 	email {$ACME_EMAIL}
+	# By default forward_auth runs first; (auth) needs the browser's own copies gone before it.
+	order request_header before forward_auth
 }
 
 # Every request must carry a valid tinyauth session (one cookie for *.{$DOMAIN}).
 # copy_headers hands the signed-in user to the upstream as Remote-User / Remote-Email
-# (sync-server and fitness-sync read them). Caddy SETS each one from tinyauth's answer
-# and REMOVES it when tinyauth sends none, so a copy forged by the browser never
-# reaches an upstream.
+# (sync-server and fitness-sync read them). A browser could send those headers itself, so its
+# copies are deleted first. Caddy also does that in copy_headers, but not in every version
+# (CVE-2026-30851), and here it decides whose data a request reads.
+# deploy/caddy-test checks it.
 (auth) {
+	request_header -Remote-User
+	request_header -Remote-Email
+	request_header -Remote-Name
+	request_header -Remote-Groups
 	forward_auth tinyauth:3000 {
 		uri /api/auth/caddy
 		copy_headers Remote-User Remote-Email Remote-Name
@@ -44,12 +51,20 @@
 
 # A built Vite app: hashed assets cached forever, index.html never cached,
 # unknown paths fall back to index.html (client-side routes).
+#   import spa <site> "<connect-src>" "<frame-ancestors>"
+#
+# The Content-Security-Policy means text that ends up in a page (an event's title, an AI
+# answer, a note) can't run as a script, and a script could only talk to the listed hosts.
+#   script-src: our own files, plus the inline theme script in each index.html by its hash
+#     (deploy/backup-server/csp.test.ts fails when one changes and this list doesn't).
+#   connect-src: a NEW outside API called from the browser must be added on its site below.
 (spa) {
 	root * /srv/{args[0]}
 	@assets path /assets/*
 	header @assets Cache-Control "public, max-age=31536000, immutable"
 	@html not path /assets/*
 	header @html Cache-Control "no-cache"
+	header Content-Security-Policy "default-src 'self'; script-src 'self' 'sha256-sI/WR/HxSmTpIfoaRA9I0UXpY+96WZeTO8gEQGV3J/8=' 'sha256-5rbgVsK7DPgwUfrMgTDLMGXzMi/YkZScspBXXmdyxT0='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src {args[1]}; frame-src 'self' blob: https://*.{$DOMAIN}; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors {args[2]}"
 	try_files {path} /index.html
 	file_server
 }
@@ -66,6 +81,9 @@
 # orbitos.live every US and B3 price history and US live quote silently failed.
 # Only behind the login (the site imports auth first), and nothing of the user's
 # goes upstream: no cookies, no login headers, no client IP.
+# What comes back is somebody else's content on our own address: opened as a page, its scripts
+# would run as Orbit, with the household's data. `sandbox` stops that; the app's own fetch
+# calls are not affected.
 (market) {
 	handle_path {args[0]}/* {
 		reverse_proxy https://{args[1]} {
@@ -82,6 +100,8 @@
 			header_up -X-Forwarded-For
 			header_up -X-Forwarded-Host
 			header_up -X-Forwarded-Proto
+			header_down Content-Security-Policy "sandbox; default-src 'none'"
+			header_down -Set-Cookie
 		}
 	}
 }
@@ -92,10 +112,14 @@
 # tinyauth's "you are logged in as …" card, and signs out without a confirmation step.
 auth.{$DOMAIN} {
 	import common
+	# The hub frames it when a session ends inside an app; nobody else may (a fake page could
+	# put it under its own buttons).
+	import embeddable
 	@page path / /login /logout /continue /unauthorized /error
 	handle @page {
 		root * /srv/auth
 		header Cache-Control "no-cache"
+		header Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'self' https://{$DOMAIN}"
 		rewrite * /index.html
 		file_server
 	}
@@ -124,7 +148,7 @@ www.{$DOMAIN} {
 		reverse_proxy events-api:8745
 	}
 	handle {
-		import spa hub
+		import spa hub "'self'" "'none'"
 	}
 }
 
@@ -138,7 +162,7 @@ finance.{$DOMAIN} {
 		reverse_proxy backup-server:8750
 	}
 	handle {
-		import spa finance
+		import spa finance "'self' https://open.er-api.com https://parallelum.com.br" "'self' https://{$DOMAIN}"
 	}
 }
 
@@ -158,7 +182,7 @@ investments.{$DOMAIN} {
 	import market /coingecko api.coingecko.com "Mozilla/5.0"
 	import market /bingnews www.bing.com "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36"
 	handle {
-		import spa investments
+		import spa investments "'self' https://open.er-api.com https://cotacao.b3.com.br https://api.alternative.me https://api.bcb.gov.br https://olinda.bcb.gov.br https://api.bls.gov https://home.treasury.gov https://markets.newyorkfed.org https://cdn.jsdelivr.net https://economia.awesomeapi.com.br https://api.coingecko.com https://api.binance.com https://api.gateio.ws https://api.gold-api.com" "'self' https://{$DOMAIN}"
 	}
 }
 
@@ -168,7 +192,7 @@ goals.{$DOMAIN} {
 	import embeddable
 	import sync
 	handle {
-		import spa goals
+		import spa goals "'self'" "'self' https://{$DOMAIN}"
 	}
 }
 
@@ -185,7 +209,7 @@ saude.{$DOMAIN} {
 		reverse_proxy saude-api:8748
 	}
 	handle {
-		import spa saude
+		import spa saude "'self'" "'self' https://{$DOMAIN}"
 	}
 }
 
@@ -198,7 +222,7 @@ events.{$DOMAIN} {
 		reverse_proxy events-api:8745
 	}
 	handle {
-		import spa events
+		import spa events "'self' https://servicodados.ibge.gov.br" "'self' https://{$DOMAIN}"
 	}
 }
 
@@ -208,7 +232,11 @@ fitness.{$DOMAIN} {
 	# The iPhone Shortcut posts here without a browser session; the server checks
 	# its X-Webhook-Secret header instead.
 	handle /api/workouts/webhook {
-		reverse_proxy fitness-sync:8747
+		reverse_proxy fitness-sync:8747 {
+			header_up -Remote-User
+			header_up -Remote-Email
+			header_up -Remote-Name
+		}
 	}
 	handle {
 		import auth
@@ -218,7 +246,7 @@ fitness.{$DOMAIN} {
 			reverse_proxy fitness-sync:8747
 		}
 		handle {
-			import spa fitness
+			import spa fitness "'self'" "'self' https://{$DOMAIN}"
 		}
 	}
 }

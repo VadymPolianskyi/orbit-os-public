@@ -593,6 +593,25 @@ cost little.
   left out by `pointer-events-none`, which a tooltip must carry; per-cell hints (`group-hover/cell`)
   and the FAB labels (`group-hover/fab`) are left out on purpose.
 
+## Security rules (keep these true)
+
+- **`localRequest.js` is identical in all six Node servers** (sync, ai, mcp, saude, event-scout, fitness;
+  `sync-server/test/localRequest.test.js` checks the copies). Servers with a `DEV_USER` use
+  `isLocalRequest(req)`; the others `app.use(refuseRebinding)`. Without it any website open in the
+  browser could reach the dev servers through DNS rebinding.
+- **The browser may only run and call what the Caddyfile's CSP allows.** A new browser-side `fetch` to
+  another host needs that host in the site's `(spa)` connect-src; a change to an inline `<script>` in an
+  `index.html` needs its new hash. `deploy/backup-server/csp.test.ts` fails on both.
+- **Identity headers come from tinyauth only.** `(auth)` deletes the browser's `Remote-*` before asking
+  tinyauth; a new route that skips `(auth)` must strip them itself. `deploy/caddy-test/run.mjs` checks it
+  against the real Caddy image (CI job "proxy and containers"; needs Docker).
+- **A URL that came from a person, a model or a web page** is fetched only through a public-address check
+  (`event-scout/server/images/publicFetch.js`, `mcp-server/fetchFile.js`) and opened only if it is http(s).
+  A path or file name from an imported backup is checked before it touches the disk (`saude/server`).
+- **Never send personal data through a public CORS proxy.** Add a Vite and a Caddy proxy route.
+- Workflow actions are pinned to a commit; Dependabot (`.github/dependabot.yml`) proposes the updates.
+  Only the `deploy` job sees secrets, so nothing from npm may run there.
+
 ## Known gotchas (cross-app)
 
 - **Never run `git stash`, `git checkout -- .`, `git reset --hard` or `git clean` from

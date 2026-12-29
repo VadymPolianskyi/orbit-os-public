@@ -11,12 +11,18 @@ on:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 concurrency:
   group: deploy
   cancel-in-progress: false
 
 jobs:
-  deploy:
+  # Building runs the code of hundreds of npm packages. It happens in a job of its own, with no
+  # secrets and no `environment`, so a hijacked package can't reach the server's SSH key, the
+  # login hashes or the API keys: only the built files go on to the deploy job.
+  build:
     # Public repository: only a CI run for a push to main in this repository may deploy. A fork's
     # pull request can name its branch "main" too, and its CI run would otherwise trigger this job
     # with the production secrets on the fork's code.
@@ -27,16 +33,15 @@ jobs:
        github.event.workflow_run.head_branch == 'main' &&
        github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-latest
-    environment: production
     env:
       DOMAIN: ${{ vars.DOMAIN || 'orbitos.live' }}
-      APP_DIR: /opt/orbit/app
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          persist-credentials: false
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version-file: .nvmrc
 
@@ -66,15 +71,48 @@ jobs:
           done
           du -sh sites/*
 
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: sites
+          path: sites
+          retention-days: 3
+          if-no-files-found: error
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      DOMAIN: ${{ vars.DOMAIN || 'orbitos.live' }}
+      APP_DIR: /opt/orbit/app
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          persist-credentials: false
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: sites
+          path: sites
+
       - name: Set up SSH
         env:
           VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
           VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
         run: |
           install -d -m 700 ~/.ssh
           printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
-          ssh-keyscan -H "$VPS_HOST" >> ~/.ssh/known_hosts 2>/dev/null
+          # The server's own key, stored once (docs/DEPLOYMENT.md § step 6). Without it the key is
+          # whatever answers at that address today, and the next steps send it every secret.
+          if [ -n "$VPS_KNOWN_HOSTS" ]; then
+            printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          else
+            echo "::warning::VPS_KNOWN_HOSTS is not set: the server's identity is not verified"
+            ssh-keyscan -H "$VPS_HOST" >> ~/.ssh/known_hosts 2>/dev/null
+          fi
           printf 'Host orbit\n  HostName %s\n  User %s\n  IdentityFile ~/.ssh/deploy_key\n  IdentitiesOnly yes\n' \
             "$VPS_HOST" "${{ secrets.VPS_USER || 'deploy' }}" > ~/.ssh/config
 
@@ -141,9 +179,13 @@ jobs:
           # A Caddyfile that doesn't load would take every site down on that restart: check the
           # new one first (the caddy-check service: same image, file and environment, no network),
           # and stop the deploy if it fails.
+          # pull / --pull: `up` alone keeps the first image it ever downloaded, so Caddy, tinyauth
+          # (the login) and Node would never get a security fix.
           ssh orbit "cd ${APP_DIR}/deploy && \
+            docker compose --env-file ../../.env pull -q caddy tinyauth && \
             docker compose --env-file ../../.env run --rm --no-deps -T caddy-check && \
-            docker compose --env-file ../../.env up -d --build --remove-orphans && \
+            docker compose --env-file ../../.env build --pull && \
+            docker compose --env-file ../../.env up -d --remove-orphans && \
             { docker compose --env-file ../../.env exec -T caddy cat /etc/caddy/Caddyfile | cmp -s - Caddyfile || \
               { echo 'Caddyfile changed: restarting caddy'; docker compose --env-file ../../.env restart caddy; }; } && \
             docker image prune -f >/dev/null && \
@@ -161,7 +203,11 @@ jobs:
             page=$(curl -s "https://auth.${DOMAIN}/login" | grep -c 'orbit-login/' || true)
             if [ "$auth" = 200 ] && [ "$page" -gt 0 ] && { [ "$hub" = 302 ] || [ "$hub" = 401 ] || [ "$hub" = 307 ]; }; then
               echo "Up, and the hub is behind the login."
-              exit 0
+              # Nobody can say who they are: a made-up identity must land on the login too.
+              forged=$(curl -s -o /dev/null -w '%{http_code}' -H 'Remote-User: vadym' "https://finance.${DOMAIN}/__sync/me" || true)
+              case "$forged" in 302|307|401) exit 0 ;; esac
+              echo "::error::A forged Remote-User got ${forged} instead of the login"
+              exit 1
             fi
             sleep 10
           done
