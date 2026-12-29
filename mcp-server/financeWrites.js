@@ -7,6 +7,7 @@
 const { InputError, st, reais, compact, newId, ymKey, parseYm, byId, positive, checkCategory, norm } = require('./lib');
 const R = require('./financeRules');
 const C = require('./financeCards');
+const FC = require('./financeForeignCards');
 const { entryRow, financeNames } = require('./data');
 
 const entriesState = C.entriesState;
@@ -102,14 +103,22 @@ function firstFatura(data, e) {
  * `fromCaixinhas` says how much of it came out of which caixinha (payment movements).
  * paidWith card / wallet pays it whole, on a card (in parcelas) or from someone's wallet.
  */
-function payEntry(data, input, { today, people } = {}) {
+function payEntry(data, input, { today, people, rates } = {}) {
   const { entryId, amountBRL, date, complete = false, nativeAmount, fromCaixinhas = [], creditCardId, installments, extraToNextFaturas } = input;
   const e = findEntry(data, entryId);
-  const paidWith = input.paidWith || (creditCardId || installments ? 'card' : input.walletPerson ? 'wallet' : 'account');
+  const paidWith = input.paidWith || (input.foreignCardId ? 'foreignCard' : creditCardId || installments ? 'card' : input.walletPerson ? 'wallet' : 'account');
   if (e.isPaid) throw new InputError(`"${e.name}" is already paid (use finance_unpay_entry first to redo it)`);
   if (e.creditCardId) throw new InputError(`"${e.name}" is a card charge: it is paid through the card's fatura`);
   if (e.isQuickExpense) throw new InputError(`"${e.name}" is a one-off spending, already paid`);
   const planned = e.plannedAmount || 0;
+  // A recurring payment connected to a card in another currency is charged to it, unless told otherwise.
+  const connected = FC.isForeignId(e.paidFromWallet) && !input.paidWith && paidWith === 'account' ? e.paidFromWallet : undefined;
+  if (paidWith === 'foreignCard' || connected) {
+    if (fromCaixinhas.length || extraToNextFaturas) throw new InputError('fromCaixinhas and extraToNextFaturas are for a payment from the account');
+    const iso = `${today.year}-${String(today.month).padStart(2, '0')}-${String(today.day).padStart(2, '0')}`;
+    const card = FC.payBill(data, e, { foreignCardId: input.foreignCardId || connected, nativeAmount, amountBRL, date }, { today: iso, rates });
+    return { paid: view(e), foreignCard: card };
+  }
   const now = amountBRL === undefined ? Math.max(0, planned - (e.actualAmount || 0)) : positive(amountBRL);
   if (!(now > 0)) throw new InputError('nothing left to pay: give amountBRL');
   if (paidWith !== 'account') {
@@ -142,6 +151,7 @@ function payEntry(data, input, { today, people } = {}) {
     fromBoxes += amt;
   }
   if (fromBoxes > now) throw new InputError('more taken from caixinhas than the payment itself');
+  delete e.paidFromWallet; // connected to a card, but paid from the account this month
   e.actualAmount = total;
   e.paidDate = date;
   e.isPaid = done;
@@ -177,14 +187,21 @@ function unpayEntry(data, { entryId }, { today } = {}) {
   const returned = C.returnCaixinhaPayments(data, e.id);
   C.undoAdvance(data, e);
   e.isPaid = false;
-  for (const k of ['actualAmount', 'paidDate', 'paidTime', 'nativePaidAmount', 'paidFromWallet']) delete e[k];
+  for (const k of ['actualAmount', 'paidDate', 'paidTime', 'nativePaidAmount']) delete e[k];
+  // Back to what its recurring payment says (a card in another currency), else to the account.
+  const wasForeign = FC.isForeignId(e.paidFromWallet);
+  const t = e.templateId && (st(data, 'finance-templates').templates || []).find((x) => x.id === e.templateId);
+  for (const k of wasForeign ? ['paidFromWallet', 'currency'] : ['paidFromWallet']) {
+    if (t?.[k]) e[k] = t[k];
+    else delete e[k];
+  }
   if (wasOnCard && today) C.followFaturas(data, today);
   return { unpaid: view(e), returnedToCaixinhasBRL: returned ? reais(returned) : undefined };
 }
 
 /** A card in another currency (finance-tracker ForeignWallet, ids 'fxw-…') keeps its own amount beside the reais: financeForeignCards.js changes both. */
 function refuseForeignCard(e) {
-  if ([e.paidFromWallet, e.walletTransferTo].some((id) => id?.startsWith('fxw-'))) {
+  if (e.isPaid && [e.paidFromWallet, e.walletTransferTo].some(FC.isForeignId)) {
     throw new InputError(`"${e.name}" belongs to a card in another currency: change it with finance_update_foreign_card_movement, or delete it with finance_delete_entry`);
   }
 }

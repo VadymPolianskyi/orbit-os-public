@@ -20,6 +20,7 @@ import { timeFor } from '../utils/entryTime';
 import { TAX_TYPES, predictTaxAmount } from '../selectors/taxSelectors';
 import { canRefund, refundableAmount } from '../selectors/refundSelectors';
 import { templateMonthAmount } from '../selectors/recurringDebtSelectors';
+import { isForeignWalletId } from '../selectors/walletSelectors';
 
 /**
  * Id for an entry the app generates (template, parcela, tax forecast). Deterministic, so
@@ -130,7 +131,7 @@ interface FinancialState {
   // Template sync — push template changes to all already-generated entries, and
   // remove entries whose year/month is no longer covered by the (possibly just
   // edited) recurringMonths/recurringYears/skippedMonths.
-  syncTemplateEntries: (templateId: string, template: Pick<SpendingTemplate, 'name' | 'plannedAmount' | 'monthlyAmounts' | 'categoryId' | 'subcategoryId' | 'dueDayOfMonth' | 'creditCardId' | 'linkedCreditCardId' | 'paysCardId' | 'recurringMonths' | 'recurringMonthsByYear' | 'recurringYears' | 'skippedMonths' | 'currency' | 'nativePlannedAmount' | 'lessons'>) => void;
+  syncTemplateEntries: (templateId: string, template: Pick<SpendingTemplate, 'name' | 'plannedAmount' | 'monthlyAmounts' | 'categoryId' | 'subcategoryId' | 'dueDayOfMonth' | 'creditCardId' | 'linkedCreditCardId' | 'paysCardId' | 'recurringMonths' | 'recurringMonthsByYear' | 'recurringYears' | 'skippedMonths' | 'currency' | 'nativePlannedAmount' | 'paidFromWallet' | 'lessons'>) => void;
 
   // Credit card bill sync — recalculate a bill entry's amount from its charges
   syncCreditCardBill: (creditCardId: string, year: number, month: number) => void;
@@ -173,6 +174,19 @@ function isTrackedTaxEntry(entry: MonthlyEntry): boolean {
     entry.categoryId === impostos.id &&
     TAX_TYPES.some((t) => normalizeName(t) === normalizeName(entry.name))
   );
+}
+
+/**
+ * What an un-paid planned entry goes back to: a wallet it was paid from is dropped, unless its
+ * recurring payment is charged to a card in another currency (SpendingTemplate.paidFromWallet).
+ */
+function unpaidSource(x: MonthlyEntry): Partial<MonthlyEntry> {
+  if (x.isQuickExpense) return {};
+  const template = x.templateId ? useTemplateStore.getState().templates.find((t) => t.id === x.templateId) : undefined;
+  return {
+    paidFromWallet: template?.paidFromWallet,
+    ...(isForeignWalletId(x.paidFromWallet) ? { currency: template?.currency } : {}),
+  };
 }
 
 export const useFinancialStore = create<FinancialState>()(
@@ -335,7 +349,7 @@ export const useFinancialStore = create<FinancialState>()(
                   actualAmount: nowPaid ? (actualAmount ?? x.plannedAmount) : undefined,
                   nativePaidAmount: nowPaid && x.currency ? x.nativePlannedAmount : undefined,
                   // A planned payment made from someone's wallet stops being one when un-paid.
-                  paidFromWallet: nowPaid || x.isQuickExpense ? x.paidFromWallet : undefined,
+                  ...(nowPaid ? {} : unpaidSource(x)),
                 }
               : x
           ),
@@ -429,7 +443,7 @@ export const useFinancialStore = create<FinancialState>()(
         get().undoAdvance(id);
         set((s) => ({
           entries: s.entries.filter((x) => x.refundOf !== id || !before || !dropsRefunds(before)).map((x) =>
-            x.id === id ? { ...x, isPaid: false, actualAmount: undefined, paidDate: undefined, paidTime: undefined, nativePaidAmount: undefined, paidFromWallet: x.isQuickExpense ? x.paidFromWallet : undefined } : x
+            x.id === id ? { ...x, isPaid: false, actualAmount: undefined, paidDate: undefined, paidTime: undefined, nativePaidAmount: undefined, ...unpaidSource(x) } : x
           ),
         }));
       },
@@ -509,7 +523,8 @@ export const useFinancialStore = create<FinancialState>()(
         };
         set((s) => ({
           entries: s.entries
-            .filter((e) => e.templateId !== templateId || isValidMonth(e.year, e.month))
+            // A spend logged by hand happened, whatever months its recurring payment covers.
+            .filter((e) => e.templateId !== templateId || isValidMonth(e.year, e.month) || (e.isQuickExpense && e.isPaid))
             .map((e) => {
               if (e.templateId !== templateId) return e;
               return {
@@ -524,6 +539,8 @@ export const useFinancialStore = create<FinancialState>()(
                 creditCardId: e.paidOnCard ? e.creditCardId : template.creditCardId ?? undefined,
                 linkedCreditCardId: template.linkedCreditCardId ?? undefined,
                 paysCardId: template.paysCardId ?? undefined,
+                // Where a payment already made came from stays a fact too.
+                paidFromWallet: e.isPaid || e.actualAmount ? e.paidFromWallet : template.paidFromWallet,
                 // A payment already made in a currency stays a fact in it.
                 currency: e.nativePaidAmount !== undefined ? e.currency : template.currency,
                 nativePlannedAmount: template.currency ? template.nativePlannedAmount : undefined,
@@ -591,6 +608,7 @@ export const useFinancialStore = create<FinancialState>()(
             linkedCreditCardId: t.linkedCreditCardId,
             paysCardId: t.paysCardId,
             currency: t.currency,
+            paidFromWallet: t.paidFromWallet,
             nativePlannedAmount: t.currency ? t.nativePlannedAmount : undefined,
           }));
         if (toAdd.length > 0) {

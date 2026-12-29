@@ -52,8 +52,8 @@ function withRecurring(doc, months, today) {
     const have = new Set(entries.filter((e) => e.year === year && e.month === month).map((e) => e.templateId));
     for (const t of st(doc, 'finance-templates').templates || []) {
       if (!t.isRecurring || have.has(t.id) || !templateBilledMonths(t, year).includes(month)) continue;
-      const { categoryId, subcategoryId, name, creditCardId, linkedCreditCardId, paysCardId } = t;
-      extra.push({ id: `soon-${t.id}-${year}-${month}`, year, month, templateId: t.id, categoryId, subcategoryId, name, creditCardId, linkedCreditCardId, paysCardId, dueDayOfMonth: t.dueDayOfMonth, plannedAmount: templateMonthAmount(t, year, month), isPaid: false });
+      const { categoryId, subcategoryId, name, creditCardId, linkedCreditCardId, paysCardId, paidFromWallet } = t;
+      extra.push({ id: `soon-${t.id}-${year}-${month}`, year, month, templateId: t.id, categoryId, subcategoryId, name, creditCardId, linkedCreditCardId, paysCardId, paidFromWallet, dueDayOfMonth: t.dueDayOfMonth, plannedAmount: templateMonthAmount(t, year, month), isPaid: false });
     }
   }
   return [...entries, ...extra];

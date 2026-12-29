@@ -6,6 +6,7 @@ import { EntryRow } from '../budget/EntryRow';
 import { EmptyState } from '../shared/EmptyState';
 import { dueThisMonth, overdueEntries } from '../../selectors/monthSelectors';
 import { formatBRL } from '../../utils/formatters';
+import { foreignWalletIdOf } from '../../selectors/walletSelectors';
 import type { MonthlyEntry } from '../../types';
 import { t } from '../../i18n';
 
@@ -35,7 +36,8 @@ export function DueThisMonth({ year, month }: Props) {
 
   const due = showCreditCards ? allDue : allDue.filter((e) => !isCardEntry(e));
   const overdue = showCreditCards ? allOverdue : allOverdue.filter((e) => !isCardEntry(e));
-  const totalDue = due.reduce((s, e) => s + e.plannedAmount, 0);
+  // A bill charged to a card in another currency is to confirm, but no money leaves the account.
+  const totalDue = due.filter((e) => !foreignWalletIdOf(e)).reduce((s, e) => s + e.plannedAmount, 0);
   const overdueCatIds = new Set(overdue.map((e) => e.categoryId));
 
   // Build groups in categories order

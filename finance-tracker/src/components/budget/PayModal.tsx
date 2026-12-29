@@ -16,9 +16,11 @@ import { FaturaChargesList } from '../caixinhas/FaturaChargesList';
 import { t } from '../../i18n';
 import { CardPaymentFields } from './CardPaymentFields';
 import { payEntryOnCard, MAX_INSTALLMENTS } from '../../store/cardPurchase';
+import { useForeignWalletStore } from '../../store/foreignWalletStore';
+import { PayWithForeignCard } from '../wallet/PayWithForeignCard';
 import { caixinhaPrefill } from './payFromCaixinha';
 import { getMe, personName, subscribeMe } from '../../sync/people';
-import { walletPeople, walletSummary } from '../../selectors/walletSelectors';
+import { isForeignWalletId, walletPeople, walletSummary } from '../../selectors/walletSelectors';
 
 interface Props {
   entry: MonthlyEntry;
@@ -86,6 +88,12 @@ export function PayModal({ entry, onConfirm, onReset, onClose, preferCaixinhaId 
   const me = useSyncExternalStore(subscribeMe, getMe);
   const walletsForPay = !currency && !hasProgress ? walletPeople(me?.people.map((p) => p.id) ?? []) : [];
   const [walletPerson, setWalletPerson] = useState('');
+  // Or charged to a card in another currency (Wallets), where a recurring payment may already be connected.
+  const foreignWallets = useForeignWalletStore((s) => s.wallets);
+  const foreignForPay = !hasProgress && isPayableFromCaixinha(entry) && !faturaCardOf(entry, cardsForPay)
+    ? foreignWallets.filter((w) => !currency || w.currency === currency) : [];
+  const [foreignId, setForeignId] = useState(entry.paidFromWallet ?? '');
+  const foreignCard = foreignForPay.find((w) => w.id === foreignId);
   const payingOnCard = canPayOnCard && onCard && !walletPerson;
   const isPartial = !payingOnCard && (currency ? native : amount) > 0 && !willComplete;
   const canConfirm = amount > 0 && (!currency || native > 0);
@@ -157,6 +165,7 @@ export function PayModal({ entry, onConfirm, onReset, onClose, preferCaixinhaId 
     }
     onConfirm(amount, walletPerson ? true : markComplete, paidDate, nativeArg);
     if (walletPerson) updateEntry(entry.id, { paidFromWallet: walletPerson });
+    else if (isForeignWalletId(entry.paidFromWallet)) updateEntry(entry.id, { paidFromWallet: undefined }); // this month from the account
     if (advance && adv.targets.length > 0) {
       recordAdvance(entry.id, adv.targets.map((tg) => ({ entryId: tg.entry.id, amount: tg.amount })));
     }
@@ -192,19 +201,25 @@ export function PayModal({ entry, onConfirm, onReset, onClose, preferCaixinhaId 
           </div>
         )}
 
-        {walletsForPay.length > 0 && (
+        {walletsForPay.length + foreignForPay.length > 0 && (
           <div>
             <label htmlFor="pay-from" className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">{t('budgetA.pay.paidWith')}</label>
             <select
               id="pay-from"
-              value={walletPerson}
-              onChange={(e) => { setWalletPerson(e.target.value); if (e.target.value) setOnCard(false); }}
+              value={foreignCard?.id ?? walletPerson}
+              onChange={(e) => {
+                const foreign = isForeignWalletId(e.target.value);
+                setForeignId(foreign ? e.target.value : '');
+                setWalletPerson(foreign ? '' : e.target.value);
+                if (e.target.value) setOnCard(false);
+              }}
               className="w-full border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
             >
               <option value="">{t('budgetA.pay.myAccount')}</option>
               {walletsForPay.map((p) => (
                 <option key={p} value={p}>👛 {t('dash.walletOf', { name: personName(p).split(' ')[0] })}</option>
               ))}
+              {foreignForPay.map((w) => <option key={w.id} value={w.id}>💳 {w.name}</option>)}
             </select>
             {walletPerson && (
               <p className={`text-xs mt-1 ${walletBalance < amount ? 'text-amber-600 dark:text-amber-400' : 'text-slate-400 dark:text-slate-500'}`}>
@@ -214,6 +229,7 @@ export function PayModal({ entry, onConfirm, onReset, onClose, preferCaixinhaId 
           </div>
         )}
 
+        {foreignCard ? <PayWithForeignCard key={foreignCard.id} entry={entry} wallet={foreignCard} onClose={onClose} /> : <>
         {canPayOnCard && !walletPerson && (
           <CardPaymentFields
             entry={entry}
@@ -387,6 +403,7 @@ export function PayModal({ entry, onConfirm, onReset, onClose, preferCaixinhaId 
             {t('budgetA.pay.removePayment')}
           </button>
         )}
+        </>}
       </div>
     </Modal>
   );

@@ -73,6 +73,8 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date(2027, 0, 4, 10));
   localStorage.clear();
+  // Fresh rates in the cache: no live fetch that would answer after the test is gone.
+  localStorage.setItem('finance-fx-rate-cache', JSON.stringify({ rates: { BRL: 1, USD: 5 }, fetchedAt: new Date().toISOString() }));
   useCaixinhaStore.setState(useCaixinhaStore.getInitialState(), true);
   useFinancialStore.setState({ ...useFinancialStore.getInitialState(), entries: [fatura, purchase, ...parcelas, icloud] }, true);
   useCreditCardStore.setState({ cards: [NUBANK] });

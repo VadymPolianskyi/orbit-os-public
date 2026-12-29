@@ -6,6 +6,7 @@
 const { InputError } = require('./lib');
 const { templateMonthAmount } = require('./financeRules');
 const C = require('./financeCards');
+const FC = require('./financeForeignCards');
 
 const st = (doc, key) => doc?.[key]?.state || {};
 const cents = (n) => Math.round(Number(n) * 100);
@@ -136,6 +137,7 @@ function templateView(t) {
       : undefined,
     dueDay: t.dueDayOfMonth,
     chargedToCardId: t.creditCardId,
+    foreignCardId: t.paidFromWallet,
     paysCardId: t.paysCardId,
     perLesson: t.lessons ? true : undefined,
     currency: t.currency,
@@ -185,12 +187,21 @@ function syncFuture(data, t, fromKey) {
       nativePlannedAmount: t.currency ? t.nativePlannedAmount : undefined,
       creditCardId: t.creditCardId,
       paysCardId: t.paysCardId,
+      paidFromWallet: e.actualAmount ? e.paidFromWallet : t.paidFromWallet,
+      currency: e.nativePaidAmount !== undefined ? e.currency : t.currency,
     });
-    for (const k of ['creditCardId', 'paysCardId', 'subcategoryId', 'dueDayOfMonth', 'nativePlannedAmount']) if (e[k] === undefined) delete e[k];
+    for (const k of ['paidFromWallet', 'currency', 'creditCardId', 'paysCardId', 'subcategoryId', 'dueDayOfMonth', 'nativePlannedAmount']) if (e[k] === undefined) delete e[k];
     changed++;
     return true;
   });
   return { entriesUpdated: changed, entriesRemoved: removed };
+}
+
+/** The card in another currency a recurring payment is charged to, if one was given. */
+function foreignCard(data, id, chargedToCardId, paysCardId) {
+  if (!id) return undefined;
+  if (chargedToCardId || paysCardId) throw new InputError('a payment is charged to one card: give foreignCardId alone');
+  return FC.findCard(data, id);
 }
 
 function checkCards(data, chargedToCardId, paysCardId) {
@@ -198,7 +209,12 @@ function checkCards(data, chargedToCardId, paysCardId) {
   if (chargedToCardId && paysCardId) throw new InputError('a bill is either charged to a card or pays a card\'s fatura, not both');
 }
 
-function addRecurring(data, { name, amountBRL, categoryId, subcategoryId, months, years, dueDay, comment, currency, nativeAmount, chargedToCardId, paysCardId }) {
+function addRecurring(data, { name, amountBRL, categoryId, subcategoryId, months, years, dueDay, comment, currency, nativeAmount, chargedToCardId, paysCardId, foreignCardId, firstEntryId }) {
+  const card = foreignCard(data, foreignCardId, chargedToCardId, paysCardId);
+  if (card && currency && currency !== card.currency) throw new InputError(`${card.name} is in ${card.currency}`);
+  currency = card?.currency ?? currency;
+  const first = firstEntryId && entriesState(data).entries.find((e) => e.id === firstEntryId);
+  if (firstEntryId && (!first || first.templateId || first.installmentPlanId)) throw new InputError('firstEntryId must be an entry that does not repeat yet');
   checkCards(data, chargedToCardId, paysCardId);
   checkCategory(data, categoryId, subcategoryId);
   if (!(amountBRL > 0)) throw new InputError('amountBRL must be more than zero');
@@ -216,11 +232,17 @@ function addRecurring(data, { name, amountBRL, categoryId, subcategoryId, months
     comment: comment?.trim(),
     creditCardId: chargedToCardId,
     paysCardId,
+    paidFromWallet: card?.id,
     currency,
     nativePlannedAmount: currency ? cents(nativeAmount) : undefined,
   });
   t.recurringMonths = months || [];
   t.recurringYears = years || [];
+  if (first) {
+    first.templateId = t.id;
+    // Opening an earlier month of the year must not create a bill there.
+    if (first.month > 1) t.skippedMonths = { [first.year]: Array.from({ length: first.month - 1 }, (_, i) => i + 1) };
+  }
   templatesState(data).templates.push(t);
   return { added: templateView(t), note: 'Finança creates each month\'s entry from it when that month is opened.' };
 }
@@ -255,6 +277,16 @@ function updateRecurring(data, input, today) {
       else delete t[k];
     }
   }
+  if (input.foreignCardId) {
+    const card = foreignCard(data, input.foreignCardId, input.chargedToCardId, input.paysCardId ?? t.paysCardId);
+    if (t.lessons) throw new InputError(`"${t.name}" is paid per lesson: it cannot be charged to ${card.name}`);
+    if (t.currency && t.currency !== card.currency) throw new InputError(`"${t.name}" is in ${t.currency}, and ${card.name} is in ${card.currency}`);
+    if (input.nativeAmount === undefined && !t.nativePlannedAmount) throw new InputError(`give nativeAmount, the ${card.currency} charged per month`);
+    Object.assign(t, { paidFromWallet: card.id, currency: card.currency });
+    delete t.creditCardId;
+  } else if (input.foreignCardId === null && t.paidFromWallet) {
+    for (const k of ['paidFromWallet', 'currency', 'nativePlannedAmount']) delete t[k]; // in reais from the account again
+  } else if (input.chargedToCardId && t.paidFromWallet) throw new InputError(`"${t.name}" is charged to a card in another currency: clear foreignCardId first`);
   if (input.months) t.recurringMonths = [...input.months].sort((a, b) => a - b);
   if (input.months) delete t.recurringMonthsByYear;
   if (input.years) t.recurringYears = [...input.years].sort();

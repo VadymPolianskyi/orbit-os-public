@@ -35,8 +35,10 @@ export interface SpendingTemplate {
   // Paid in another currency (a debt owed in dollars): every generated entry
   // carries it, and PayModal asks for the foreign amount too. plannedAmount /
   // monthlyAmounts stay BRL — they're what the month's budget has to answer for.
-  currency?: 'USD' | 'EUR' | 'GBP';
+  currency?: import('../utils/fxRates').ForeignCurrency;
   nativePlannedAmount?: number; // minor units of `currency` per month (US$1.000 = 100000)
+  /** Charged to this card in another currency (ForeignWallet id): its entries are out of Resto and add to the card's debt once paid. */
+  paidFromWallet?: string;
   /** Paid per lesson (personal trainer): the month's amount is counted from the people's weekdays × the rate. See selectors/lessonSelectors.ts. */
   lessons?: LessonSchedule;
   /** A payment made once or a few times (IPVA, cotas), not every month. Unset: guessed from its months (see isOneTimeTemplate). */

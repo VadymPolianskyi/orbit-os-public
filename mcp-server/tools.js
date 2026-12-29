@@ -865,20 +865,25 @@ function buildServer({ backends, person, scopes, people, uploads }) {
       description:
         'Records a payment toward a planned entry (default: what is left of it). Partial payments add up; it closes when the total reaches the plan, or with complete. ' +
         'fromCaixinhas: how much of it came out of which caixinha. paidWith card / wallet: the whole bill was paid on a credit card (in installments) or from a person\'s wallet. ' +
-        'extraToNextFaturas: a card fatura paid above its amount, the extra comes off the card\'s next faturas (adiantado). A USD bill (e.g. Loan) also needs nativeAmount, the dollars sent.',
+        'extraToNextFaturas: a card fatura paid above its amount, the extra comes off the card\'s next faturas (adiantado). A USD bill (e.g. Loan) also needs nativeAmount, the dollars sent. A bill connected to a card in another currency is charged to that card by default; paidWith account pays it from the account.',
       inputSchema: {
         entryId: z.string(),
         amountBRL: brl.optional(),
         date: ymd.optional().describe('When the money left, default today'),
         complete: z.boolean().optional().describe('Close it even if the total is below the plan'),
         nativeAmount: z.number().positive().optional(),
+        foreignCardId: z.string().optional().describe('Paid with this card in another currency (finance_foreign_cards): the whole bill, adds to its debt. nativeAmount in its currency; not needed when the bill is already connected to it'),
         fromCaixinhas: z.array(z.object({ caixinhaId: z.string(), amountBRL: brl })).max(10).optional(),
         extraToNextFaturas: z.boolean().optional(),
         ...paySource(people),
       },
       annotations: WRITE,
     },
-    async (a) => financeWrite((data) => fwr.payEntry(data, { ...a, date: a.date || today() }, ctx()))
+    async (a) => {
+      // Only a bill charged to a card in another currency without its reais needs the rate.
+      const rates = a.amountBRL === undefined ? await backends.market.currencyRates(['UAH', 'USD', 'EUR', 'GBP']) : null;
+      return financeWrite((data) => fwr.payEntry(data, { ...a, date: a.date || today() }, { ...ctx(), rates }));
+    }
   );
   tool(
     'finance_unpay_entry',
@@ -1143,7 +1148,7 @@ function buildServer({ backends, person, scopes, people, uploads }) {
     {
       title: 'Finança: add a recurring bill',
       description: 'A planned payment that repeats (rent, school, a debt installment): Finança creates its entry in each month. months 1-12 (empty: every month), years (empty: every year). A USD/EUR/GBP bill also takes nativeAmount per month.',
-      inputSchema: { name: z.string().min(1).max(200), amountBRL: brl, categoryId: z.string(), subcategoryId: z.string().optional(), months: z.array(z.number().int().min(1).max(12)).max(12).optional(), years: z.array(z.number().int().min(2000).max(2100)).max(20).optional(), dueDay: z.number().int().min(1).max(31).optional(), comment: z.string().max(1000).optional(), currency: z.enum(['USD', 'EUR', 'GBP']).optional(), nativeAmount: money.optional(), chargedToCardId: z.string().optional().describe('A subscription charged to this credit card'), paysCardId: z.string().optional().describe('This bill is the fatura of this card') },
+      inputSchema: { name: z.string().min(1).max(200), amountBRL: brl, categoryId: z.string(), subcategoryId: z.string().optional(), months: z.array(z.number().int().min(1).max(12)).max(12).optional(), years: z.array(z.number().int().min(2000).max(2100)).max(20).optional(), dueDay: z.number().int().min(1).max(31).optional(), comment: z.string().max(1000).optional(), currency: z.enum(['USD', 'EUR', 'GBP', 'UAH']).optional(), nativeAmount: money.optional(), foreignCardId: z.string().optional().describe('Charged to this card in another currency (finance_foreign_cards): needs nativeAmount, in the card\'s currency'), firstEntryId: z.string().optional().describe('A spending already logged that is the first month of it (e.g. a subscription on the card)'), chargedToCardId: z.string().optional().describe('A subscription charged to this credit card'), paysCardId: z.string().optional().describe('This bill is the fatura of this card') },
       annotations: WRITE,
     },
     async (a) => financeWrite((data) => fm.addRecurring(data, a))
@@ -1170,6 +1175,7 @@ function buildServer({ backends, person, scopes, people, uploads }) {
         unskipMonths: z.array(ym).max(24).optional(),
         months: z.array(z.number().int().min(1).max(12)).max(12).optional(),
         years: z.array(z.number().int().min(2000).max(2100)).max(20).optional(),
+        foreignCardId: z.string().nullable().optional().describe('Connect it to this card in another currency (finance_foreign_cards), with nativeAmount; null = back to reais from the account'),
         chargedToCardId: z.string().nullable().optional().describe('The credit card it is charged to'),
         paysCardId: z.string().nullable().optional().describe('The card whose fatura it is'),
       },

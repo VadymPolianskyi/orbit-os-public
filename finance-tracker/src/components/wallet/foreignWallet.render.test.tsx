@@ -8,6 +8,11 @@ import { useCategoryStore } from '../../store/categoryStore';
 import { useForeignWalletStore } from '../../store/foreignWalletStore';
 import { saveForeignMove, saveForeignWallet } from '../../store/foreignWalletActions';
 import { QuickExpenseForm } from '../dashboard/QuickExpenseForm';
+import { PayModal } from '../budget/PayModal';
+import { EntryForm } from '../budget/EntryForm';
+import { useTemplateStore } from '../../store/templateStore';
+import { countableEntries } from '../../selectors/monthSelectors';
+import { walletRemainders } from '../../selectors/walletSelectors';
 import { FINANCE_SYNC_KEYS } from '../../sync/appSync';
 import { getTodayISO } from '../../utils/dateUtils';
 import { Wallet } from '../../pages/Wallet';
@@ -24,6 +29,7 @@ beforeEach(() => {
   useFinancialStore.setState({ entries: [], walletEarnings: [] });
   useCategoryStore.setState({ categories: [{ id: 'fun', name: 'Fun', color: '#000' }], subcategories: [], categoryLimits: [] });
   useForeignWalletStore.setState({ wallets: [] });
+  useTemplateStore.setState({ templates: [] });
 });
 
 function render(el: React.ReactElement) {
@@ -36,6 +42,11 @@ function render(el: React.ReactElement) {
 const click = (text: string) => {
   const b = [...document.body.querySelectorAll('button')].filter((x) => x.textContent?.trim() === text).at(-1);
   if (!b) throw new Error(`no button "${text}"`);
+  act(() => b.click());
+};
+const press = (label: string) => {
+  const b = [...document.body.querySelectorAll('button')].find((x) => x.getAttribute('aria-label') === label);
+  if (!b) throw new Error(`no button labelled "${label}"`);
   act(() => b.click());
 };
 function type(label: string, value: string) {
@@ -104,6 +115,110 @@ describe('a hryvnia credit card on Wallets', () => {
     click('Save');
     expect(entries()).toHaveLength(1);
     expect(entries()[0]).toMatchObject({ nativePaidAmount: 70_000, actualAmount: 8_400, plannedAmount: 8_400, paidFromWallet: card().id });
+  });
+
+  it('money from elsewhere can be corrected', () => {
+    localStorage.setItem('finance:wallet-person', addCard());
+    useForeignWalletStore.getState().addTopUp(card().id, { date: getTodayISO(), amount: 109_639, note: 'From Wise' });
+    render(<Wallet />);
+    press('Edit payment');
+    type('Amount in ₴', '2000');
+    click('Save');
+    expect(card().topUps).toEqual([{ id: expect.any(String), date: getTodayISO(), amount: 200_000, note: 'From Wise' }]);
+    expect(entries()).toEqual([]);
+  });
+
+  it('a spend takes a subcategory, and changing the category clears it', () => {
+    useCategoryStore.setState({ categories: [{ id: 'fun', name: 'Fun', color: '#000' }, { id: 'home', name: 'Home', color: '#000' }], subcategories: [{ id: 'tv', categoryId: 'fun', name: 'TV' }] });
+    localStorage.setItem('finance:wallet-person', addCard());
+    render(<Wallet />);
+    click('Spend');
+    type('Amount in ₴', '500');
+    type('Category', 'fun');
+    type('Subcategory', 'tv');
+    type('What for', 'Netflix');
+    click('Save');
+    expect(entries()[0]).toMatchObject({ categoryId: 'fun', subcategoryId: 'tv' });
+    expect(text()).toContain('Fun › TV');
+    press('Edit spend');
+    type('Category', 'home');
+    click('Save');
+    expect(entries()[0].categoryId).toBe('home');
+    expect(entries()[0].subcategoryId).toBeUndefined();
+  });
+
+  it('a logged spend can repeat every month, without a second one in its own month', () => {
+    localStorage.setItem('finance:wallet-person', addCard());
+    saveForeignMove(card(), { kind: 'spend', native: 30_000, brl: 3_781, date: getTodayISO(), name: 'Platinum', categoryId: 'fun' });
+    render(<Wallet />);
+    press('Repeat Platinum every month');
+    expect(useTemplateStore.getState().templates[0]).toMatchObject({ name: 'Platinum', paidFromWallet: card().id, currency: 'UAH', nativePlannedAmount: 30_000 });
+    expect(entries()).toHaveLength(1);
+    const [y, m] = getTodayISO().split('-').map(Number);
+    const next = m === 12 ? { y: y + 1, m: 1 } : { y, m: m + 1 };
+    act(() => useFinancialStore.getState().generateFromTemplates(next.y, next.m, useTemplateStore.getState().getTemplatesForMonth(next.y, next.m)));
+    const bill = entries()[1];
+    expect(bill).toMatchObject({ isPaid: false, paidFromWallet: card().id, nativePlannedAmount: 30_000 });
+    // Planned on the card: not money out of the account, and not owed yet.
+    expect(countableEntries(entries())).toEqual([]);
+    expect(text()).toContain('You owe₴ 10.300,00');
+    // Editing the recurring payment never drops the spend already made.
+    act(() => useTemplateStore.getState().updateTemplate(bill.templateId!, { recurringMonths: [next.m] }));
+    expect(entries()).toHaveLength(2);
+  });
+
+  it('a connected payment is charged to the card when paid, and stays on it when un-paid', () => {
+    localStorage.setItem('finance:wallet-person', addCard());
+    useTemplateStore.setState({ templates: [{ id: 't1', name: 'Phone', categoryId: 'fun', plannedAmount: 2_400, isRecurring: true, recurringMonths: [], recurringYears: [] }] });
+    render(<Wallet />);
+    click('Connect a payment');
+    type('Recurring payment', 't1');
+    click('Connect');
+    expect(useTemplateStore.getState().templates[0]).toMatchObject({ paidFromWallet: card().id, currency: 'UAH', nativePlannedAmount: 20_000 });
+    click('Mark paid');
+    click('Confirm paid');
+    expect(entries()).toHaveLength(1);
+    expect(entries()[0]).toMatchObject({ isPaid: true, paidFromWallet: card().id, nativePaidAmount: 20_000, actualAmount: 2_400 });
+    expect(text()).toContain('You owe₴ 10.200,00');
+    // Correcting it keeps the month and plan it was planned with.
+    press('Edit spend');
+    type('Amount in ₴', '300');
+    type('In reais', '36');
+    click('Save');
+    expect(entries()[0]).toMatchObject({ plannedAmount: 2_400, actualAmount: 3_600, nativePaidAmount: 30_000 });
+    act(() => useFinancialStore.getState().togglePaid(entries()[0].id));
+    expect(entries()[0]).toMatchObject({ isPaid: false, paidFromWallet: card().id, currency: 'UAH' });
+    press('Disconnect Phone from the card');
+    expect(entries()[0].paidFromWallet).toBeUndefined();
+    expect(entries()[0].currency).toBeUndefined();
+  });
+
+  it('any planned bill can be paid with the card, and goes back to reais when un-paid', () => {
+    addCard();
+    const [year, month] = getTodayISO().split('-').map(Number);
+    const id = useFinancialStore.getState().addEntry({ year, month, categoryId: 'fun', name: 'Gift', plannedAmount: 12_000, isPaid: false });
+    render(<PayModal entry={entries()[0]} onConfirm={() => {}} onReset={() => {}} onClose={() => {}} />);
+    act(() => {
+      const el = document.querySelector<HTMLSelectElement>('#pay-from')!;
+      el.value = card().id;
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    click('Confirm paid');
+    expect(entries()[0]).toMatchObject({ paidFromWallet: card().id, currency: 'UAH', nativePaidAmount: 100_000, actualAmount: 12_000 });
+    act(() => useFinancialStore.getState().resetPayment(id));
+    expect(entries()[0].paidFromWallet).toBeUndefined();
+    expect(entries()[0].currency).toBeUndefined();
+  });
+
+  it('an unpaid bill on the card keeps its normal form and does not explain a payment', () => {
+    addCard();
+    const base = { year: 2026, month: 12, categoryId: 'fun', plannedAmount: 5_000 };
+    const pay = { ...base, id: 'p', name: 'Pay', isPaid: true, paidDate: '2026-12-01', walletTransferTo: card().id };
+    const bill = { ...base, id: 'b', name: 'Bill', isPaid: false, paidFromWallet: card().id };
+    expect(walletRemainders([pay, bill]).get('p')).toBe(5_000);
+    expect(walletRemainders([pay, { ...bill, isPaid: true }]).get('p')).toBe(0);
+    render(<EntryForm year={2026} month={12} entry={bill} onSave={() => {}} onClose={() => {}} />);
+    expect(text()).not.toContain('Amount in ₴');
   });
 
   it('syncs with the rest of the household data', () => {

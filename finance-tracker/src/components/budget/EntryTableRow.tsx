@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { CheckCircle2, Circle, CircleDot, Pencil, Trash2, AlertCircle, ArrowRightCircle } from 'lucide-react';
 import type { MonthlyEntry } from '../../types';
+import { foreignWalletIdOf } from '../../selectors/walletSelectors';
+import { walletLabel } from '../../store/foreignWalletStore';
 import { formatBRL } from '../../utils/formatters';
 import { useCategoryStore } from '../../store/categoryStore';
 import { useFinancialStore } from '../../store/financialStore';
@@ -120,6 +122,9 @@ export function EntryTableRow({ entry, showCategory = false, fromCaixinha = 0 }:
             )}
             {entry.creditCardId && !entry.linkedCreditCardId && (
               <span className="flex-shrink-0 text-xs text-violet-500 dark:text-violet-400" title={t('budgetA.row.cardTitle')}>💳</span>
+            )}
+            {foreignWalletIdOf(entry) && (
+              <span className="text-xs px-1.5 py-0.5 rounded-full bg-cyan-50 dark:bg-cyan-400/10 text-cyan-800 dark:text-cyan-300 font-medium flex-shrink-0">💳 {walletLabel(foreignWalletIdOf(entry)!)}</span>
             )}
             {entry.linkedCreditCardId && (
               <span className="flex-shrink-0 text-xs font-medium text-violet-600 dark:text-violet-400 bg-violet-50 dark:bg-violet-400/10 px-1 rounded" title={t('budgetA.row.billTitle')}>{t('budgetA.row.bill')}</span>
