@@ -189,26 +189,43 @@ export interface InstallmentsDue {
   fromPurchases: number;
 }
 
+export interface InstallmentDue {
+  entry: MonthlyEntry;
+  /** What is left of the parcela after estornos. */
+  amount: number;
+  /** Its purchase was logged in Gastos avulsos. */
+  fromPurchase: boolean;
+}
+
 /**
  * Card parcelas landing on a month's faturas — what earlier parcelado
  * purchases cost this month, as opposed to what was bought this month.
  */
-export function installmentsDueInMonth(
+export function installmentsDueEntries(
   entries: MonthlyEntry[],
   year: number,
   month: number,
   /** What estornos cancel of each parcela (caixinhaSelectors.coveredByRefunds). */
   covered: Map<string, number> = new Map(),
-): InstallmentsDue {
+): InstallmentDue[] {
   const purchasePlans = new Set(entries.map((e) => e.purchaseInstallmentPlanId).filter(Boolean));
+  return entries
+    .filter((e) => e.year === year && e.month === month && e.installmentPlanId && e.creditCardId)
+    .map((entry) => ({
+      entry,
+      amount: entry.plannedAmount - (covered.get(entry.id) ?? 0),
+      fromPurchase: purchasePlans.has(entry.installmentPlanId),
+    }))
+    .filter((d) => d.amount > 0);
+}
+
+/** installmentsDueEntries, added up. */
+export function installmentsDueInMonth(...args: Parameters<typeof installmentsDueEntries>): InstallmentsDue {
   const out: InstallmentsDue = { total: 0, count: 0, fromPurchases: 0 };
-  for (const e of entries) {
-    if (e.year !== year || e.month !== month || !e.installmentPlanId || !e.creditCardId) continue;
-    const amount = e.plannedAmount - (covered.get(e.id) ?? 0);
-    if (amount <= 0) continue;
-    out.total += amount;
+  for (const d of installmentsDueEntries(...args)) {
+    out.total += d.amount;
     out.count += 1;
-    if (purchasePlans.has(e.installmentPlanId)) out.fromPurchases += amount;
+    if (d.fromPurchase) out.fromPurchases += d.amount;
   }
   return out;
 }

@@ -1172,6 +1172,13 @@ day it was bought) and **Parcelas nas faturas do mês** (every card installment 
 what earlier purchases cost now). Análise adds a year-wide stacked "À vista vs. cartão, por mês"
 chart (`PaymentMethodChart.tsx`, colours in `paymentMethodColors.ts`).
 
+**Figures open their transactions** — every number at the top of the page (the three of
+`AvulsoBudgetStrip` and the four summary cards) is a button that opens `SpendingFigureModal` with what
+it is made of, each lançamento editable there. `figureSections()` (`selectors/spendingFigures.ts`)
+builds the lines from the same selectors as the number, and its test checks they always add up to it:
+change how a figure is counted and change it there too. "Sobrou para avulsos" lists salary − planned −
+savings − caixinhas. "Não rastreado" opens only when it is above 0.
+
 **Search** — the Transações list has a search box (name + comment, every word,
 accent-insensitive via `normalizeName`). While it's non-empty it searches ad-hoc
 expenses across **all** months, not just the selected one, and shows the match count
