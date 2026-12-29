@@ -7,7 +7,8 @@
 // like sync-server. They then see a consent page and decide whether ChatGPT may also make
 // changes (scope `write`) or only read (`read`).
 const { randomToken } = require('./oauthStore');
-const { InvalidGrantError, InvalidTokenError } = require('@modelcontextprotocol/sdk/server/auth/errors.js');
+const { isAllowedRedirect } = require('./redirectPolicy');
+const { InvalidClientMetadataError, InvalidGrantError, InvalidTokenError, TemporarilyUnavailableError } = require('@modelcontextprotocol/sdk/server/auth/errors.js');
 
 const CODE_TTL = 5 * 60 * 1000;
 const PENDING_TTL = 10 * 60 * 1000;
@@ -16,7 +17,7 @@ const REFRESH_TTL = 60 * 24 * 60 * 60 * 1000; // 60 days; rotated on every use
 
 const SCOPES = ['read', 'write'];
 
-function createProvider({ store, identify, renderConsent }) {
+function createProvider({ store, identify, renderConsent, redirectHosts }) {
   function issueTokens({ clientId, person, scopes, grantId, resource }) {
     const access = randomToken();
     const refresh = randomToken();
@@ -35,12 +36,18 @@ function createProvider({ store, identify, renderConsent }) {
   return {
     clientsStore: {
       getClient: (id) => store.getClient(id),
-      registerClient: (client) =>
-        store.saveClient({
+      registerClient: (client) => {
+        if (!client.redirect_uris?.length || !client.redirect_uris.every((u) => isAllowedRedirect(u, redirectHosts))) {
+          throw new InvalidClientMetadataError('redirect_uris: this app is not on the list of clients Orbit accepts (OAUTH_REDIRECT_HOSTS)');
+        }
+        const saved = store.saveClient({
           ...client,
           client_id: `orbit-${randomToken(12)}`,
           client_id_issued_at: Math.floor(Date.now() / 1000),
-        }),
+        });
+        if (!saved) throw new TemporarilyUnavailableError('too many registered clients');
+        return saved;
+      },
     },
 
     // Called by the SDK's /authorize handler once client, redirect_uri and PKCE params
@@ -49,6 +56,11 @@ function createProvider({ store, identify, renderConsent }) {
       const person = identify(res.req);
       if (!person) {
         res.status(403).type('text').send('Sign in to Orbit first.');
+        return;
+      }
+      // Checked again here: a client registered before the rule existed must not get through.
+      if (!isAllowedRedirect(params.redirectUri, redirectHosts)) {
+        res.status(400).type('text').send('This app is not allowed to connect to Orbit.');
         return;
       }
       const pendingId = randomToken();
@@ -66,9 +78,19 @@ function createProvider({ store, identify, renderConsent }) {
       );
       res
         .status(200)
-        .set('Cache-Control', 'no-store')
+        .set({
+          'Cache-Control': 'no-store',
+          // The page has no scripts, so none may run. No form-action: browsers apply it to the
+          // redirects after the form too, which go on to the client's own sites.
+          'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'",
+        })
         .type('html')
-        .send(renderConsent({ pendingId, person, clientName: client.client_name || 'An MCP client' }));
+        .send(renderConsent({
+          pendingId,
+          person,
+          clientName: (client.client_name || 'An MCP client').slice(0, 80),
+          destination: new URL(params.redirectUri).host,
+        }));
     },
 
     /** The consent form's answer: returns where to send the browser. */

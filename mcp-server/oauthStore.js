@@ -11,7 +11,10 @@ const crypto = require('crypto');
 const hash = (value) => crypto.createHash('sha256').update(String(value)).digest('hex');
 const randomToken = (bytes = 32) => crypto.randomBytes(bytes).toString('base64url');
 
-function createOAuthStore(dataDir, { now = () => Date.now() } = {}) {
+const MAX_CLIENTS = 200;
+const CLIENT_GRACE_MS = 24 * 60 * 60 * 1000;
+
+function createOAuthStore(dataDir, { now = () => Date.now(), maxClients = MAX_CLIENTS } = {}) {
   const file = path.join(dataDir, 'oauth.json');
   let state = { clients: {}, pending: {}, codes: {}, access: {}, refresh: {} };
   try {
@@ -35,6 +38,20 @@ function createOAuthStore(dataDir, { now = () => Date.now() } = {}) {
     }
   }
 
+  // Anyone may register a client, so the list is capped. Over the cap, the oldest ones that
+  // hold no live token or sign-in make room; one registered in the last day is never dropped.
+  function makeRoomForClient() {
+    const all = Object.values(state.clients);
+    if (all.length < maxClients) return true;
+    prune();
+    const used = new Set(['pending', 'codes', 'access', 'refresh'].flatMap((kind) => Object.values(state[kind]).map((v) => v.clientId)));
+    const idle = all
+      .filter((c) => !used.has(c.client_id) && (c.client_id_issued_at || 0) * 1000 <= now() - CLIENT_GRACE_MS)
+      .sort((a, b) => (a.client_id_issued_at || 0) - (b.client_id_issued_at || 0));
+    for (const c of idle.slice(0, all.length - maxClients + 1)) delete state.clients[c.client_id];
+    return Object.keys(state.clients).length < maxClients;
+  }
+
   function put(kind, key, value, ttlMs) {
     prune();
     state[kind][key] = { ...value, expiresAt: now() + ttlMs };
@@ -42,14 +59,14 @@ function createOAuthStore(dataDir, { now = () => Date.now() } = {}) {
   }
 
   function get(kind, key) {
-    const v = state[kind][key];
+    const v = Object.hasOwn(state[kind], key) ? state[kind][key] : null; // never "constructor" & co.
     if (!v || v.expiresAt <= now()) return null;
     return v;
   }
 
   function take(kind, key) {
     const v = get(kind, key);
-    if (state[kind][key]) {
+    if (Object.hasOwn(state[kind], key)) {
       delete state[kind][key];
       save();
     }
@@ -57,8 +74,10 @@ function createOAuthStore(dataDir, { now = () => Date.now() } = {}) {
   }
 
   return {
-    getClient: (id) => state.clients[id],
+    getClient: (id) => (Object.hasOwn(state.clients, id) ? state.clients[id] : undefined),
+    /** Returns null when the list is full. */
     saveClient(client) {
+      if (!makeRoomForClient()) return null;
       state.clients[client.client_id] = client;
       save();
       return client;

@@ -23,6 +23,8 @@ const { createProvider, SCOPES } = require('./provider');
 const { createBackends } = require('./backends');
 const { buildServer, today } = require('./tools');
 const { renderConsent } = require('./consent');
+const { parseHosts } = require('./redirectPolicy');
+const { isLocalRequest } = require('./localRequest');
 const { createTickets } = require('./uploadTickets');
 const { addFiles } = require('./financeProjects');
 const { MAX_BYTES } = require('./fetchFile');
@@ -36,6 +38,7 @@ function createApp({
   people,
   trustedProxies = ['127.0.0.1', '::1'],
   devUser = null,
+  redirectHosts,
   backends,
 }) {
   if (!people.length) throw new Error('no people configured (ORBIT_PEOPLE)');
@@ -51,14 +54,14 @@ function createApp({
     if (!trusted.has(ip)) return null;
     const person = findPerson(people, req.get('remote-user'), req.get('remote-email'));
     if (person) return person;
-    if (devUser && (ip === '127.0.0.1' || ip === '::1')) {
+    if (devUser && isLocalRequest(req)) {
       return findPerson(people, req.get('x-orbit-dev-user')) || people.find((p) => p.id === devUser);
     }
     return null;
   }
 
   const store = createOAuthStore(dataDir);
-  const provider = createProvider({ store, identify, renderConsent });
+  const provider = createProvider({ store, identify, renderConsent, redirectHosts });
 
   const app = express();
   app.disable('x-powered-by');
@@ -157,6 +160,7 @@ function configFromEnv(env = process.env) {
     people,
     trustedProxies: (env.TRUSTED_PROXIES || '127.0.0.1,::1').split(',').map((s) => s.trim()).filter(Boolean),
     devUser: env.DEV_USER || null,
+    redirectHosts: parseHosts(env.OAUTH_REDIRECT_HOSTS),
     backends: createBackends({
       syncUrl: env.SYNC_URL || 'http://127.0.0.1:8749',
       saudeUrl: env.SAUDE_URL || 'http://127.0.0.1:8748',

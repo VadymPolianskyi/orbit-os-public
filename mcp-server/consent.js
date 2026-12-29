@@ -3,7 +3,8 @@ const TEXT = {
   en: {
     title: 'Connect to Orbit',
     lead: (client, name) => `<b>${client}</b> wants to access Orbit as <b>${name}</b>.`,
-    reads: 'It will be able to read Finança, Investments, your Fitness and Goals, Saúde and Events.',
+    reads: 'It will be able to read Finança, Investments, Saúde, Events, and the Fitness and Goals of everyone in the household.',
+    goesTo: (host) => `Access goes to <b>${host}</b>. If you did not just start this yourself, press Cancel.`,
     write: 'Also allow it to make changes: log a spending, food or weight, mark habits and tasks.',
     allow: 'Allow',
     deny: 'Cancel',
@@ -11,7 +12,8 @@ const TEXT = {
   pt: {
     title: 'Conectar ao Orbit',
     lead: (client, name) => `<b>${client}</b> quer acessar o Orbit como <b>${name}</b>.`,
-    reads: 'Poderá ler Finança, Investimentos, seu Fitness e Metas, Saúde e Eventos.',
+    reads: 'Poderá ler Finança, Investimentos, Saúde, Eventos, e o Fitness e as Metas de todos da casa.',
+    goesTo: (host) => `O acesso vai para <b>${host}</b>. Se não foi você que começou isto agora, toque em Cancelar.`,
     write: 'Permitir também fazer alterações: registrar gastos, refeições ou peso, marcar hábitos e tarefas.',
     allow: 'Permitir',
     deny: 'Cancelar',
@@ -21,7 +23,7 @@ const TEXT = {
 const escape = (s) =>
   String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
-function renderConsent({ pendingId, person, clientName }) {
+function renderConsent({ pendingId, person, clientName, destination }) {
   const t = TEXT[person.lang] || TEXT.en;
   return `<!doctype html>
 <html lang="${person.lang === 'pt' ? 'pt-BR' : 'en'}">
@@ -46,6 +48,7 @@ function renderConsent({ pendingId, person, clientName }) {
 <form class="card" method="post" action="/oauth/consent">
   <h1>${t.title}</h1>
   <p>${t.lead(escape(clientName), escape(person.name))}</p>
+  <p>${t.goesTo(escape(destination))}</p>
   <p>${t.reads}</p>
   <label><input type="checkbox" name="write" checked> <span>${t.write}</span></label>
   <input type="hidden" name="pending" value="${escape(pendingId)}">

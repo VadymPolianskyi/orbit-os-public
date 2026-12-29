@@ -19,7 +19,8 @@ npm test       # vitest + supertest; fake backends, no ports
 | `server.js` | Express app: SDK `mcpAuthRouter` (metadata, `/register`, `/authorize`, `/token`, `/revoke`), `POST /oauth/consent`, `POST /mcp` (stateless Streamable HTTP, JSON responses, Bearer) |
 | `provider.js` | The SDK `OAuthServerProvider`: who signs in, consent, codes, token rotation |
 | `oauthStore.js` | `DATA_DIR/oauth.json` (gitignored; `/opt/orbit/data/mcp` in production): clients, pending consents, codes, tokens, **codes and tokens as SHA-256 hashes only** |
-| `consent.js` | The consent page (EN / PT by the person's `ORBIT_PEOPLE` language) |
+| `redirectPolicy.js` | Which apps may connect: exact https hosts (ChatGPT, Claude; `OAUTH_REDIRECT_HOSTS` replaces the list) and loopback. **Registration is open to anyone and the client's name is whatever it says**, so this list is what stops a stranger's "ChatGPT" from receiving the token |
+| `consent.js` | The consent page (EN / PT by the person's `ORBIT_PEOPLE` language); names the host the access goes to |
 | `backends.js` | sync-server, saude-api, events-api clients; `updateDoc` = read → change → `PUT` with `baseRev`, re-applied on 409 `stale`, **never `force`** |
 | `data.js` | Pure functions: every tool's answer, and the write mutations |
 | `fitnessWrites.js` | Edit / delete food, log / edit / delete workouts, `checkFood` (calories vs grams × per-100 g and vs 4P+4C+9F) |
@@ -49,7 +50,8 @@ npm test       # vitest + supertest; fake backends, no ports
 
 ## Sign-in flow
 1. ChatGPT reads `/.well-known/oauth-protected-resource/mcp` (from the 401 on `/mcp`), then
-   `/.well-known/oauth-authorization-server`, registers itself at `/register` (RFC 7591).
+   `/.well-known/oauth-authorization-server`, registers itself at `/register` (RFC 7591;
+   refused unless every redirect address passes `redirectPolicy.js`; at most 200 clients are kept).
 2. The person's browser opens `/authorize`. In Caddy, **only `/authorize` and `/oauth/consent`
    are behind tinyauth**, so the person arrives as `Remote-User` / `Remote-Email` (believed only
    from `TRUSTED_PROXIES`, same rule as sync-server; `DEV_USER` on loopback in dev).

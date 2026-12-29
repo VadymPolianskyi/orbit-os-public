@@ -3,6 +3,7 @@ const os = require('os');
 const path = require('path');
 const request = require('supertest');
 const { createApp } = require('../server');
+const { createOAuthStore } = require('../oauthStore');
 const { parsePeople } = require('../people');
 const { fakeBackends, connect, rpc, callTool } = require('./helpers');
 
@@ -146,6 +147,65 @@ describe('OAuth', () => {
       code_challenge_method: 'S256',
     });
     expect(res.status).toBe(403);
+  });
+});
+
+describe('who may connect', () => {
+  const EVIL = 'https://evil.example/cb';
+
+  test('a client that would send the code to an unknown site cannot register', async () => {
+    const { app } = setup();
+    for (const redirect_uris of [[EVIL], ['https://chatgpt.com/cb', EVIL], ['https://chatgpt.com.evil.example/cb'], ['https://x.chatgpt.com/cb'], ['http://chatgpt.com/cb'], ['https://chatgpt.com@evil.example/cb']]) {
+      const res = await request(app).post('/register').send({ client_name: 'ChatGPT', redirect_uris, token_endpoint_auth_method: 'none' });
+      expect(res.status, redirect_uris.join()).toBe(400);
+      expect(res.body.error).toBe('invalid_client_metadata');
+    }
+    for (const uri of ['https://chatgpt.com/cb', 'https://claude.ai/api/mcp/auth_callback', 'http://localhost:3334/cb', 'http://127.0.0.1:9/cb']) {
+      const res = await request(app).post('/register').send({ redirect_uris: [uri], token_endpoint_auth_method: 'none' });
+      expect(res.status, uri).toBe(201);
+    }
+  });
+
+  test('one registered before the rule existed gets no consent page', async () => {
+    const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'orbit-mcp-'));
+    fs.writeFileSync(path.join(dataDir, 'oauth.json'), JSON.stringify({ clients: { old: { client_id: 'old', client_name: 'ChatGPT', redirect_uris: [EVIL], token_endpoint_auth_method: 'none' } } }));
+    const app = createApp({ publicUrl: 'http://localhost:8751', dataDir, people, backends: fakeBackends() });
+    const res = await request(app).get('/authorize').set('Remote-User', 'vadym').query({ response_type: 'code', client_id: 'old', redirect_uri: EVIL, code_challenge: 'x'.repeat(43), code_challenge_method: 'S256' });
+    expect(res.status).toBe(400);
+    expect(res.text).not.toContain('name="pending"');
+  });
+
+  test('the consent page says where access goes, and can run no script', async () => {
+    const { app } = setup();
+    const c = await connect(app);
+    expect(c.consentPage).toContain('<b>chatgpt.com</b>');
+    const page = await request(app).get('/authorize').set('Remote-User', 'vadym').query({ response_type: 'code', client_id: c.client.client_id, redirect_uri: c.client.redirect_uris[0], code_challenge: 'x'.repeat(43), code_challenge_method: 'S256' });
+    expect(page.headers['content-security-policy']).toContain("default-src 'none'");
+  });
+
+  test('registrations are capped; clients in use and new ones are never dropped', () => {
+    let time = Date.parse('2026-12-01T00:00:00Z');
+    const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'orbit-mcp-'));
+    const store = createOAuthStore(dataDir, { now: () => time, maxClients: 3 });
+    const add = (id) => store.saveClient({ client_id: id, client_id_issued_at: Math.floor(time / 1000) });
+    ['used', 'idle', 'idle2'].forEach(add);
+    store.putRefresh('token', { clientId: 'used' }, 60 * 86_400_000);
+    expect(add('flood')).toBeNull(); // everything here is from today
+    time += 2 * 86_400_000;
+    expect(add('new')).toBeTruthy();
+    expect(['used', 'idle', 'idle2', 'new'].map((id) => Boolean(store.getClient(id)))).toEqual([true, false, true, true]);
+    expect(store.getClient('constructor')).toBeUndefined();
+  });
+});
+
+describe('development sign-in', () => {
+  test('a website in the same browser is not the dev user', async () => {
+    const { app } = setup({ devUser: 'vadym' });
+    const reg = await request(app).post('/register').send({ redirect_uris: ['https://chatgpt.com/cb'], token_endpoint_auth_method: 'none' });
+    const open = (headers) => request(app).get('/authorize').set(headers).query({ response_type: 'code', client_id: reg.body.client_id, redirect_uri: 'https://chatgpt.com/cb', code_challenge: 'x'.repeat(43), code_challenge_method: 'S256' });
+    expect((await open({})).status).toBe(200);
+    expect((await open({ Host: 'rebind.evil.example' })).status).toBe(403);
+    expect((await open({ Origin: 'https://evil.example' })).status).toBe(403);
   });
 });
 
