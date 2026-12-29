@@ -68,3 +68,24 @@
 @media (prefers-reduced-motion: reduce) {
   .garage-digit > span { transition: none; }
 }
+
+/* Fuel tank: the liquid rises from the level before to the level after */
+.tank-rise { transform: translateY(var(--tank-to)); animation: tank-rise 1.6s cubic-bezier(0.3, 0.7, 0.3, 1) both; }
+.tank-wave { animation: tank-wave 4s linear infinite; }
+.tank-wave-slow { animation: tank-wave 6.5s linear infinite reverse; }
+.tank-pour { opacity: 0; animation: tank-pour 1.5s ease-in-out both; }
+@keyframes tank-rise {
+  from { transform: translateY(var(--tank-from)); }
+  to { transform: translateY(var(--tank-to)); }
+}
+@keyframes tank-wave {
+  from { transform: translateX(0); }
+  to { transform: translateX(-80px); }
+}
+@keyframes tank-pour {
+  0%, 100% { opacity: 0; }
+  12%, 80% { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tank-rise, .tank-wave, .tank-wave-slow, .tank-pour { animation: none; }
+}

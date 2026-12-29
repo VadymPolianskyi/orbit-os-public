@@ -8,6 +8,8 @@ import { useFinancialStore } from '../../store/financialStore';
 import { defaultBudgetTarget, saveVehicleExpense } from '../../store/vehicleBudgetLink';
 import { EXPENSE_TYPES, EXPENSE_TYPE_ORDER } from '../../utils/vehicleExpenseTypes';
 import { FUEL_KINDS, FUEL_KIND_ORDER, isAutoFuelTitle } from '../../utils/fuelKinds';
+import { previewFill, tankCapacity } from '../../selectors/fuelTank';
+import { TankPreview } from './TankPreview';
 import { getTodayISO } from '../../utils/dateUtils';
 import { formatBRL } from '../../utils/formatters';
 import { field, label, smallLabel, btnCancel, btnPrimary } from './styles';
@@ -15,6 +17,8 @@ import { t } from '../../i18n';
 
 interface Props {
   vehicle: Vehicle;
+  /** Every expense of the vehicle: the tank preview needs the fill-ups before this one. */
+  expenses: VehicleExpense[];
   /** Editing an existing one. */
   expense?: VehicleExpense;
   /** Prefill for a new one (e.g. type 'combustivel', status 'planned'). */
@@ -24,7 +28,7 @@ interface Props {
   onClose: () => void;
 }
 
-export function VehicleExpenseForm({ vehicle, expense, initial, completing, onClose }: Props) {
+export function VehicleExpenseForm({ vehicle, expenses, expense, initial, completing, onClose }: Props) {
   const categories = useCategoryStore((s) => s.categories);
   const subcategories = useCategoryStore((s) => s.subcategories);
   const entries = useFinancialStore((s) => s.entries);
@@ -56,6 +60,14 @@ export function VehicleExpenseForm({ vehicle, expense, initial, completing, onCl
   const isFuel = type === 'combustivel';
   const effectiveTitle = title.trim() || (isFuel && fuelKind ? FUEL_KINDS[fuelKind].label : meta.label);
   const parsedLiters = Number(liters.replace(',', '.'));
+  const tankPreview = useMemo(() => {
+    if (!isFuel || status !== 'done' || !(parsedLiters > 0) || !date) return null;
+    const km = Number(odometer.replace(/\D/g, ''));
+    return previewFill(vehicle, expenses, {
+      id: expense?.id ?? 'draft', vehicleId: vehicle.id, type: 'combustivel', title: '', status: 'done',
+      amount, date, odometer: km > 0 ? km : undefined, liters: parsedLiters, fullTank, fuelKind,
+    });
+  }, [isFuel, status, parsedLiters, date, odometer, vehicle, expenses, expense?.id, amount, fullTank, fuelKind]);
   const canSave = !!date && (status === 'planned' || amount >= 0) && (!link || status === 'planned' || (!!target && amount > 0));
 
   function pickType(t: VehicleExpenseType) {
@@ -215,6 +227,11 @@ export function VehicleExpenseForm({ vehicle, expense, initial, completing, onCl
               {parsedLiters > 0 && amount > 0 && (
                 <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">{t('garage.form.perLiter', { price: formatBRL(Math.round(amount / parsedLiters)) })}</p>
               )}
+            </div>
+          )}
+          {tankPreview && (
+            <div className="col-span-2">
+              <TankPreview fill={tankPreview} capacity={tankCapacity(vehicle)!} />
             </div>
           )}
           <div className={`${isFuel ? 'col-span-2' : ''} ${fromBudget ? 'hidden' : ''}`}>
