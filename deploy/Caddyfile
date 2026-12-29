@@ -7,6 +7,14 @@
 	order request_header before forward_auth
 }
 
+# Deletes whatever the browser says about who it is. For (auth), and for every public route.
+(no_identity) {
+	request_header -Remote-User
+	request_header -Remote-Email
+	request_header -Remote-Name
+	request_header -Remote-Groups
+}
+
 # Every request must carry a valid tinyauth session (one cookie for *.{$DOMAIN}).
 # copy_headers hands the signed-in user to the upstream as Remote-User / Remote-Email
 # (sync-server and fitness-sync read them). A browser could send those headers itself, so its
@@ -14,10 +22,7 @@
 # (CVE-2026-30851), and here it decides whose data a request reads.
 # deploy/caddy-test checks it.
 (auth) {
-	request_header -Remote-User
-	request_header -Remote-Email
-	request_header -Remote-Name
-	request_header -Remote-Groups
+	import no_identity
 	forward_auth tinyauth:3000 {
 		uri /api/auth/caddy
 		copy_headers Remote-User Remote-Email Remote-Name
@@ -232,11 +237,8 @@ fitness.{$DOMAIN} {
 	# The iPhone Shortcut posts here without a browser session; the server checks
 	# its X-Webhook-Secret header instead.
 	handle /api/workouts/webhook {
-		reverse_proxy fitness-sync:8747 {
-			header_up -Remote-User
-			header_up -Remote-Email
-			header_up -Remote-Name
-		}
+		import no_identity
+		reverse_proxy fitness-sync:8747
 	}
 	handle {
 		import auth
@@ -265,10 +267,7 @@ mcp.{$DOMAIN} {
 		reverse_proxy mcp-server:8751
 	}
 	handle {
-		reverse_proxy mcp-server:8751 {
-			header_up -Remote-User
-			header_up -Remote-Email
-			header_up -Remote-Name
-		}
+		import no_identity
+		reverse_proxy mcp-server:8751
 	}
 }

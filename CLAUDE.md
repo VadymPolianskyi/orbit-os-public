@@ -603,7 +603,7 @@ cost little.
   another host needs that host in the site's `(spa)` connect-src; a change to an inline `<script>` in an
   `index.html` needs its new hash. `deploy/backup-server/csp.test.ts` fails on both.
 - **Identity headers come from tinyauth only.** `(auth)` deletes the browser's `Remote-*` before asking
-  tinyauth; a new route that skips `(auth)` must strip them itself. `deploy/caddy-test/run.mjs` checks it
+  tinyauth; a new route that skips `(auth)` must `import no_identity`. `deploy/caddy-test/run.mjs` checks it
   against the real Caddy image (CI job "proxy and containers"; needs Docker).
 - **A URL that came from a person, a model or a web page** is fetched only through a public-address check
   (`event-scout/server/images/publicFetch.js`, `mcp-server/fetchFile.js`) and opened only if it is http(s).
