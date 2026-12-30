@@ -13,7 +13,7 @@ import { join } from 'node:path';
 const IMAGE = 'caddy:2-alpine';
 const NAME = 'orbit-caddy-test';
 const MARKET_PORT = 9999;
-const UPSTREAMS = { 'sync-server': 8749, 'saude-api': 8748, 'events-api': 8745, 'fitness-sync': 8747, 'mcp-server': 8751, 'ai-server': 8752, 'backup-server': 8750 };
+const UPSTREAMS = { 'sync-server': 8749, 'saude-api': 8748, 'events-api': 8745, 'fitness-sync': 8747, 'mcp-server': 8751, 'ai-server': 8752, 'drive-backup': 8753, 'backup-server': 8750 };
 const APPS = ['', 'finance.', 'investments.', 'fitness.', 'goals.', 'saude.', 'events.'];
 
 const servers = [];
@@ -120,6 +120,11 @@ try {
 
   const internal = await get('finance.', '/internal/complete', session, 'POST');
   check("ai-server's internal API is not routed", internal.json === null, internal.json);
+
+  const drive = await get('', '/__drive/status', { ...session, ...forged });
+  check('the hub reaches the Drive backup as the signed-in person', drive.json?.name === 'drive-backup' && JSON.stringify(identity(drive)) === '{"remote-user":"vadym"}', drive.json);
+  check('the Drive backup needs a login', (await get('', '/__drive/status', forged)).status === 302);
+  for (const sub of APPS.slice(1)) check(`${sub} does not route the Drive backup`, (await get(sub, '/__drive/status', session)).json === null);
 
   const market = await get('investments.', '/bingnews/news/search?q=x', session);
   check('market data reaches the app without anything of ours', market.json?.url === '/news/search?q=x' && !market.json.headers.cookie && Object.keys(identity(market)).length === 0, market.json);

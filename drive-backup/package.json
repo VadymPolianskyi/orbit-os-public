@@ -1,0 +1,20 @@
+{
+  "name": "orbit-drive-backup",
+  "version": "1.0.0",
+  "private": true,
+  "type": "commonjs",
+  "description": "Encrypted backups of the suite's data to the owner's Google Drive",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "DEV_USER=vadym node --env-file-if-exists=.env server.js",
+    "dev:fake": "node dev-google.mjs",
+    "test": "TZ=America/Sao_Paulo vitest run"
+  },
+  "dependencies": {
+    "express": "^4.22.3"
+  },
+  "devDependencies": {
+    "supertest": "^7.3.0",
+    "vitest": "^4.1.12"
+  }
+}

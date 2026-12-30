@@ -6,6 +6,7 @@
 #                       ├── /api          saude-api, events-api, fitness-sync
 #                       ├── /__sync       sync-server (finance/investments shared, fitness/goals per person)
 #                       ├── /__ai         ai-server (OpenAI for finance, investments, fitness, saude; events-api calls it too)
+#                       ├── /__drive      drive-backup (hub settings: encrypted backups to the owner's Google Drive)
 #                       ├── mcp.          mcp-server (ChatGPT connector: OAuth + MCP, reads via sync-server/saude/events)
 #                       └── /__backup(s)  backup-server (finance + investments disk backups)
 #
@@ -235,6 +236,46 @@ services:
       AI_MONTHLY_BUDGET_USD: ${AI_MONTHLY_BUDGET_USD:-}
     volumes:
       - ${DATA_DIR:-/opt/orbit/data}/ai:/data
+    networks: [orbit]
+    logging: *logging
+
+  # Encrypted backups to the owner's Google Drive, set up on the hub's /settings page. It reads
+  # all the data (read-only) and writes only to its own folder: the Google connection, the
+  # recovery key and, while a backup runs, the packed file. See drive-backup/CLAUDE.md.
+  drive-backup:
+    <<: *hardened
+    build:
+      context: ../drive-backup
+      # rclone encrypts and uploads; busybox's own tar can't tell "a file changed while I read
+      # it" from "I couldn't read it", GNU tar can.
+      dockerfile_inline: |
+        FROM node:24-alpine
+        ENV NODE_ENV=production
+        RUN apk add --no-cache rclone tar
+        WORKDIR /app
+        COPY package*.json ./
+        RUN npm ci --omit=dev && npm cache clean --force
+        COPY . .
+        USER node
+        CMD ["node", "server.js"]
+    restart: unless-stopped
+    environment:
+      PORT: "8753"
+      HOST: 0.0.0.0
+      PUBLIC_URL: https://${DOMAIN}
+      SOURCE_DIR: /source
+      STATE_DIR: /state
+      WORK_DIR: /state/work
+      ORBIT_PEOPLE: ${ORBIT_PEOPLE:?set ORBIT_PEOPLE, see docs/DEPLOYMENT.md}
+      # Who may use it (an id from ORBIT_PEOPLE; blank = the first one).
+      BACKUP_OWNER: ${BACKUP_OWNER:-}
+      TRUSTED_PROXIES: 172.30.0.10
+      # The same Google client as the login, with a second redirect URI.
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+    volumes:
+      - ${DATA_DIR:-/opt/orbit/data}:/source:ro
+      - ${DATA_DIR:-/opt/orbit/data}/drive-backup:/state
     networks: [orbit]
     logging: *logging
 

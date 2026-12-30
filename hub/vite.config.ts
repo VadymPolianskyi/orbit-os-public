@@ -9,9 +9,15 @@ export default defineConfig({
     strictPort: true,
     // Who is signed in comes from sync-server (port 8749); Caddy routes /__sync the same
     // way in production.
-    proxy: { '/__sync': `http://127.0.0.1:${process.env.SYNC_PORT || 8749}` },
+    proxy: {
+      '/__sync': `http://127.0.0.1:${process.env.SYNC_PORT || 8749}`,
+      '/__drive': `http://127.0.0.1:${process.env.DRIVE_PORT || 8753}`,
+    },
   },
   preview: {
-    proxy: { '/__sync': `http://127.0.0.1:${process.env.SYNC_PORT || 8749}` },
+    proxy: {
+      '/__sync': `http://127.0.0.1:${process.env.SYNC_PORT || 8749}`,
+      '/__drive': `http://127.0.0.1:${process.env.DRIVE_PORT || 8753}`,
+    },
   },
 })

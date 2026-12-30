@@ -24,6 +24,7 @@ after checking the origin. The hub reads event-scout's HTTP API directly.
 | ↳ Event Scout API | `event-scout/server/` | 8745 | Express, Gemini | `data.json` (gitignored) |
 
 `ai-server/` (port 8752) backs the apps' AI helpers with OpenAI, under a monthly spending cap.
+`drive-backup/` (port 8753) copies all the data, encrypted, to the owner's Google Drive (hub → Settings).
 
 `tracker.retired/` is the old habit tracker, replaced by `goals-tracker`. It is kept
 only as a rollback reference and is not part of the running suite.
@@ -35,7 +36,7 @@ Requirements: Node.js 24 (see `.nvmrc`) and npm.
 ```bash
 # 1. Install dependencies (each package has its own package.json and lockfile)
 for d in hub finance-tracker investment-tracker fitness-tracker fitness-tracker/server \
-         goals-tracker event-scout event-scout/server saude saude/server sync-server mcp-server ai-server; do
+         goals-tracker event-scout event-scout/server saude saude/server sync-server mcp-server ai-server drive-backup; do
   (cd "$d" && npm ci)
 done
 
@@ -135,6 +136,7 @@ The stack itself is in `deploy/`.
 ├── saude/                  + server/ (Saúde API)
 ├── event-scout/            + server/ (Event Scout API)
 ├── ai-server/              OpenAI for the apps, with a monthly cap
+├── drive-backup/           encrypted backups to Google Drive (the hub's Settings page)
 ├── tracker.retired/        archived, not run
 ├── deploy/                 production stack: Compose, Caddy, backup server, server setup
 ├── docs/DEPLOYMENT.md      how to deploy and operate orbitos.live

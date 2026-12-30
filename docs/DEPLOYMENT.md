@@ -41,6 +41,7 @@ server too, behind one login, instead of on Vercel. Why:
 | Stack definition | `deploy/docker-compose.yml` |
 | Routing, HTTPS, login gate | `deploy/Caddyfile` |
 | Disk backups for Finance + Investments | `deploy/backup-server/` (reuses each app's own middleware) |
+| Encrypted backups to Google Drive | `drive-backup/` |
 | Server preparation (once) | `deploy/setup-server.sh` |
 | Deploy pipeline | `.github/workflows/deploy.yml` (runs after `ci.yml` passes) |
 | Production env template | `deploy/.env.example` |
@@ -95,8 +96,8 @@ If you get `Permission denied`, open the server in the Hetzner Console → **Res
 ssh-copy-id -i ~/.ssh/id_ed25519.pub root@<server-ip>
 ```
 
-Hetzner Backups (+20% of the server price) are optional: the data goes to your Google
-Drive every night instead, see § Backups and restore.
+Hetzner Backups (+20% of the server price) are optional: Orbit copies the data to your
+Google Drive instead, see § Backups and restore.
 
 ### 3. Prepare the server
 
@@ -295,7 +296,7 @@ each AI page; the totals and saved reviews are in `/opt/orbit/data/ai`. See `ai-
   ```bash
   cd /opt/orbit/app/deploy && docker compose --env-file ../../.env logs -f --tail 100 saude-api
   ```
-  Services: `caddy`, `tinyauth`, `saude-api`, `events-api`, `fitness-sync`, `sync-server`, `mcp-server`, `ai-server`, `backup-server`.
+  Services: `caddy`, `tinyauth`, `saude-api`, `events-api`, `fitness-sync`, `sync-server`, `mcp-server`, `ai-server`, `drive-backup`, `backup-server`.
 - **Status:** `docker compose --env-file ../../.env ps` (same folder).
 - **Restart one service:** `docker compose --env-file ../../.env restart saude-api`.
 - **Roll back:** `git revert` the bad commit and push. Deploy ships the reverted state.
@@ -308,50 +309,54 @@ Hetzner Backups are optional (+20% of the server price); the setup below doesn't
 
 1. **Nightly snapshot** of `/opt/orbit/data` at 03:30 to `/opt/orbit/snapshots`, 14 kept.
    It's on the same disk, so it guards against mistakes, not against losing the server.
-2. **Google Drive copy** at 04:15: `deploy/offsite-backup.sh` uploads the newest snapshot
-   to the `orbit-backups` folder of your Drive and deletes copies older than 30 days. Log:
-   `/var/log/orbit-offsite.log`. It does nothing until it's connected, once:
-   ```bash
-   brew install rclone
-   ```
-   ```bash
-   rclone config create gdrive drive scope=drive.file
-   ```
-   (opens Google in the browser; `drive.file` lets it see only the files it creates)
-   ```bash
-   rclone config show gdrive > /tmp/gdrive.conf && scp /tmp/gdrive.conf root@<server-ip>:/opt/orbit/rclone.conf && rm /tmp/gdrive.conf
-   ```
-   ```bash
-   ssh root@<server-ip> 'chmod 600 /opt/orbit/rclone.conf && bash /opt/orbit/app/deploy/offsite-backup.sh; tail -3 /var/log/orbit-offsite.log'
-   ```
-
-   **Encrypt it.** A snapshot holds everything (health records, finances, access tokens), so
-   without this step anyone who gets into the Google account can read it all. Add an encrypted
-   remote on top of `gdrive`, once:
-   ```bash
-   ssh -t root@<server-ip> 'rclone --config /opt/orbit/rclone.conf config'
-   ```
-   Choose **n** (new remote), name `gdrive-crypt`, type `crypt`, remote
-   `gdrive:orbit-backups-encrypted`, keep the default name encryption, and let it **generate**
-   both passwords. **Save both passwords in your password manager**: they exist only on the
-   server, and without them the copies can't be opened after losing it. The next run uses the
-   encrypted remote by itself. Check it, then delete the old readable copies (also from the
-   Drive bin):
-   ```bash
-   ssh root@<server-ip> 'bash /opt/orbit/app/deploy/offsite-backup.sh; tail -3 /var/log/orbit-offsite.log; rclone --config /opt/orbit/rclone.conf ls gdrive-crypt:'
-   ```
-   The old copies are in the `orbit-backups` folder; the encrypted ones are in
-   `orbit-backups-encrypted`.
+2. **Google Drive** (`drive-backup`): an encrypted copy of everything, on the schedule and with the
+   retention you choose in Orbit → your picture → **Settings**. Set it up once, see below.
 3. **Each app's own backups:** Finança and Investments keep disk copies under
    `/opt/orbit/data/backups`, Saúde under `/opt/orbit/data/saude/backups`, plus every
    app's export/import in its Settings.
 
-To restore from Drive, on the server:
-`rclone --config /opt/orbit/rclone.conf copy gdrive-crypt:data-YYYY-MM-DD.tar.gz /opt/orbit/snapshots/`,
-then follow the steps below. On a new server, first set up `gdrive` and `gdrive-crypt` again with
-the two saved passwords.
+### Connecting Google Drive
 
-Restoring a snapshot (example: Saúde):
+It uses the same Google client as the login. In Google Cloud, project **OrbitOS**
+(`orbitos-517920`):
+
+1. **APIs & Services → Library**: enable **Google Drive API**.
+2. **Google Auth Platform → Clients →** the Orbit client: add the authorised redirect URI
+   `https://orbitos.live/__drive/callback`.
+3. **Google Auth Platform → Audience**: **Publish app** ("In production"). In "Testing" Google ends
+   the connection after 7 days. Orbit asks only for `drive.file` (its own files and the folder you
+   pick), which needs no Google review, and `GOOGLE_ALLOWED_EMAILS` still decides who can sign in to
+   Orbit.
+
+Then in Orbit → **Settings → Google Drive backup**: connect, save the **recovery key** in your
+password manager, choose the folder, and press **Back up now**. Press **Test restore** on the copy
+when it is done: it downloads, decrypts and reads the whole file.
+
+### Restoring from Google Drive
+
+You need the file from Drive, the recovery key and `rclone` (`brew install rclone`), not the server.
+Download the `orbit-….tar.gz.bin` file into an empty folder, here `~/orbit-drive`. Then, typing the
+two values from the recovery key when asked (nothing shows while you type):
+```bash
+read -rs "P?Password: "; echo; read -rs "S?Salt: "; echo
+```
+```bash
+rclone copy :crypt: ~/orbit-restored --crypt-remote ~/orbit-drive --crypt-filename-encryption off --crypt-directory-name-encryption=false --crypt-password "$(rclone obscure "$P")" --crypt-password2 "$(rclone obscure "$S")"
+```
+`~/orbit-restored` now has the `.tar.gz`, with one folder per app (`sync/`, `saude/`, …). Copy it to
+the server:
+```bash
+scp ~/orbit-restored/orbit-*.tar.gz root@<server-ip>:/opt/orbit/snapshots/
+```
+Its folders sit at the top level, so unpack it into `/opt/orbit/data`. Example for Saúde, on the
+server, with `saude-api` stopped as below:
+```bash
+tar -xzf /opt/orbit/snapshots/orbit-<date>.tar.gz -C /opt/orbit/data saude && chown -R 1000:1000 /opt/orbit/data/saude
+```
+
+### Restoring a nightly snapshot
+
+Example: Saúde.
 ```bash
 ssh root@<server-ip>
 ```
@@ -369,15 +374,14 @@ docker compose --env-file ../../.env start saude-api
 
 On. The login page shows "Entrar com Google" above the username form, and only the
 addresses in `GOOGLE_ALLOWED_EMAILS` get in. The OAuth client is in Google Cloud project
-**OrbitOS** (`orbitos-517920`), with the consent screen in Testing mode and both accounts
-added as test users.
+**OrbitOS** (`orbitos-517920`), with the consent screen published (see § Connecting Google Drive).
 
-- Redirect URI on the OAuth client: `https://auth.orbitos.live/api/oauth/callback/google`.
+- Redirect URIs on the OAuth client: `https://auth.orbitos.live/api/oauth/callback/google` (login)
+  and `https://orbitos.live/__drive/callback` (Drive backup).
 - Environment secrets: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_ALLOWED_EMAILS`
   (comma-separated, no spaces). The deploy refuses to start without all three, because an
   empty allow-list would let any Google account in.
-- To let someone else in: add their address to `GOOGLE_ALLOWED_EMAILS` and as a test user
-  on the consent screen, then re-run the Deploy workflow.
+- To let someone else in: add their address to `GOOGLE_ALLOWED_EMAILS`, then re-run the Deploy workflow.
 
 ## Troubleshooting
 
@@ -389,6 +393,8 @@ added as test users.
 | After signing in you stay on `auth.orbitos.live` | That's tinyauth's own page, so Orbit's isn't being served: check `sites/auth` exists on the server and the `auth.` block in the Caddyfile |
 | 502 on an `/api` call | That container is down or restarting: `docker compose ps`, then `logs <service>` |
 | Login service keeps restarting, `invalid user format` in its logs | `AUTH_USERS` must be `name:hash` pairs joined by commas (`vadym:$2a$10$…,wife:$2a$10$…`); a bare hash is rejected. Make a pair with `docker run --rm ghcr.io/tinyauthapp/tinyauth:v5 user create --username NAME --password PASS` |
+| Google says `redirect_uri_mismatch` when connecting Drive | The redirect URI is missing from the OAuth client: § Connecting Google Drive, step 2 |
+| Drive has to be connected again every week | The Google project is still in "Testing": § Connecting Google Drive, step 3 |
 | Finança's sidebar shows "Backup inativo" | `backup-server` is down, or the site isn't reached at `finance.orbitos.live` (the backup server trusts only that hostname) |
 | Saúde says Gemini is not configured | `GEMINI_API_KEY` secret missing; add it and redeploy |
 | Deploy fails at "Set up SSH" or rsync | `VPS_SSH_KEY` is not the full private key, or its `.pub` isn't in `/home/deploy/.ssh/authorized_keys` |

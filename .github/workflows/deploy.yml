@@ -170,10 +170,12 @@ jobs:
 
       - name: Build and restart the stack
         run: |
-          # A bind-mount folder Docker creates itself belongs to root, and ai-server runs as uid
-          # 1000. setup-server.sh makes it on a new server; this covers the one already running.
-          ssh orbit "[ -d /opt/orbit/data/ai ] || docker run --rm -v /opt/orbit/data:/data alpine:3 \
-            install -d -o 1000 -g 1000 -m 750 /data/ai"
+          # A bind-mount folder Docker creates itself belongs to root, and these run as uid 1000.
+          # setup-server.sh makes them on a new server; this covers the one already running.
+          for d in ai drive-backup; do
+            ssh orbit "[ -d /opt/orbit/data/$d ] || docker run --rm -v /opt/orbit/data:/data alpine:3 \
+              install -d -o 1000 -g 1000 -m 750 /data/$d"
+          done
           # The Caddyfile is bind-mounted as a single file, and rsync replaces it with a new
           # one, so a running Caddy keeps reading the old copy: restart it when they differ.
           # A Caddyfile that doesn't load would take every site down on that restart: check the

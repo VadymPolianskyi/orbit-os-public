@@ -14,6 +14,12 @@
       "port": 8752
     },
     {
+      "name": "drive-backup",
+      "runtimeExecutable": "bash",
+      "runtimeArgs": ["-c", "cd /Users/vpolianskyi/Projects/claude/drive-backup && PORT=8753 npm run dev"],
+      "port": 8753
+    },
+    {
       "name": "finance-tracker",
       "runtimeExecutable": "bash",
       "runtimeArgs": ["-c", "cd /Users/vpolianskyi/Projects/claude/finance-tracker && PORT=5174 npm run dev"],

@@ -13,7 +13,6 @@
 #   - firewall: only SSH, HTTP and HTTPS are open
 #   - disables SSH password logins
 #   - creates /opt/orbit/{app,data} and a nightly snapshot of the data folder
-#   - installs rclone and a daily copy of that snapshot to Google Drive (offsite-backup.sh)
 set -euo pipefail
 
 [ "$(id -u)" -eq 0 ] || { echo "Run as root."; exit 1; }
@@ -70,7 +69,7 @@ install -d -o root -g root -m 700 /opt/orbit/snapshots
 find /opt/orbit/snapshots -name 'data-*.tar.gz' -exec chown root:root {} + -exec chmod 600 {} +
 install -d -o deploy -g deploy /opt/orbit/data /opt/orbit/data/caddy
 # The Node containers run as the image's "node" user (uid 1000).
-for d in saude events fitness backups sync mcp ai; do
+for d in saude events fitness backups sync mcp ai drive-backup; do
   install -d -o 1000 -g 1000 -m 750 "/opt/orbit/data/$d"
 done
 
@@ -80,12 +79,8 @@ cat > /etc/cron.d/orbit-snapshot <<'CRON'
 CRON
 chmod 644 /etc/cron.d/orbit-snapshot
 
-echo "==> Off-site copy to Google Drive (04:15; does nothing until /opt/orbit/rclone.conf exists)"
-command -v rclone >/dev/null || apt-get install -yq rclone
-cat > /etc/cron.d/orbit-offsite <<'CRON'
-15 4 * * * root [ -f /opt/orbit/app/deploy/offsite-backup.sh ] && bash /opt/orbit/app/deploy/offsite-backup.sh
-CRON
-chmod 644 /etc/cron.d/orbit-offsite
+# Off-site copies are the drive-backup container's job now (hub → Settings); this was the old one.
+rm -f /etc/cron.d/orbit-offsite
 
 echo "==> Firewall"
 ufw allow OpenSSH

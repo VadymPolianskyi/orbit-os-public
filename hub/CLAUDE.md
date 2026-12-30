@@ -67,6 +67,15 @@ see the `GoalsSummary` shape in `src/types/index.ts`, a superset of the retired
 | `/events` | Event Scout | `AppFrame` → `EVENTS_APP_URL` | loaded on demand |
 | `/fitness` | Fitness | `AppFrame` → `FITNESS_URL` | permanently mounted |
 | `/saude` | Saúde | `AppFrame` → `SAUDE_URL` | permanently mounted |
+| `/settings` | Settings | `src/components/settings/SettingsPage.tsx` | no |
+
+**Settings** opens from the avatar's menu (below `xl`) or the gear (from `xl`): language and theme for
+everyone, and the Google Drive backup for its owner. `BackupSettings.tsx` holds the live status
+(`useDriveBackup`: every second while a job runs, else every 30 s) and passes every change through one
+`change()`; the service answers each with the new status. `useBackupAlert` puts a red dot on the
+button when the backup needs the owner (`needsAttention()`: last run failed, disconnected, or the
+recovery key not saved yet). Error codes become words in `i18n/dict/backup.ts` (`error.<CODE>`).
+Service: `drive-backup/CLAUDE.md`.
 
 Routing is a single catch-all `<Route path="/*" element={<Shell />} />` in `App()`
 (`src/App.tsx` line ~167-175); `Shell()` itself derives which "view" is active from

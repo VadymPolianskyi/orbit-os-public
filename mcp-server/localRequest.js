@@ -1,5 +1,5 @@
 // SHARED FILE: identical in every Express server that runs without a login in development
-// (sync-server, ai-server, mcp-server, saude/server, event-scout/server, fitness-tracker/server).
+// (sync-server, ai-server, mcp-server, drive-backup, saude/server, event-scout/server, fitness-tracker/server).
 //
 // "It came from this machine" is not enough to trust a request: any website open in the
 // browser can reach 127.0.0.1. By DNS rebinding (its own host name re-pointed at 127.0.0.1) it
