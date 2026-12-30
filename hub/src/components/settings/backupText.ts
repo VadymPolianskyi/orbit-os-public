@@ -12,6 +12,13 @@ export function partName(id: string): string {
   return key in dicts.en ? t(key as TKey) : id;
 }
 
+// What people look for first; the service lists the folders by name.
+const ORDER = ['sync', 'saude', 'events', 'backups', 'sync-manual-backups', 'fitness', 'mcp', 'ai'];
+const place = (id: string) => (ORDER.includes(id) ? ORDER.indexOf(id) : ORDER.length);
+export function inOrder<T extends { id: string }>(parts: T[]): T[] {
+  return [...parts].sort((a, b) => place(a.id) - place(b.id));
+}
+
 /** "Today, 04:15" would need care around midnight; a short date and time never misleads. */
 export function whenText(ms: number): string {
   return new Date(ms).toLocaleString(locale(), { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
