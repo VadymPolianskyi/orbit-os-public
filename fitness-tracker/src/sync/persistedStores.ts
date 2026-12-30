@@ -6,5 +6,6 @@ import { useBodyStore } from '../store/bodyStore'
 import { useSupplementStore } from '../store/supplementStore'
 import { useGoalStore } from '../store/goalStore'
 import { useRecipeStore } from '../store/recipeStore'
+import { usePhotoStore } from '../store/photoStore'
 
-export const ALL_PERSISTED_STORES = [useFoodStore, useWorkoutStore, useBodyStore, useSupplementStore, useGoalStore, useRecipeStore]
+export const ALL_PERSISTED_STORES = [useFoodStore, useWorkoutStore, useBodyStore, useSupplementStore, useGoalStore, useRecipeStore, usePhotoStore]

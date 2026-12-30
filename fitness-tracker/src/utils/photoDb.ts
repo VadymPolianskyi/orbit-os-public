@@ -1,7 +1,7 @@
-import type { BodyPhoto } from '../types';
+import type { LocalPhoto } from '../types';
 
-// IndexedDB access for body photos (see CLAUDE.md § Stack for why photos live
-// here and not in a Zustand store). One connection is opened lazily and reused
+// This browser's own photo storage (IndexedDB): where photos were kept before they moved to the
+// sync server, and still are with sync off. Use utils/photoLibrary.ts, not this, for photos. One connection is opened lazily and reused
 // by every caller; it's dropped (and reopened on next use) if the open fails,
 // the browser closes it, or another tab upgrades the schema.
 
@@ -86,22 +86,22 @@ function txDone(tx: IDBTransaction): Promise<void> {
   });
 }
 
-export function sortPhotos(photos: BodyPhoto[]): BodyPhoto[] {
+export function sortPhotos<T extends { date: string }>(photos: T[]): T[] {
   return [...photos].sort((a, b) => a.date.localeCompare(b.date));
 }
 
-export async function loadPhotos(): Promise<BodyPhoto[]> {
+export async function loadPhotos(): Promise<LocalPhoto[]> {
   const db = await getPhotoDb();
   const tx = db.transaction(PHOTO_STORE_NAME, 'readonly');
-  const all = await new Promise<BodyPhoto[]>((resolve, reject) => {
+  const all = await new Promise<LocalPhoto[]>((resolve, reject) => {
     const req = tx.objectStore(PHOTO_STORE_NAME).getAll();
-    req.onsuccess = () => resolve(req.result as BodyPhoto[]);
+    req.onsuccess = () => resolve(req.result as LocalPhoto[]);
     req.onerror = () => reject(req.error ?? new Error('Could not read photos.'));
   });
   return sortPhotos(all);
 }
 
-export async function putPhoto(photo: BodyPhoto): Promise<void> {
+export async function putPhoto(photo: LocalPhoto): Promise<void> {
   const db = await getPhotoDb();
   const tx = db.transaction(PHOTO_STORE_NAME, 'readwrite');
   tx.objectStore(PHOTO_STORE_NAME).put(photo);
@@ -116,7 +116,7 @@ export async function deletePhotoById(id: string): Promise<void> {
 }
 
 /** Clear + put in a single transaction — either every photo is replaced or none is. */
-export async function replaceAllPhotos(photos: BodyPhoto[]): Promise<void> {
+export async function replaceAllPhotos(photos: LocalPhoto[]): Promise<void> {
   const db = await getPhotoDb();
   const tx = db.transaction(PHOTO_STORE_NAME, 'readwrite');
   const store = tx.objectStore(PHOTO_STORE_NAME);
@@ -125,12 +125,16 @@ export async function replaceAllPhotos(photos: BodyPhoto[]): Promise<void> {
   await txDone(tx);
 }
 
-export async function countPhotos(): Promise<number> {
+/** Notes that these are in the person's account now; the originals stay a while longer. */
+export async function markPhotosMoved(ids: string[], at: number): Promise<void> {
   const db = await getPhotoDb();
-  const tx = db.transaction(PHOTO_STORE_NAME, 'readonly');
-  return new Promise<number>((resolve, reject) => {
-    const req = tx.objectStore(PHOTO_STORE_NAME).count();
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error ?? new Error('Could not count photos.'));
-  });
+  const tx = db.transaction(PHOTO_STORE_NAME, 'readwrite');
+  const store = tx.objectStore(PHOTO_STORE_NAME);
+  for (const id of ids) {
+    const req = store.get(id);
+    req.onsuccess = () => {
+      if (req.result) store.put({ ...(req.result as LocalPhoto), movedAt: at });
+    };
+  }
+  await txDone(tx);
 }

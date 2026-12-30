@@ -27,38 +27,30 @@ still talks to `hub` only via `postMessage`, exactly as documented in the root
 
 - **Accent color: orange** (`orange-500`/`orange-600`, `bg-orange-50 dark:bg-orange-400/10`
   for tinted surfaces) — every other Orbit app has its own accent; this is fitness's.
-- **Persistence is split across two mechanisms**, unlike every other Orbit app which is
-  pure `localStorage`:
-  - Everything except photos: `localStorage` via Zustand `persist` (see § Zustand stores).
-  - Body-progress photos: **IndexedDB**, via `src/utils/photoDb.ts` (database
-    `fitness-photos`, object store `photos`, keyed by `id`), wrapped for React by
-    `src/hooks/usePhotos.ts`. Photos are data-URLs
-    (base64-encoded images, easily hundreds of KB–several MB each) — localStorage has a
-    ~5–10MB total quota shared across every key, so a handful of photos would blow the
-    budget and risk corrupting every other store's data on a quota error. IndexedDB has
-    no such tight ceiling and is built for exactly this (binary/large blobs), so
-    photos use their own dedicated DB instead of going through any Zustand
-    store. `BodyPhoto.dataUrl` (`src/types/index.ts`) is explicitly commented "stored
-    in IndexedDB" for this reason.
-  - `photoDb.ts` opens **one cached connection** (`getPhotoDb()`), reused by every
-    call; a failed open isn't cached (next call retries), and the cache is dropped on
-    `onversionchange`/`onclose`. All helpers (`loadPhotos`, `putPhoto`,
-    `deletePhotoById`, `replaceAllPhotos` — clear + put in one transaction,
-    `countPhotos`) return rejecting promises, never throw. `usePhotos()` catches those
-    into an `error` string (shown as a dismissible banner in `PhotoGallery`);
-    `addPhoto`/`deletePhoto` resolve to `false` on failure instead of crashing.
+- **Persistence**: `localStorage` via Zustand `persist` (§ Zustand stores), synced per person.
+- **Progress photos**: the list (`fitness-photos`, `photoStore.ts`: `PhotoRow {id, fileId, date, side?,
+  note?}`) is synced; each picture is a file on sync-server (`/__sync/files/fitness/<fileId>`), which
+  answers its **owner only**, never the other person's view. Everything goes through
+  `src/utils/photoLibrary.ts`, which keeps the row and the file in step: upload before the row is added,
+  trash the file before the row is removed. New photos are shrunk (`photoPrepare.ts`, 2400 px).
+  - Until 2026-12 photos lived in one browser's IndexedDB (`photoDb.ts`, database `fitness-photos`,
+    data URLs). Those still only there show in the gallery with a banner and a button that moves them.
+    **Never move them without the click**: that storage doesn't say whose they are, and two people can use
+    one browser. Originals are marked `movedAt` once the synced list is saved, and cleared 30 days later.
+  - `usePhotos()` catches failures into `error`; `addPhoto`/`deletePhoto` resolve to `false`.
+  - With `VITE_SYNC=off` photos stay in IndexedDB as before.
 
 ## Accounts: your own data, the other person's view only
 
-Each person has their own document in `sync-server` (`fitness/<person>`, keys = the six
-stores below; photos stay in this device's IndexedDB). See root `CLAUDE.md` § Accounts and sync.
+Each person has their own document in `sync-server` (`fitness/<person>`, keys = the
+stores below, the photo list included). See root `CLAUDE.md` § Accounts and sync.
 - **View switch** (sidebar, `src/sync/ViewSwitch.tsx`): "Dados de: Vadym · Joyce". Picking
   the other person saves my pending changes first (`switchView` refuses while they can't be
   saved), remembers the choice per tab in `sessionStorage['orbit-fitness-view']` and reloads
   with their document, **read-only**: the sync client never saves it, `ReadOnlyBanner`
   ("Vendo os dados de Joyce — somente leitura", "Voltar para os meus") blocks every form
   submit, `ConfirmDialog` disables its confirm button, and `PhotoGallery` shows a note
-  instead of this device's photos. `useReadOnly()` (`src/sync/useSyncStatus.ts`) is the hook
+  that photos are private. `useReadOnly()` (`src/sync/useSyncStatus.ts`) is the hook
   for anything new that edits data. A new tab always opens your own data.
 - Offline after viewing someone: the client remembers who was signed in
   (`orbit-sync:fitness:me`) and keeps the other person's data read-only until online.
@@ -195,7 +187,8 @@ photos }`.
   half-restored.
 - `src/store/backup.ts`: `snapshotStores()` / `applyStores()` (plain `setState`, persist
   writes through), `exportFullBackup()`, `importFullBackup(data)` — photos are replaced
-  **first** (single IndexedDB transaction), so if that fails nothing has changed.
+  **first** (every one uploaded before the list changes), so if that fails nothing has changed.
+  Exporting reads every picture from the server and fails rather than leaving one out.
 - `Settings.tsx`: pick file → validate (inline error) → `ConfirmDialog` with the
   per-section counts and an explicit "replaces all current data, including photos"
   warning → import → inline success message, and the profile form is re-seeded from
@@ -396,7 +389,8 @@ BodyEntry    id/date/weight?(kg)/bodyFat?(%)/chest?/waist?/hips?(cm)/note?
              thigh?/arm?(cm, right side, arm relaxed)/bodyDensity?
              skinfolds?   // Partial<Record<SkinfoldSite, mm>> — triceps, midaxillary, chest,
                           // abdominal, suprailiac, subscapular, thigh
-BodyPhoto    id/date/side?(PhotoSide: front|back|left|right)/dataUrl(IndexedDB)/note?
+BodyPhoto    id/date/side?(PhotoSide: front|back|left|right)/dataUrl/note? — backup file and IndexedDB
+PhotoRow     id/fileId/date/side?/note? — the synced list
 Profile      height(cm)/birthYear?/name?/calorieGoal?/proteinGoal?/bodyGoal?/gender?/activityLevel?
 
 Recipe             id/name/servingName?/ingredients: RecipeIngredient[]/note?
@@ -500,7 +494,7 @@ how foods that aren't in the hand-curated catalog become searchable.
 | `fitness-goals` | `goalStore.ts` | `Goal[]` | v1, `migrateGoalDirections` |
 | `fitness-recipes` | `recipeStore.ts` | `Recipe[]` | v1, `migrate()` drops any persisted item that isn't a valid `Recipe` (no `ingredients` array) |
 | *(none — in memory)* | `workoutSyncStore.ts` | sync status | Ephemeral, not persisted, not in backups |
-| *(none — IndexedDB)* | `utils/photoDb.ts` + `hooks/usePhotos.ts` | `BodyPhoto[]` | Not a Zustand store — see § Stack above |
+| `fitness-photos` | `photoStore.ts` | `PhotoRow[]` | The pictures are files on sync-server — see § Stack above |
 
 Every persisted store is versioned; bump the version and extend its exported
 `migrate` helper (tested in `store/migrations.test.ts`) when changing a persisted
@@ -538,8 +532,9 @@ consistency if adding a new store.
 | `src/components/body/HealthMetrics.tsx` | BMI/ideal-weight/BMR/TDEE/water/waist-to-height/lean-mass/FFMI stat tiles + goal-based macro target bar |
 | `src/hooks/useHealthMetrics.ts` | Assembles the `HealthMetrics` object consumed by the component above; `ready` gates on height+weight+birthYear+gender+activityLevel all being set |
 | `src/utils/healthMetrics.ts` | Pure calc functions — `calcBMR` (Mifflin-St Jeor), `calcTDEE`, `calcBMI`, `calcMacroTargets`, etc. |
-| `src/utils/photoDb.ts` | IndexedDB (`fitness-photos` DB) access for `BodyPhoto` — one cached connection, see § Stack above |
-| `src/hooks/usePhotos.ts` | React wrapper over `photoDb.ts` — `photos`, `error`, `addPhoto`/`deletePhoto` (resolve `false` on failure) |
+| `src/utils/photoLibrary.ts` | Progress photos: list + server files, moving old ones, backup in/out — see § Stack above |
+| `src/utils/photoDb.ts` | This browser's old photo storage (IndexedDB), one cached connection; used only by `photoLibrary.ts` |
+| `src/hooks/usePhotos.ts` | React wrapper over `photoLibrary.ts` — `photos`, `error`, `addPhoto`/`deletePhoto` (resolve `false` on failure), `moveLocal` |
 | `src/utils/exportImport.ts` / `src/store/backup.ts` | Full backup payload + validation / store snapshot + apply — see § Backup |
 | `src/components/shared/ConfirmDialog.tsx` | Shared delete/overwrite confirmation — see § Confirming deletes |
 | `src/utils/goals.ts` | Goal metadata (labels/units/horizons/allowed directions) + `evaluateGoal` scoring — see § Goals |

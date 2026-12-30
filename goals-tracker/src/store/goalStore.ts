@@ -3,7 +3,7 @@ import { persist } from 'zustand/middleware';
 import { nanoid } from 'nanoid';
 import { useHabitStore } from './habitStore';
 import { useHobbyStore } from './hobbyStore';
-import { deleteAttachmentBlob } from '../utils/attachmentFiles';
+import { removeAttachmentFile } from '../utils/attachmentStorage';
 import { descendantSubGoalIds } from '../utils/roadmapTree';
 import { adoptLegacyPlacedGoals } from '../utils/paths';
 import type { Goal, GoalPath, SubGoal, Task, TimeEntry, Status, Attachment } from '../types';
@@ -43,6 +43,8 @@ interface GoalState {
   removeFromPath: (id: string) => void; // clears pathId + priority, sending it back to "unplaced"
   addAttachment: (goalId: string, attachment: Attachment) => void;
   removeAttachment: (goalId: string, attachmentId: string) => void;
+  /** The attachment's file is on the server now. False when the attachment is gone. */
+  setAttachmentFileId: (goalId: string, attachmentId: string, fileId: string) => boolean;
 
   // `data.parentId` nests it under another sub-goal of the same goal; omit it for a direct child.
   addSubGoal: (goalId: string, data: NewSubGoalData) => string;
@@ -137,7 +139,7 @@ export const useGoalStore = create<GoalState>()(
         });
         useHabitStore.getState().unlinkFromGoal(id);
         useHobbyStore.getState().unlinkFromGoal(id);
-        goal?.attachments?.filter((a) => a.kind === 'file').forEach((a) => void deleteAttachmentBlob(a.id));
+        goal?.attachments?.filter((a) => a.kind === 'file').forEach((a) => void removeAttachmentFile(a));
       },
       reorderGoals: (orderedIds) => {
         // Only re-number the goals being reordered (the placed ones) — every
@@ -186,7 +188,7 @@ export const useGoalStore = create<GoalState>()(
         });
         useHabitStore.getState().relinkGoal(goalId, target.goalId);
         useHobbyStore.getState().relinkGoal(goalId, target.goalId);
-        goal.attachments?.filter((a) => a.kind === 'file').forEach((a) => void deleteAttachmentBlob(a.id));
+        goal.attachments?.filter((a) => a.kind === 'file').forEach((a) => void removeAttachmentFile(a));
         return true;
       },
       setPathOffsets: (offsets) => {
@@ -214,6 +216,16 @@ export const useGoalStore = create<GoalState>()(
             g.id === goalId ? { ...g, attachments: [...(g.attachments ?? []), attachment] } : g
           ),
         });
+      },
+      setAttachmentFileId: (goalId, attachmentId, fileId) => {
+        const has = get().goals.some((g) => g.id === goalId && g.attachments?.some((a) => a.id === attachmentId));
+        if (!has) return false;
+        set({
+          goals: get().goals.map((g) =>
+            g.id === goalId ? { ...g, attachments: g.attachments?.map((a) => (a.id === attachmentId ? { ...a, fileId } : a)) } : g
+          ),
+        });
+        return true;
       },
       removeAttachment: (goalId, attachmentId) => {
         set({

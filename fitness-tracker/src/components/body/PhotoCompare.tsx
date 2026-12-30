@@ -1,12 +1,12 @@
 import { X } from 'lucide-react';
 import { formatDate } from '../../utils/dates';
 import { PHOTO_SIDE_LABELS } from '../../types';
-import type { BodyPhoto } from '../../types';
+import type { GalleryPhoto } from '../../types';
 import { t } from '../../i18n';
 
 interface Props {
-  left: BodyPhoto;
-  right: BodyPhoto;
+  left: GalleryPhoto;
+  right: GalleryPhoto;
   onClose: () => void;
 }
 
@@ -22,7 +22,7 @@ export function PhotoCompare({ left, right, onClose }: Props) {
             <span className="text-xs font-semibold uppercase tracking-widest text-white/40">
               {i === 0 ? t('body.before') : t('body.after')}
             </span>
-            <img src={photo.dataUrl} alt={photo.date} className="max-h-[70vh] w-full object-contain rounded-xl" />
+            <img src={photo.src} alt={photo.date} className="max-h-[70vh] w-full object-contain rounded-xl" />
             <div className="text-center">
               {photo.side && (
                 <span className="inline-block px-2 py-0.5 mb-1 bg-orange-500/80 text-white text-xs rounded-md font-medium">

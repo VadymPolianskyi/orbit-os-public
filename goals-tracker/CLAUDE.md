@@ -63,7 +63,7 @@ TimeEntry        id/kind('subgoal'|'task')/targetId/date (YYYY-MM-DD, the day it
                  /minutes (> 0)/note?/createdAt
 
 Attachment       id/name/kind('link'|'file')/url? (link)/mimeType?/size? (file)
-                 /addedAt — file bytes live in IndexedDB, see § Attachments below
+                 /fileId? (file)/addedAt — the bytes are a file on sync-server, see § Tags & attachments
 
 SubGoal          id/goalId (the ROOT goal, however deep)/parentId? (another SubGoal's id;
                  undefined = direct child of the goal)/title/order (among siblings: same
@@ -200,10 +200,9 @@ ever cleared, it reseeds back to the legacy baseline instead of ending up empty.
   anchor and revokes the object URL on a later tick (a synchronous revoke right after
   `click()` can cancel the download).
 - **`src/utils/backupActions.ts`** — the side-effectful glue: `exportBackup()` and
-  `restoreBackup(data)`. Restore writes blobs **first** via
-  `attachmentFiles.replaceAllAttachmentBlobs` (clear + puts in one IndexedDB
-  transaction, so stale blobs go and a failure rolls back), and only then
-  `setState`s both stores — a failed blob write leaves the app completely untouched.
+  `restoreBackup(data)`. Restore uploads every file **first**, and only then
+  `setState`s the stores (with the new `fileId`s) and trashes the replaced files — a failed
+  upload leaves the app completely untouched.
 - Settings shows a `ConfirmDialog` (counts + "overwrites all current data") before
   restoring, and inline success/error lines under each card.
 
@@ -512,16 +511,16 @@ detail card and (first two only) on list rows and `UnplacedGoalRow`.
 
 Attachments are goal-level only (sub-goals have none) and are `kind: 'link' | 'file'`. A link is just `{name, url}` — cheap, lives
 entirely in the `goals-roadmap` localStorage entry. A file goes through
-**`src/utils/attachmentFiles.ts`**, an IndexedDB blob store (`goals-attachments` DB,
-`files` object store, out-of-line keys) mirroring fitness-tracker's `usePhotos.ts`
-pattern for exactly the same reason: localStorage's shared ~5-10MB quota would risk
-corrupting every other store on a quota error if raw file bytes lived there. Only
-`{id, name, mimeType, size, addedAt}` metadata is persisted in the `Goal.attachments`
-array; `AttachmentList.tsx` fetches the actual blob on demand (`getAttachmentBlob` →
-`URL.createObjectURL`, revoked after 60s) when the user clicks to open it.
-`goalStore.deleteGoal` purges every file-kind attachment's blob from IndexedDB when
-the goal itself is deleted — the metadata and the blob can't be allowed to drift out
-of sync, so this happens inside the store action itself, not left to the UI layer.
+**`src/utils/attachmentStorage.ts`** to sync-server (`/__sync/files/goals/<fileId>`, any type, ≤ 25 MB,
+its owner only); `Goal.attachments` keeps `{id, name, mimeType, size, fileId, addedAt}`.
+`AttachmentList.tsx` fetches the bytes when the user clicks to open it (object URL, revoked after 60s).
+`goalStore.deleteGoal` removes its files itself, so rows and files can't drift apart.
+
+Until 2026-12 files lived in one browser's IndexedDB (`attachmentFiles.ts`, `goals-attachments`). An
+attachment **without `fileId`** is still only there, and the list says so. `moveAttachmentsToServer()`
+(from `main.tsx`) uploads them when Goals opens in the browser that has them: safe without asking, since
+the attachment is in this person's own document. It keeps the browser's original, which also opens the
+file offline. A file deleted while offline, or through ChatGPT, stays on the server unlisted.
 
 ### Sub-goal order
 
@@ -612,14 +611,15 @@ Don't confuse it with `importance` (the "Priority" label), which is just a badge
 | `src/components/roadmap/NodeFormModal.tsx` / `useNodeDialogs.tsx` / `ImportanceBadge.tsx` | The shared add/edit popup + delete confirm, and the priority pill |
 | `src/hooks/useGoalsSummary.ts` | Builds the `GoalsSummary` payload pushed to the hub |
 | `src/bridge/GoalsBridge.tsx` / `RouteBridge.tsx` | Outbound-only: push `summary` / `orbit:route` to the hub when embedded |
-| `src/utils/attachmentFiles.ts` | IndexedDB blob CRUD for file-kind attachments (+ atomic `replaceAllAttachmentBlobs` for backup restore) — see § Tags & attachments |
+| `src/utils/attachmentStorage.ts` | Attached files: save/read/remove on sync-server, moving old ones there — see § Tags & attachments |
+| `src/utils/attachmentFiles.ts` | This browser's old file storage (IndexedDB); used only by `attachmentStorage.ts` and with sync off |
 | `src/components/roadmap/UnplacedGoalsSection.tsx` / `UnplacedGoalRow.tsx` | The off-path goal list — compact rows (click = open in the bubble view) with the "Add to path" selector |
 | `src/components/roadmap/PathTabs.tsx` / `PathFormModal.tsx` / `PathMenu.tsx` | The path tab bar, create/rename/delete-path dialog, and the "Add to path" selector — see § Paths and placing goals |
 | `src/utils/paths.ts` | `adoptLegacyPlacedGoals()` — the v1 → v2 migration / old-backup adoption onto a "Main" path |
 | `src/components/roadmap/AttachmentList.tsx` | Per-goal attachment list — add link / upload file, open, remove |
 | `src/components/roadmap/TagInput.tsx` | Chip-style tag editor used inside `NodeFormModal` |
 | `src/components/shared/ConfirmDialog.tsx` | Shared destructive-action confirm modal — goal/sub-goal delete (via `useNodeDialogs`; states how many nested sub-goals and tasks go with it), task delete (in `NodeDetails` / `ListView`), backup import; same pattern as the Habits page's delete-confirm |
-| `src/utils/exportImport.ts` / `backupActions.ts` | Full backup — pure payload/validation/base64 vs. store+IndexedDB glue, see § Backup |
+| `src/utils/exportImport.ts` / `backupActions.ts` | Full backup — pure payload/validation/base64 vs. store+files glue, see § Backup |
 
 ---
 
@@ -661,7 +661,7 @@ receives `orbit:theme`) and the hub-side integration details.
 ## Accounts: separate per person
 
 Each person has their own document in `sync-server` (`goals/<person>`, keys `goals-roadmap`
-and `goals-habits`; attachments stay in IndexedDB). Nobody can open the other's: the server
+and `goals-habits`; attached files next to it on the server). Nobody can open the other's: the server
 answers 403. A new document starts from `GOALS_EMPTY_DOC` (no habits), because the habit
 store's built-in default is the owner's legacy history (`data/legacyHabitsSeed.ts`).
 `HABIT_STORE_VERSION` lives in `store/habitStoreVersion.ts` so `appSync.ts` can use it

@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-// IndexedDB isn't available in jsdom — the photo layer is mocked, everything
+// The photo layer (server files, IndexedDB) is mocked: photoLibrary.test.ts covers it. Everything
 // else (stores, persist → localStorage, payload/validation) is real.
-vi.mock('../utils/photoDb', () => ({
-  loadPhotos: vi.fn(),
-  replaceAllPhotos: vi.fn(),
+vi.mock('../utils/photoLibrary', () => ({
+  exportPhotos: vi.fn(),
+  importPhotos: vi.fn(),
 }));
 vi.mock('../utils/exportImport', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../utils/exportImport')>()),
@@ -14,7 +14,7 @@ vi.mock('../utils/exportImport', async (importOriginal) => ({
 
 import { applyStores, exportFullBackup, importFullBackup, snapshotStores } from './backup';
 import type { StoreSections } from './backup';
-import { loadPhotos, replaceAllPhotos } from '../utils/photoDb';
+import { exportPhotos, importPhotos } from '../utils/photoLibrary';
 import { downloadJSON, validateBackup } from '../utils/exportImport';
 import type { BackupSections } from '../utils/exportImport';
 import { useFoodStore } from './foodStore';
@@ -47,8 +47,8 @@ const data = (): BackupSections => ({
 beforeEach(() => {
   localStorage.clear();
   for (const s of stores) (s.setState as (v: unknown, replace: boolean) => void)(s.getInitialState(), true);
-  vi.mocked(loadPhotos).mockReset();
-  vi.mocked(replaceAllPhotos).mockReset();
+  vi.mocked(exportPhotos).mockReset();
+  vi.mocked(importPhotos).mockReset();
   vi.mocked(downloadJSON).mockReset();
 });
 
@@ -78,7 +78,7 @@ describe('exportFullBackup', () => {
   it('downloads stores + photos as a payload that validates back to the same data', async () => {
     const d = data();
     applyStores(storesOf(d));
-    vi.mocked(loadPhotos).mockResolvedValue(d.photos);
+    vi.mocked(exportPhotos).mockResolvedValue(d.photos);
 
     await exportFullBackup();
 
@@ -89,7 +89,7 @@ describe('exportFullBackup', () => {
   });
 
   it('does not download anything when photos cannot be read', async () => {
-    vi.mocked(loadPhotos).mockRejectedValue(new Error('IndexedDB is not available'));
+    vi.mocked(exportPhotos).mockRejectedValue(new Error('IndexedDB is not available'));
     await expect(exportFullBackup()).rejects.toThrow(/not available/);
     expect(downloadJSON).not.toHaveBeenCalled();
   });
@@ -98,19 +98,19 @@ describe('exportFullBackup', () => {
 describe('importFullBackup', () => {
   it('replaces photos and every store', async () => {
     useRecipeStore.getState().addRecipe({ name: 'Old', ingredients: [] });
-    vi.mocked(replaceAllPhotos).mockResolvedValue();
+    vi.mocked(importPhotos).mockResolvedValue();
     const d = data();
 
     await importFullBackup(d);
 
-    expect(replaceAllPhotos).toHaveBeenCalledWith(d.photos);
+    expect(importPhotos).toHaveBeenCalledWith(d.photos);
     expect(snapshotStores()).toEqual(storesOf(d));
   });
 
   it('leaves the stores untouched when writing photos fails', async () => {
     useRecipeStore.getState().addRecipe({ name: 'Keep me', ingredients: [] });
     const before = snapshotStores();
-    vi.mocked(replaceAllPhotos).mockRejectedValue(new Error('QuotaExceededError'));
+    vi.mocked(importPhotos).mockRejectedValue(new Error('QuotaExceededError'));
 
     await expect(importFullBackup(data())).rejects.toThrow(/Quota/);
     expect(snapshotStores()).toEqual(before);

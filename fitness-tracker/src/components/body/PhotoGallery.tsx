@@ -1,13 +1,13 @@
 import { useState, useRef } from 'react';
-import { Upload, Trash2, GitCompareArrows, X } from 'lucide-react';
+import { CloudUpload, Upload, Trash2, GitCompareArrows, X } from 'lucide-react';
 import { usePhotos } from '../../hooks/usePhotos';
 import { PhotoCompare } from './PhotoCompare';
 import { PhotoUploadModal } from './PhotoUploadModal';
 import { ConfirmDialog } from '../shared/ConfirmDialog';
 import { formatDate } from '../../utils/dates';
 import { PHOTO_SIDE_LABELS } from '../../types';
-import type { BodyPhoto, PhotoSide } from '../../types';
-import { useReadOnly } from '../../sync/useSyncStatus';
+import type { BodyPhoto, GalleryPhoto, PhotoSide } from '../../types';
+import { useReadOnly, useSyncStatus } from '../../sync/useSyncStatus';
 import { t } from '../../i18n';
 
 function nanoidSimple(): string {
@@ -24,7 +24,7 @@ const FILTER_TABS: { value: FilterSide; label: string }[] = [
   { value: 'right', get label() { return t('body.side.right'); } },
 ];
 
-/** Photos live in this device's IndexedDB, not on the server: never show them as someone else's. */
+/** Progress photos are private: the other person's view has none (the server refuses them too). */
 export function PhotoGallery() {
   const readOnly = useReadOnly();
   if (readOnly) {
@@ -38,12 +38,15 @@ export function PhotoGallery() {
 }
 
 function OwnPhotoGallery() {
-  const { photos, error, clearError, addPhoto, deletePhoto } = usePhotos();
+  const { photos, error, clearError, addPhoto, deletePhoto, moveLocal, moving } = usePhotos();
+  const myName = useSyncStatus().me?.name.split(' ')[0];
+  const onlyHere = photos.filter((p) => p.onlyHere).length;
+  const [saving, setSaving] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
   const [comparing, setComparing] = useState(false);
   const [filter, setFilter] = useState<FilterSide>('all');
   const [pending, setPending] = useState<string | null>(null);
-  const [confirmDelete, setConfirmDelete] = useState<BodyPhoto | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<GalleryPhoto | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const visible = filter === 'all' ? photos : photos.filter((p) => p.side === filter);
@@ -72,10 +75,12 @@ function OwnPhotoGallery() {
   }
 
   async function handleSave(meta: { date: string; side?: PhotoSide; note?: string }) {
-    if (!pending) return;
+    if (!pending || saving) return;
     const photo: BodyPhoto = { id: nanoidSimple(), dataUrl: pending, ...meta };
     // On failure the hook sets `error`; keep the modal open so the photo isn't lost.
+    setSaving(true);
     if (await addPhoto(photo)) setPending(null);
+    setSaving(false);
   }
 
   async function handleConfirmDelete() {
@@ -113,6 +118,22 @@ function OwnPhotoGallery() {
           </button>
         </div>
       </div>
+
+      {onlyHere > 0 && (
+        <div className="flex flex-wrap items-center gap-3 mb-4 px-4 py-3 rounded-xl border border-orange-200 dark:border-orange-400/30 bg-orange-50 dark:bg-orange-400/10">
+          <p className="flex-1 min-w-[14rem] text-sm text-slate-700 dark:text-slate-200">{t('body.move.text', { count: onlyHere })}</p>
+          <button
+            onClick={() => void moveLocal()}
+            disabled={moving !== null}
+            className="flex items-center gap-1.5 px-3 py-2 text-xs font-medium bg-orange-500 hover:bg-orange-600 disabled:opacity-60 text-white rounded-lg transition-colors"
+          >
+            <CloudUpload size={14} />
+            {moving
+              ? t('body.move.moving', { done: moving.done, total: moving.total || onlyHere })
+              : myName ? t('body.move.button', { name: myName }) : t('body.move.buttonPlain')}
+          </button>
+        </div>
+      )}
 
       {/* Side filter chips */}
       <div className="flex gap-1.5 mb-4 flex-wrap">
@@ -164,7 +185,7 @@ function OwnPhotoGallery() {
               }`}
               onClick={() => toggleSelect(photo.id)}
             >
-              <img src={photo.dataUrl} alt={photo.date} className="w-full h-36 object-cover" />
+              <img src={photo.src} alt={photo.date} loading="lazy" className="w-full h-36 object-cover" />
 
               {/* Side badge — always visible */}
               {photo.side && (
@@ -194,8 +215,10 @@ function OwnPhotoGallery() {
       {pending && (
         <PhotoUploadModal
           dataUrl={pending}
+          saving={saving}
+          error={error}
           onSave={handleSave}
-          onClose={() => setPending(null)}
+          onClose={() => { setPending(null); clearError(); }}
         />
       )}
 

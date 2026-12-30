@@ -12,7 +12,8 @@ export interface Attachment {
   kind: 'link' | 'file';
   url?: string; // 'link' kind only — the external URL
   mimeType?: string; // 'file' kind only
-  size?: number; // 'file' kind only, bytes — the blob itself lives in IndexedDB, see utils/attachmentFiles.ts
+  size?: number; // 'file' kind only, bytes
+  fileId?: string; // 'file' kind only — the file on the sync server; absent = still only in one browser, see utils/attachmentStorage.ts
   addedAt: string;
 }
 

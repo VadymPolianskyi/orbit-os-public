@@ -17,8 +17,8 @@ deleted whatever happens, and leftovers of a cut-off run are deleted at start.
 
 - Never packed (`NEVER`): this service's own folder (it holds the key) and Caddy's certificates. The
   owner may leave out only `OPTIONAL` (`backups`, `events`). Any other folder always goes in.
-- Not on the server, so not in a backup: Fitness progress photos and Goals attachments (IndexedDB of
-  the browser that added them). The settings page says so (`plan.notIncluded`).
+- Fitness progress photos and Goals attached files are in `sync/files/`. Old ones are only in a browser
+  until they are moved (root CLAUDE.md § Accounts and sync); the settings page says so (`plan.oldFiles`).
 - A file that can't be read fails the run (GNU tar's exit code 2). One that changed while being read
   (1) is fine: every app replaces its files whole.
 - Old copies are removed only after a good run, only files named by `retention.js`, and only if the

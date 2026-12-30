@@ -7,8 +7,9 @@
 //       ?since=<rev>                   { rev, unchanged: true } when nothing changed
 //   GET /__sync/docs/:app/:scope/rev/:n  an older revision, while history keeps it
 //   PUT /__sync/docs/:app/:scope       { baseRev, data, force? } → { rev } | 409
-//   POST /__sync/files/:app            a picture or PDF as the raw body → { id, mime, size }
+//   POST /__sync/files/:app            a file as the raw body → { id, mime, size }
 //   GET/DELETE /__sync/files/:app/:id  read it / move it to the trash
+//       In a per-person app these are always the asker's own: nobody can open another person's.
 //
 // Identity comes from the Remote-User / Remote-Email headers tinyauth hands to Caddy
 // (copy_headers), trusted only when the request comes from a TRUSTED_PROXIES address.
@@ -26,8 +27,9 @@ const { isLocalRequest } = require('./localRequest');
 const APPS = {
   finance: { kind: 'shared', files: true }, // the big plans' pictures and PDFs
   investment: { kind: 'shared' },
-  fitness: { kind: 'person', othersCanRead: true },
-  goals: { kind: 'person', othersCanRead: false },
+  // Progress photos. `othersCanRead` is about the document: the photos open for their owner only.
+  fitness: { kind: 'person', othersCanRead: true, files: true },
+  goals: { kind: 'person', othersCanRead: false, files: true, anyType: true, maxBytes: 25 * 1024 * 1024 },
 };
 
 // A save that leaves a list of >= SHRINK_MIN items with half or fewer is refused unless the
@@ -108,7 +110,8 @@ function createApp({
     // DEV_USER, or as whoever X-Orbit-Dev-User names (how tests and a second tab act as
     // the other person). Never active in production, where DEV_USER is unset.
     if (devUser && isLocalRequest(req)) {
-      return findPerson(people, req.get('x-orbit-dev-user')) || people.find((p) => p.id === devUser);
+      // (?as= too: an <img> can't send a header.)
+      return findPerson(people, req.get('x-orbit-dev-user') || String(req.query.as || '')) || people.find((p) => p.id === devUser);
     }
     return null;
   }
@@ -216,36 +219,47 @@ function createApp({
     res.json({ rev: doc.rev, updatedAt: doc.updatedAt, updatedBy: doc.updatedBy });
   });
 
-  // ---- files (only for shared documents: whoever is signed in may see and change them) ----
+  // ---- files: a shared app's are everybody's, a per-person app's only their owner's ----
+
+  // The owner comes from who is asking, never from the address, so there is no way to name
+  // somebody else's file: its id is simply unknown.
+  const isShared = (req) => APPS[req.params.app].kind === 'shared';
+  const ownerOf = (req) => (isShared(req) ? req.params.app : `${req.params.app}/${req.me.id}`);
+  const scopeOf = (req) => (isShared(req) ? 'shared' : req.me.id);
 
   function filesApp(req, res, next) {
-    if (!APPS[req.params.app]?.files) return res.status(404).json({ error: 'this app keeps no files' });
+    if (!Object.hasOwn(APPS, req.params.app) || !APPS[req.params.app].files) return res.status(404).json({ error: 'this app keeps no files' });
     next();
   }
 
-  router.post('/files/:app', filesApp, express.raw({ type: () => true, limit: MAX_BYTES }), (req, res) => {
-    const saved = Buffer.isBuffer(req.body) && files.add(req.params.app, req.body);
+  const rawBody = (req, res, next) =>
+    express.raw({ type: () => true, limit: APPS[req.params.app].maxBytes || MAX_BYTES })(req, res, next);
+
+  router.post('/files/:app', filesApp, rawBody, (req, res) => {
+    const owner = ownerOf(req);
+    const saved = Buffer.isBuffer(req.body) && files.add(owner, req.body, APPS[req.params.app]);
     if (!saved) return res.status(415).json({ error: 'only JPEG, PNG, WebP, GIF and PDF files' });
-    const text = JSON.stringify(store.read(req.params.app, 'shared')?.data ?? {});
-    files.purge(req.params.app, (id) => text.includes(id));
+    const text = JSON.stringify(store.read(req.params.app, scopeOf(req))?.data ?? {});
+    files.purge(owner, (id) => text.includes(id));
     res.status(201).json(saved);
   });
 
   router.get('/files/:app/:id', filesApp, (req, res) => {
-    const found = files.find(req.params.app, req.params.id);
+    const found = files.find(ownerOf(req), req.params.id);
     if (!found) return res.status(404).json({ error: 'no such file' });
     res.set({
-      // A file never changes under its id.
-      'Cache-Control': 'private, max-age=31536000, immutable',
+      // A file never changes under its id. A personal one is still asked for each time (a 304), so
+      // a browser two people use doesn't show it to whoever signs in next.
+      'Cache-Control': isShared(req) ? 'private, max-age=31536000, immutable' : 'private, no-cache',
       'Content-Type': found.mime,
       'X-Content-Type-Options': 'nosniff',
-      'Content-Disposition': 'inline',
+      'Content-Disposition': found.mime === 'application/octet-stream' ? 'attachment' : 'inline',
     });
     res.sendFile(found.file, { cacheControl: false, dotfiles: 'allow' });
   });
 
   router.delete('/files/:app/:id', filesApp, (req, res) => {
-    res.json({ deleted: files.trash(req.params.app, req.params.id) });
+    res.json({ deleted: files.trash(ownerOf(req), req.params.id) });
   });
 
   app.use('/__sync', router);

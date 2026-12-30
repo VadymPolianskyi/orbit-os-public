@@ -44,7 +44,8 @@ describe('files', () => {
 
   it('refuses strangers, apps without files, unsafe ids and oversized bodies', async () => {
     expect((await request(app).post('/__sync/files/finance').set('Content-Type', 'image/png').send(PNG)).status).toBe(403);
-    expect((await upload(PNG, 'image/png', 'goals')).status).toBe(404);
+    expect((await upload(PNG, 'image/png', 'investment')).status).toBe(404);
+    expect((await upload(PNG, 'image/png', 'constructor')).status).toBe(404);
     expect((await as(request(app).get('/__sync/files/finance/..%2F..%2Fdocs'), 'vadym')).status).toBe(404);
     expect((await upload(Buffer.concat([PNG, Buffer.alloc(15 * 1024 * 1024)]))).status).toBe(413);
   });
@@ -67,6 +68,60 @@ describe('files', () => {
     expect(files.find('finance', kept.id).file).not.toContain('.trash');
     expect(files.find('finance', gone.id)).toBeNull();
     expect(files.find('finance', recent.id)).not.toBeNull();
+  });
+});
+
+describe('one person\'s files', () => {
+  const get = (where, login) => as(request(app).get(`/__sync/files/${where}`), login).buffer(true);
+
+  it.each(['fitness', 'goals'])('%s: only their owner can open or delete them', async (name) => {
+    const { id } = (await upload(PNG, 'image/png', name)).body;
+    const mine = await get(`${name}/${id}`, 'vadym');
+    expect(mine.status).toBe(200);
+    expect(Buffer.compare(mine.body, PNG)).toBe(0);
+    expect(mine.headers['cache-control']).toBe('private, no-cache');
+
+    expect((await get(`${name}/${id}`, 'joyce')).status).toBe(404);
+    expect((await get(`${name}/${id}?as=vadym`, 'joyce')).status).toBe(404);
+    expect((await get(`${name}/vadym%2F${id}`, 'joyce')).status).toBe(404);
+    expect((await as(request(app).delete(`/__sync/files/${name}/${id}`), 'joyce')).body).toEqual({ deleted: false });
+    expect((await get(`${name}/${id}`, 'vadym')).status).toBe(200);
+  });
+
+  it('are kept in a folder of their own', async () => {
+    const { id } = (await upload(PNG, 'image/png', 'fitness')).body;
+    expect(fs.existsSync(path.join(dataDir, 'files', 'fitness', 'vadym', `${id}.png`))).toBe(true);
+  });
+
+  it('come back from the trash when that person\'s document still names them', async () => {
+    const { id } = (await upload(PNG, 'image/png', 'goals')).body;
+    await as(request(app).put('/__sync/docs/goals/vadym'), 'vadym').send({ baseRev: 0, data: { g: { fileId: id } } });
+    await as(request(app).delete(`/__sync/files/goals/${id}`), 'vadym');
+    const trashed = path.join(dataDir, 'files', 'goals', 'vadym', '.trash', `${id}.png`);
+    const old = new Date(Date.now() - (TRASH_DAYS + 1) * 86_400_000);
+    fs.utimesSync(trashed, old, old);
+    await upload(PNG, 'image/png', 'goals');
+    expect(fs.existsSync(trashed)).toBe(false);
+    expect((await get(`goals/${id}`, 'vadym')).status).toBe(200);
+  });
+
+  it('Goals takes any file, and one that is no picture or PDF is only ever downloaded', async () => {
+    const html = '<html><script>alert(1)</script></html>';
+    const up = await upload(html, 'text/html', 'goals');
+    expect(up.body).toMatchObject({ mime: 'application/octet-stream', size: html.length });
+    const got = await get(`goals/${up.body.id}`, 'vadym');
+    expect(got.headers['content-type']).toBe('application/octet-stream');
+    expect(got.headers['content-disposition']).toBe('attachment');
+    expect(got.headers['x-content-type-options']).toBe('nosniff');
+    expect((await upload(html, 'text/html', 'fitness')).status).toBe(415);
+    expect((await upload('', 'text/plain', 'goals')).status).toBe(415);
+  });
+
+  it('?as= names a person only in local development', async () => {
+    app = createApp({ dataDir, people: parsePeople('vadym|Vadym P|vadym;joyce|Joyce P|joyce'), devUser: 'vadym' });
+    const { id } = (await request(app).post('/__sync/files/fitness').set('X-Orbit-Dev-User', 'joyce').set('Content-Type', 'image/png').send(PNG)).body;
+    expect((await request(app).get(`/__sync/files/fitness/${id}`)).status).toBe(404);
+    expect((await request(app).get(`/__sync/files/fitness/${id}?as=joyce`)).status).toBe(200);
   });
 });
 

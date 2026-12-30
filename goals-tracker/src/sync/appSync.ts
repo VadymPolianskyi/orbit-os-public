@@ -5,7 +5,7 @@ import { createSyncClient, type Doc } from './syncClient';
 import { HABIT_STORE_VERSION } from '../store/habitStoreVersion';
 import { isParked } from '../shell/parked';
 
-/** Every persisted store of this app. Attachments (IndexedDB) and nav state stay on the device. */
+/** Every persisted store of this app. Attached files are on the server too, apart from the document (utils/attachmentStorage.ts); nav state stays on the device. */
 export const GOALS_SYNC_KEYS = ['goals-roadmap', 'goals-habits', 'goals-hobbies'];
 
 /**

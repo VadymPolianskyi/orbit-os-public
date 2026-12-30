@@ -119,7 +119,7 @@ describe('BackupSettings', () => {
     expect(rows[0]).toContain('5.0 MB · always');
     expect(rows[1]).toMatch(/Apple Health inbox.*empty · always/);
     expect(rows.at(-1)).toContain('new-app');
-    expect(box.querySelector('fieldset')!.textContent).toContain('Not included: progress photos');
+    expect(box.querySelector('fieldset')!.textContent).toContain('may still be only in the browser');
   });
 
   it('shows the recovery key only on request, and warns until it is saved', async () => {

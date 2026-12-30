@@ -4,7 +4,7 @@
 import { createSyncClient, type SyncClient, type SyncStatus } from './syncClient';
 import { isParked } from '../shell/parked';
 
-/** Every persisted store of this app (CLAUDE.md § Zustand stores). Photos stay on the device. */
+/** Every persisted store of this app (CLAUDE.md § Zustand stores). */
 export const FITNESS_SYNC_KEYS = [
   'fitness-food',
   'fitness-workouts',
@@ -12,6 +12,7 @@ export const FITNESS_SYNC_KEYS = [
   'fitness-supplements',
   'fitness-goals',
   'fitness-recipes',
+  'fitness-photos',
 ];
 
 /** Off only when VITE_SYNC=off (the app then runs from browser storage alone, as before). */
