@@ -111,6 +111,17 @@ describe('BackupSettings', () => {
     expect(button('Saved').disabled).toBe(true);
   });
 
+  it('lists the main data first, and does not make an empty inbox look like missing workouts', async () => {
+    status.parts = [{ id: 'ai', bytes: 144, optional: false }, { id: 'fitness', bytes: 0, optional: false }, { id: 'new-app', bytes: 5, optional: false }, { id: 'sync', bytes: 5e6, optional: false }];
+    await show();
+    const rows = [...box.querySelectorAll('fieldset li')].map((li) => li.textContent!);
+    expect(rows[0]).toContain('workouts');
+    expect(rows[0]).toContain('5.0 MB · always');
+    expect(rows[1]).toMatch(/Apple Health inbox.*empty · always/);
+    expect(rows.at(-1)).toContain('new-app');
+    expect(box.querySelector('fieldset')!.textContent).toContain('Not included: progress photos');
+  });
+
   it('shows the recovery key only on request, and warns until it is saved', async () => {
     status.keySaved = false;
     await show();

@@ -3,7 +3,7 @@ import { CalendarClock } from 'lucide-react';
 import { copiesKept, lastBackup, size, type BackupMode, type BackupPlan, type BackupStatus } from '../../utils/backup';
 import { t } from '../../i18n';
 import { Card } from '../home/Card';
-import { partName, weekdayName } from './backupText';
+import { inOrder, partName, weekdayName } from './backupText';
 import { FIELD, LABEL, MUTED, PRIMARY, TEXT } from './styles';
 
 const MODES: BackupMode[] = ['hours', 'daily', 'weekly', 'off'];
@@ -114,7 +114,7 @@ export function BackupPlanForm({ status, disabled, onSave }: Props) {
         <fieldset>
           <legend className={LABEL}>{t('plan.include')}</legend>
           <ul className="divide-y divide-slate-100 dark:divide-slate-800">
-            {status.parts.map((p) => (
+            {inOrder(status.parts).map((p) => (
               <li key={p.id}>
                 <label className="flex items-center gap-3 min-h-11 py-1.5">
                   <input
@@ -125,11 +125,12 @@ export function BackupPlanForm({ status, disabled, onSave }: Props) {
                     className="h-4 w-4 accent-indigo-600 disabled:opacity-50"
                   />
                   <span className={`${TEXT} flex-1 min-w-0`}>{partName(p.id)}</span>
-                  <span className={`${MUTED} flex-shrink-0 tabular-nums`}>{p.optional ? size(p.bytes) : `${size(p.bytes)} · ${t('plan.always')}`}</span>
+                  <span className={`${MUTED} flex-shrink-0 tabular-nums`}>{[p.bytes ? size(p.bytes) : t('plan.empty'), p.optional ? '' : t('plan.always')].filter(Boolean).join(' · ')}</span>
                 </label>
               </li>
             ))}
           </ul>
+          <p className={`${MUTED} mt-2`}>{t('plan.notIncluded')}</p>
         </fieldset>
         <button type="submit" disabled={disabled || !changed} className={PRIMARY}>
           {t(changed ? 'common.save' : 'plan.saved')}
