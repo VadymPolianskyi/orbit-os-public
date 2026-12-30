@@ -222,6 +222,8 @@ optional `linkedGoalId`. Three views:
   striped, to the balance. The weights (0–3 per factor) are the person's.
 - **Week** (`WeekPlan.tsx`): the active hobbies' slots, Monday to Sunday.
 
+`mcp-server/hobbiesWrites.js` and `hobbyCatalog.js` port the arithmetic and the catalog for ChatGPT: change both.
+
 `utils/hobbies.ts` is the arithmetic, pure and tested:
 - Health coverage of an area = Σ level × sessions a week ÷ 6, at most 100%. A rule of thumb for comparing hobbies.
 - Score = weighted average of six factors, each 0–1: wish, health (how much of the areas the *active* hobbies leave

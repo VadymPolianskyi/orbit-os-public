@@ -6,6 +6,7 @@ const iw = require('./investmentWrites');
 const im = require('./investmentManage');
 const fx = require('./fitnessExtras');
 const gw = require('./goalsWrites');
+const hw = require('./hobbiesWrites');
 
 const ymd = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/);
 const ym = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).describe('YYYY-MM');
@@ -144,6 +145,72 @@ function registerApps({ tool, READ, WRITE, canWrite, backends, readInvestments, 
     'goals_convert_goal',
     { title: 'Goals: turn a goal into a sub-goal', description: 'Puts a goal under another one (goalId, optionally inside its sub-goal parentId) with all its sub-goals, tasks and time. Its links and files are lost, and it can\'t be undone: confirm first.', inputSchema: { id, goalId: id, parentId: id.optional() }, annotations: DESTRUCTIVE },
     async (a) => goalsWrite(a, (data) => gw.convertGoal(data, a))
+  );
+
+  // ── Goals: hobbies ──
+  const rating = z.number().int().min(1).max(5);
+  const sessionMinutes = z.number().min(1).max(1440);
+  const hobby = z.object({
+    id: id.optional().describe('From goals_hobbies, to edit; without it a new hobby is added'),
+    name: name.optional(),
+    status: z.enum(hw.STATUSES).optional().describe('active = doing now, return = did it, wants to go back, try = wants to try, past = tried it, no plans. Required for a new one'),
+    emoji: z.string().min(1).max(16).optional(),
+    color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
+    wish: rating.optional().describe('How much the person wants it'),
+    energy: z.number().min(0).max(100).optional().describe('% of the person\'s hobby energy it takes or would take'),
+    effort: rating.optional(),
+    cost: rating.optional().describe('How expensive it is, 1 cheap to 5 expensive'),
+    monthlyCost: z.number().min(0).nullable().optional().describe('BRL a month, only a real figure'),
+    health: z.partialRecord(z.enum(hw.HEALTH_AREAS), z.number().int().min(1).max(3)).optional().describe('How much it helps each area, 1–3; replaces the whole set'),
+    together: z.enum(hw.TOGETHER).optional().describe('With the partner: no, could, yes = something to do together'),
+    rhythm: z.object({ times: z.number().positive().max(100), per: z.enum(['week', 'month']), minutes: sessionMinutes }).optional(),
+    slots: z.array(z.object({ id: id.optional(), day: z.number().int().min(0).max(6).describe('0 = Sunday'), time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(), minutes: sessionMinutes.optional() })).max(50).optional().describe('Fixed places in the week; replaces the list'),
+    experience: z.array(z.object({ id: id.optional(), amount: z.number().positive(), unit: z.enum(hw.UNITS), when: z.string().max(100).optional().describe('Free text: "2024", "a few years ago"'), note: note.optional() })).max(50).optional().describe('What was already done; replaces the list'),
+    blockers: z.array(z.object({ id: id.optional(), title: name, done: z.boolean().optional(), cost: z.number().min(0).optional().describe('BRL, one time') })).max(50).optional().describe('What has to happen first (buy bikes); replaces the list, so send the others back with their ids'),
+    level: z.string().max(200).nullable().optional(),
+    target: z.string().max(500).nullable().optional().describe('e.g. "pass the exam"'),
+    notes: z.string().max(5000).nullable().optional(),
+    linkedGoalId: id.nullable().optional().describe('A goal of the roadmap'),
+  });
+  tool(
+    'goals_save_hobbies',
+    {
+      title: 'Goals: add or edit hobbies',
+      description: 'Adds or edits hobbies of the person (forPerson), several in one call, all or nothing. A new one needs name and status. Leave out whatever the person did not say, never guess it: common hobbies get typical values from the app\'s catalog, and the answer says which. A name already on the list is refused: edit it by its id.' + NEW_OR_EDIT,
+      inputSchema: { hobbies: z.array(hobby).min(1).max(50) },
+      annotations: WRITE,
+    },
+    async (a) => goalsWrite(a, (data) => hw.saveHobbies(data, a))
+  );
+  tool(
+    'goals_delete_hobby',
+    { title: 'Goals: delete a hobby', description: 'Deletes a hobby with the record of every time it was done. To keep it as tried before, set status past instead. Confirm with the person first.', inputSchema: { id }, annotations: DESTRUCTIVE },
+    async (a) => goalsWrite(a, (data) => hw.deleteHobby(data, a))
+  );
+  tool(
+    'goals_log_hobby',
+    { title: 'Goals: did a hobby', description: 'Records that a hobby (id from goals_hobbies) was done on a day, default today.', inputSchema: { hobbyId: id, date: ymd.optional(), minutes: sessionMinutes.optional() }, annotations: WRITE },
+    async (a) => goalsWrite(a, (data) => hw.logSession(data, { ...a, date: a.date || now().date }))
+  );
+  tool(
+    'goals_delete_hobby_session',
+    { title: 'Goals: remove a time a hobby was done', description: 'Removes one record of a hobby done (id from goals_hobbies recentSessions). Confirm first.', inputSchema: { id }, annotations: DESTRUCTIVE },
+    async (a) => goalsWrite(a, (data) => hw.deleteSession(data, a))
+  );
+  const weight = z.number().int().min(0).max(3).optional();
+  tool(
+    'goals_set_hobby_preferences',
+    {
+      title: 'Goals: room for hobbies',
+      description: 'The hours a week and BRL a month the person has for hobbies (null removes the limit), and what matters when ranking what to take up next (0 ignore to 3 most).',
+      inputSchema: {
+        weeklyHours: z.number().positive().max(168).nullable().optional(),
+        monthlyBudgetBRL: z.number().positive().nullable().optional(),
+        weights: z.object(Object.fromEntries(hw.FACTORS.map((f) => [f, weight]))).optional(),
+      },
+      annotations: IDEMPOTENT,
+    },
+    async (a) => goalsWrite(a, (data) => hw.setPreferences(data, a))
   );
 
   // ── Events, through Event Scout's own API ──

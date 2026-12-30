@@ -6,6 +6,7 @@
 // sub-goal's only at its siblings. Status of goals / sub-goals is derived (outline).
 
 const { InputError } = require('./data');
+const { relinkGoal } = require('./hobbiesWrites');
 
 const KEY = 'goals-roadmap';
 const VERSION = 2; // goals-tracker GOAL_STORE_VERSION
@@ -213,6 +214,7 @@ function deleteGoal(data, { id }) {
   s.timeEntries = s.timeEntries.filter((e) => !subIds.has(e.targetId) && !taskIds.has(e.targetId));
   const habits = data['goals-habits']?.state?.habits;
   if (habits) for (const h of habits) if (h.linkedGoalId === id) delete h.linkedGoalId;
+  relinkGoal(data, id);
   return { deleted: g.title, subGoalsDeleted: subIds.size, tasksDeleted: taskIds.size };
 }
 
@@ -422,6 +424,7 @@ function convertGoal(data, { id, goalId, parentId }) {
     if (!other.dependsOn.length) delete other.dependsOn;
   }
   for (const h of data['goals-habits']?.state?.habits || []) if (h.linkedGoalId === id) h.linkedGoalId = goalId;
+  relinkGoal(data, id, goalId);
   return { moved: title, under: target.title, attachmentsLost: g.attachments?.length || undefined };
 }
 
@@ -591,6 +594,7 @@ function outline(doc, { goalId, includeCompleted = true } = {}) {
   };
 
   const habits = doc?.['goals-habits']?.state?.habits || [];
+  const hobbies = doc?.['goals-hobbies']?.state?.hobbies || [];
   const goals = (s.goals || [])
     .filter((g) => !goalId || g.id === goalId)
     .map((g) => {
@@ -603,7 +607,7 @@ function outline(doc, { goalId, includeCompleted = true } = {}) {
       return {
         pathId: placed ? g.pathId : null,
         position: placed ? g.priority : null,
-        node: compact({ ...n, linkedHabits: habits.filter((h) => h.linkedGoalId === g.id).map((h) => h.name), completedAt: g.completedAt }),
+        node: compact({ ...n, linkedHabits: habits.filter((h) => h.linkedGoalId === g.id).map((h) => h.name), linkedHobbies: hobbies.filter((h) => h.linkedGoalId === g.id).map((h) => h.name), completedAt: g.completedAt }),
       };
     })
     .filter((x) => includeCompleted || x.node.status !== 'completed');
