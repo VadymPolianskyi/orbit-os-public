@@ -46,7 +46,8 @@ for (const site of ['hub', 'finance', 'investments', 'fitness', 'goals', 'saude'
 }
 
 const docker = (...args) => execFileSync('docker', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] });
-docker('run', '-d', '--rm', '--name', NAME, '--network', 'host', '-e', 'DOMAIN=localhost', '-e', 'ACME_EMAIL=test@example.com',
+// Not --rm: if it stops by itself, its log below says why.
+docker('run', '-d', '--name', NAME, '--network', 'host', '-e', 'DOMAIN=localhost', '-e', 'ACME_EMAIL=test@example.com',
   ...['tinyauth', ...Object.keys(UPSTREAMS)].flatMap((h) => ['--add-host', `${h}:127.0.0.1`]),
   '-v', `${join(dir, 'Caddyfile')}:/etc/caddy/Caddyfile:ro`, '-v', `${join(dir, 'srv')}:/srv:ro`, IMAGE);
 
@@ -70,6 +71,7 @@ function get(sub, path, headers = {}, method = 'GET') {
 }
 
 let failed = 0;
+let finished = false;
 function check(what, ok, got) {
   console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}${ok ? '' : `  got: ${JSON.stringify(got)}`}`);
   if (!ok) failed++;
@@ -132,9 +134,10 @@ try {
 
   const login = await get('auth.', '/login');
   check('the login page is framed only by the hub', login.body === 'site:auth' && /script-src 'self';.*frame-ancestors 'self' https:\/\/localhost$/.test(login.headers['content-security-policy']), login.headers);
+  finished = true;
 } finally {
-  if (failed) console.log(docker('logs', '--tail', '40', NAME));
-  docker('stop', '-t', '1', NAME);
+  if (failed || !finished) execFileSync('docker', ['logs', '--tail', '40', NAME], { stdio: 'inherit' });
+  docker('rm', '-f', NAME);
   servers.forEach((s) => s.close());
 }
 console.log(failed ? `${failed} failed` : 'all good');
