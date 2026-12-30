@@ -1,8 +1,9 @@
-// Side-effectful glue between the pure backup logic (exportImport.ts), the two
+// Side-effectful glue between the pure backup logic (exportImport.ts), the
 // Zustand stores and the IndexedDB attachment blob store.
 
 import { useGoalStore } from '../store/goalStore';
 import { useHabitStore } from '../store/habitStore';
+import { useHobbyStore } from '../store/hobbyStore';
 import { getAttachmentBlob, replaceAllAttachmentBlobs } from './attachmentFiles';
 import { base64ToBlob, backupFileName, buildBackupPayload, downloadJSON, type BackupSections } from './exportImport';
 
@@ -10,7 +11,11 @@ import { base64ToBlob, backupFileName, buildBackupPayload, downloadJSON, type Ba
 export async function exportBackup(): Promise<{ missingFiles: number }> {
   const { paths, goals, subGoals, tasks, timeEntries } = useGoalStore.getState();
   const { habits, logs } = useHabitStore.getState();
-  const { payload, missingFiles } = await buildBackupPayload({ paths, goals, subGoals, tasks, timeEntries, habits, logs }, getAttachmentBlob);
+  const { hobbies, sessions, limits, weights } = useHobbyStore.getState();
+  const { payload, missingFiles } = await buildBackupPayload(
+    { paths, goals, subGoals, tasks, timeEntries, habits, logs, hobbies: { hobbies, sessions, limits, weights } },
+    getAttachmentBlob
+  );
   downloadJSON(payload, backupFileName());
   return { missingFiles };
 }
@@ -25,4 +30,5 @@ export async function restoreBackup(data: BackupSections): Promise<void> {
   await replaceAllAttachmentBlobs(blobs);
   useGoalStore.setState({ paths: data.paths, goals: data.goals, subGoals: data.subGoals, tasks: data.tasks, timeEntries: data.timeEntries });
   useHabitStore.setState({ habits: data.habits, logs: data.logs });
+  if (data.hobbies) useHobbyStore.setState(data.hobbies); // an older file has none: keep the current ones
 }

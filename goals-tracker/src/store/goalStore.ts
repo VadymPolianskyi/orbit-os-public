@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { nanoid } from 'nanoid';
 import { useHabitStore } from './habitStore';
+import { useHobbyStore } from './hobbyStore';
 import { deleteAttachmentBlob } from '../utils/attachmentFiles';
 import { descendantSubGoalIds } from '../utils/roadmapTree';
 import { adoptLegacyPlacedGoals } from '../utils/paths';
@@ -135,6 +136,7 @@ export const useGoalStore = create<GoalState>()(
           timeEntries: dropEntries(get().timeEntries, get().tasks, subIds, subIds),
         });
         useHabitStore.getState().unlinkFromGoal(id);
+        useHobbyStore.getState().unlinkFromGoal(id);
         goal?.attachments?.filter((a) => a.kind === 'file').forEach((a) => void deleteAttachmentBlob(a.id));
       },
       reorderGoals: (orderedIds) => {
@@ -183,6 +185,7 @@ export const useGoalStore = create<GoalState>()(
           ],
         });
         useHabitStore.getState().relinkGoal(goalId, target.goalId);
+        useHobbyStore.getState().relinkGoal(goalId, target.goalId);
         goal.attachments?.filter((a) => a.kind === 'file').forEach((a) => void deleteAttachmentBlob(a.id));
         return true;
       },

@@ -111,3 +111,87 @@ export interface Habit {
 export type LogStatus = 'success' | 'fail';
 // [date: 'YYYY-MM-DD'][habitId] -> status; absent key = untracked
 export type HabitLogs = Record<string, Record<string, LogStatus>>;
+
+// ---------- Hobbies ----------
+
+// active = doing it now; return = did it before, wants to go back; try = never done, wants to;
+// past = tried it, no plans to go back.
+export type HobbyStatus = 'active' | 'return' | 'try' | 'past';
+
+export type HealthArea = 'strength' | 'cardio' | 'flexibility' | 'coordination' | 'mind';
+
+export type Rating = 1 | 2 | 3 | 4 | 5;
+
+export type ExperienceUnit = 'lesson' | 'session' | 'hour' | 'month' | 'year' | 'course';
+
+/** What was already done of it: "10 lessons, 2024", "1 year, on and off". */
+export interface HobbyExperience {
+  id: string;
+  amount: number; // > 0
+  unit: ExperienceUnit;
+  when?: string; // free text: "2024", "Sep 2026"
+  note?: string;
+}
+
+/** Something that has to happen before the hobby can start: buy bikes, pass an exam. */
+export interface HobbyBlocker {
+  id: string;
+  title: string;
+  done: boolean;
+  cost?: number; // BRL, one time
+}
+
+/** A fixed place in the week. */
+export interface HobbySlot {
+  id: string;
+  day: number; // 0 = Sunday … 6 = Saturday (Date.getDay)
+  time?: string; // HH:MM
+  minutes: number; // > 0
+}
+
+export interface HobbyRhythm {
+  times: number; // > 0
+  per: 'week' | 'month';
+  minutes: number; // one session, > 0
+}
+
+export interface Hobby {
+  id: string;
+  name: string;
+  emoji: string;
+  color: string; // hex
+  status: HobbyStatus;
+  wish: Rating; // how much the person wants it
+  energy: number; // 0–100: the share of the person's hobby energy it takes (or would take)
+  effort: Rating;
+  cost: Rating; // how expensive it feels; `monthlyCost` is the real figure when known
+  monthlyCost?: number; // BRL
+  health: Partial<Record<HealthArea, 1 | 2 | 3>>; // how much it helps; absent = doesn't
+  together: 'no' | 'could' | 'yes'; // with the partner: no / we could / that's the point of it
+  rhythm: HobbyRhythm; // how often; `slots` replace it once there are any
+  slots: HobbySlot[];
+  experience: HobbyExperience[];
+  blockers: HobbyBlocker[];
+  level?: string; // "beginner"
+  target?: string; // "pass the exam"
+  notes?: string;
+  linkedGoalId?: string; // a Goal on the roadmap
+  createdAt: string;
+}
+
+/** "Did it" — one per time it was really done. */
+export interface HobbySession {
+  id: string;
+  hobbyId: string;
+  date: string; // YYYY-MM-DD
+  minutes?: number;
+}
+
+/** The room the person has for hobbies. Energy needs no limit of its own: it is always 100%. */
+export interface HobbyLimits {
+  weeklyHours?: number;
+  monthlyBudget?: number; // BRL
+}
+
+export type PriorityFactor = 'wish' | 'health' | 'together' | 'ease' | 'cheap' | 'ready';
+export type HobbyWeights = Record<PriorityFactor, number>; // 0 = ignore … 3 = matters most

@@ -1,11 +1,11 @@
 import type { RoadmapGoal } from './roadmapTree';
-import type { Habit } from '../types';
+import type { Habit, Hobby } from '../types';
 import { t as tr } from '../i18n';
 
 // The index behind the ⌘K palette: every goal, sub-goal, task and habit as a flat,
 // searchable list, each knowing where selecting it should take the user.
 
-export type SearchKind = 'goal' | 'subgoal' | 'task' | 'habit';
+export type SearchKind = 'goal' | 'subgoal' | 'task' | 'habit' | 'hobby';
 
 export interface SearchEntry {
   key: string;
@@ -14,11 +14,11 @@ export interface SearchEntry {
   title: string;
   context: string; // "Goal › Sub-goal" — where it lives
   icon: string;
-  goalId?: string; // root goal (unset for habits)
+  goalId?: string; // root goal (unset for habits and hobbies)
   focusId?: string; // what to open in the map: the entry itself for a sub-goal, its sub-goal for a task
 }
 
-export function buildSearchIndex(goals: RoadmapGoal[], habits: Habit[]): SearchEntry[] {
+export function buildSearchIndex(goals: RoadmapGoal[], habits: Habit[], hobbies: Hobby[] = []): SearchEntry[] {
   const out: SearchEntry[] = [];
 
   const walk = (goal: RoadmapGoal, nodes: RoadmapGoal['subGoals'], trail: string[]) => {
@@ -38,6 +38,9 @@ export function buildSearchIndex(goals: RoadmapGoal[], habits: Habit[]): SearchE
   for (const h of habits) {
     out.push({ key: `h:${h.id}`, kind: 'habit', id: h.id, title: h.name, context: h.type === 'avoid' ? tr('shared.search.habitAvoid') : tr('shared.kind.habit'), icon: h.emoji });
   }
+  for (const h of hobbies) {
+    out.push({ key: `y:${h.id}`, kind: 'hobby', id: h.id, title: h.name, context: tr(`hobbies.status.${h.status}`), icon: h.emoji });
+  }
   return out;
 }
 
@@ -55,7 +58,7 @@ export function scoreMatch(query: string, text: string): number {
   return i === q.length ? 10 : 0;
 }
 
-const KIND_ORDER: Record<SearchKind, number> = { goal: 0, subgoal: 1, task: 2, habit: 3 };
+const KIND_ORDER: Record<SearchKind, number> = { goal: 0, subgoal: 1, task: 2, habit: 3, hobby: 4 };
 
 /** Best matches first (title matters more than context); with no query, goals first in their given order. */
 export function searchEntries(entries: SearchEntry[], query: string, limit = 30): SearchEntry[] {

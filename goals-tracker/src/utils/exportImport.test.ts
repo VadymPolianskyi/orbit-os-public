@@ -105,7 +105,7 @@ describe('validateImport', () => {
     if (!result.ok) return;
     expect(result.data.goals).toHaveLength(2);
     expect(result.data.attachmentFiles[0].data).toBe('aGVsbG8=');
-    expect(Object.keys(result.data)).toEqual(['paths', 'goals', 'subGoals', 'tasks', 'timeEntries', 'habits', 'logs', 'attachmentFiles']);
+    expect(Object.keys(result.data)).toEqual(['paths', 'goals', 'subGoals', 'tasks', 'timeEntries', 'habits', 'logs', 'hobbies', 'attachmentFiles']);
   });
 
   it('accepts the legacy unversioned export (no attachment bytes)', () => {

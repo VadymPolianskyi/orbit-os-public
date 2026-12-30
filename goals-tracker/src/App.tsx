@@ -7,6 +7,7 @@ import { AppRoutes } from './shell/AppRoutes';
 
 const Roadmap = lazyPage(() => import('./pages/Roadmap'), 'Roadmap');
 const Habits = lazyPage(() => import('./pages/Habits'), 'Habits');
+const Hobbies = lazyPage(() => import('./pages/Hobbies'), 'Hobbies');
 const Progress = lazyPage(() => import('./pages/Progress'), 'Progress');
 const Settings = lazyPage(() => import('./pages/Settings'), 'Settings');
 
@@ -19,6 +20,7 @@ export default function App() {
         <Route element={<Layout />}>
           <Route index element={<Roadmap />} />
           <Route path="habits" element={<Habits />} />
+          <Route path="hobbies" element={<Hobbies />} />
           <Route path="progress" element={<Progress />} />
           <Route path="settings" element={<Settings />} />
         </Route>

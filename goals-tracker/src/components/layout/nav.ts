@@ -1,4 +1,4 @@
-import { Milestone, Flame, TrendingUp, Settings } from 'lucide-react';
+import { Milestone, Flame, Sailboat, TrendingUp, Settings } from 'lucide-react';
 import { postToHub } from '../../bridge/orbitHub';
 import { useNavStore } from '../../store/navStore';
 import { t } from '../../i18n';
@@ -7,6 +7,7 @@ import { t } from '../../i18n';
 export const NAV = [
   { to: '/', icon: Milestone, get label() { return t('layout.nav.roadmap'); } },
   { to: '/habits', icon: Flame, get label() { return t('layout.nav.habits'); } },
+  { to: '/hobbies', icon: Sailboat, get label() { return t('layout.nav.hobbies'); } },
   { to: '/progress', icon: TrendingUp, get label() { return t('layout.nav.progress'); } },
   { to: '/settings', icon: Settings, get label() { return t('layout.nav.settings'); } },
 ] as const;

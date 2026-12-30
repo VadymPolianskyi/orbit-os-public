@@ -3,6 +3,7 @@ import { t, type TKey } from '../i18n';
 
 import { adoptLegacyPlacedGoals } from './paths';
 import { findDependencyCycle } from './dependencies';
+import { checkHobbies, type HobbiesBackup } from './hobbyBackup';
 import type { Attachment, Goal, GoalPath, Habit, HabitLogs, SubGoal, Task, TimeEntry } from '../types';
 
 // Full backup of everything this app owns: both persisted Zustand stores
@@ -18,7 +19,8 @@ import type { Attachment, Goal, GoalPath, Habit, HabitLogs, SubGoal, Task, TimeE
 // is optional — but an older build must refuse a v2 file rather than flatten it.
 // v2 also carries logged `timeEntries`, goal/sub-goal `dependsOn`, sub-goal `measure` counters and roadmap `paths` (and goals' `pathId`). A file without `paths` — v1, or
 // v2 from before paths — has its already-placed goals adopted onto a "Main" path.
-export const EXPORT_VERSION = 2;
+// v3: the hobbies. An older file has none, and importing it leaves the current ones alone.
+export const EXPORT_VERSION = 3;
 export const EXPORT_APP = 'goals-tracker';
 
 export interface AttachmentFileData {
@@ -38,6 +40,7 @@ export interface BackupSections {
   timeEntries: TimeEntry[];
   habits: Habit[];
   logs: HabitLogs;
+  hobbies?: HobbiesBackup; // absent in files from before hobbies
   attachmentFiles: AttachmentFileData[];
 }
 
@@ -122,6 +125,7 @@ export async function buildBackupPayload(
       timeEntries: state.timeEntries,
       habits: state.habits,
       logs: state.logs,
+      hobbies: state.hobbies,
       attachmentFiles,
     },
     missingFiles,
@@ -369,9 +373,13 @@ export function validateImport(json: unknown): ImportResult {
     if (!isBase64(f.data)) return { ok: false, error: invalid(t('backup.fileCorrupt', { name: f.name })) };
   }
 
+  const hobbiesErr = json.hobbies === undefined ? null : checkHobbies(json.hobbies);
+  if (hobbiesErr) return { ok: false, error: hobbiesErr };
+  const hobbies = json.hobbies as HobbiesBackup | undefined;
+
   return {
     ok: true,
-    data: { paths, goals, subGoals, tasks, timeEntries, habits: json.habits as Habit[], logs: json.logs, attachmentFiles },
+    data: { paths, goals, subGoals, tasks, timeEntries, habits: json.habits as Habit[], logs: json.logs, hobbies, attachmentFiles },
   };
 }
 
@@ -387,9 +395,11 @@ export function describeImport(data: BackupSections): string {
     t('backup.count.timeEntry', { count: data.timeEntries.length }),
     t('backup.count.habit', { count: data.habits.length }),
     t('backup.count.trackedDay', { count: Object.keys(data.logs).length }),
+    ...(data.hobbies ? [t('backup.count.hobby', { count: data.hobbies.hobbies.length })] : []),
     t('backup.count.attachedFile', { count: data.attachmentFiles.length }),
   ];
   let text = t('backup.overwrite', { parts: parts.join(', ') });
+  if (!data.hobbies) text += ` ${t('backup.noHobbies')}`;
   if (withoutBytes > 0) text += ` ${t('backup.noBytes', { count: withoutBytes })}`;
   return `${text} ${t('backup.cantUndo')}`;
 }

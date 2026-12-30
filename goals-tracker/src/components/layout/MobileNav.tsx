@@ -53,7 +53,7 @@ export function MobileTabs() {
           end={to === '/'}
           onClick={() => leaveOpenGoal(to)}
           className={({ isActive }) =>
-            `flex-1 flex flex-col items-center gap-0.5 pt-2 pb-1.5 text-[11px] font-medium transition-colors ${
+            `flex-1 min-w-0 flex flex-col items-center gap-0.5 pt-2 pb-1.5 text-[10px] min-[420px]:text-[11px] font-medium transition-colors ${
               isActive ? 'text-violet-600 dark:text-violet-400' : 'text-slate-500 dark:text-slate-450'
             }`
           }

@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { Download, Upload, CheckCircle2, AlertCircle } from 'lucide-react';
 import { useGoalStore } from '../store/goalStore';
 import { useHabitStore } from '../store/habitStore';
+import { useHobbyStore } from '../store/hobbyStore';
 import { ConfirmDialog } from '../components/shared/ConfirmDialog';
 import { describeImport, fileAttachmentsOf, readImportFile, validateImport, type BackupSections } from '../utils/exportImport';
 import { exportBackup, restoreBackup } from '../utils/backupActions';
@@ -39,6 +40,7 @@ const BUTTON = 'flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medi
 export function Settings() {
   const { paths, goals, subGoals, tasks, timeEntries } = useGoalStore();
   const { habits, logs } = useHabitStore();
+  const hobbies = useHobbyStore((s) => s.hobbies);
   const trackedDays = Object.keys(logs).length;
   const attachedFiles = fileAttachmentsOf(goals).length;
 
@@ -112,6 +114,7 @@ export function Settings() {
         <StatRow label={t('settings.timeEntries')} value={timeEntries.length} />
         <StatRow label={t('settings.habits')} value={habits.length} />
         <StatRow label={t('settings.trackedDays')} value={trackedDays} />
+        <StatRow label={t('settings.hobbies')} value={hobbies.length} />
         <StatRow label={t('settings.attachedFiles')} value={attachedFiles} />
       </div>
 
