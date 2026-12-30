@@ -199,6 +199,9 @@ function updateGoal(data, { id, pathId, position, ...changes }) {
   return { before, after: g };
 }
 
+/** The goal's files on sync-server: whoever removes the goal removes them too (the caller, after the save). */
+const fileIdsOf = (g) => (g.attachments || []).map((a) => a.fileId).filter(Boolean);
+
 function deleteGoal(data, { id }) {
   const s = road(data);
   const g = find(s.goals, id, 'goal');
@@ -215,7 +218,7 @@ function deleteGoal(data, { id }) {
   const habits = data['goals-habits']?.state?.habits;
   if (habits) for (const h of habits) if (h.linkedGoalId === id) delete h.linkedGoalId;
   relinkGoal(data, id);
-  return { deleted: g.title, subGoalsDeleted: subIds.size, tasksDeleted: taskIds.size };
+  return { deleted: g.title, subGoalsDeleted: subIds.size, tasksDeleted: taskIds.size, fileIds: fileIdsOf(g) };
 }
 
 function addLink(data, { goalId, name, url }) {
@@ -237,10 +240,28 @@ function removeAttachment(data, { goalId, attachmentId }) {
   const s = road(data);
   const g = find(s.goals, goalId, 'goal');
   const a = find(g.attachments || [], attachmentId, 'attachment on this goal');
-  if (a.kind === 'file') throw new InputError('files are removed in the app (their content lives on the device)');
+  if (a.kind === 'file' && !a.fileId) throw new InputError(`"${a.name}" is still only in the browser it was added in: remove it in Goals, there`);
   g.attachments = g.attachments.filter((x) => x.id !== attachmentId);
   if (!g.attachments.length) delete g.attachments;
-  return { goal: g.title, removed: a };
+  return { goal: g.title, removed: a, fileIds: a.fileId ? [a.fileId] : [] };
+}
+
+/** Rows for files already stored (attachmentStorage.saveAttachmentFile). An unknown type gets none: it is only ever downloaded. */
+function addFiles(data, { goalId }, saved) {
+  const g = find(road(data).goals, goalId, 'goal');
+  const rows = saved.map((f) => compact({ id: newId(), kind: 'file', name: f.name, mimeType: f.mime === 'application/octet-stream' ? undefined : f.mime, size: f.size, fileId: f.id, addedAt: nowIso() }));
+  g.attachments = [...(g.attachments || []), ...rows];
+  return { goal: g.title, attached: rows };
+}
+
+const findGoal = (doc, id) => find(doc?.[KEY]?.state?.goals || [], id, 'goal');
+
+function findFile(doc, { goalId, attachmentId }) {
+  const g = findGoal(doc, goalId);
+  const a = find(g.attachments || [], attachmentId, 'attachment on this goal');
+  if (a.kind !== 'file') throw new InputError(`"${a.name}" is a link: ${a.url}`);
+  if (!a.fileId) throw new InputError(`"${a.name}" is still only in the browser it was added in; it reaches the server when Goals is opened there`);
+  return a;
 }
 
 // ── Sub-goals ─────────────────────────────────────────────────────────────
@@ -425,7 +446,7 @@ function convertGoal(data, { id, goalId, parentId }) {
   }
   for (const h of data['goals-habits']?.state?.habits || []) if (h.linkedGoalId === id) h.linkedGoalId = goalId;
   relinkGoal(data, id, goalId);
-  return { moved: title, under: target.title, attachmentsLost: g.attachments?.length || undefined };
+  return { moved: title, under: target.title, attachmentsLost: g.attachments?.length || undefined, fileIds: fileIdsOf(g) };
 }
 
 // ── Habits ────────────────────────────────────────────────────────────────
@@ -627,6 +648,9 @@ function outline(doc, { goalId, includeCompleted = true } = {}) {
 }
 
 module.exports = {
+  addFiles,
+  findFile,
+  findGoal,
   STATUSES,
   IMPORTANCE,
   outline,

@@ -6,6 +6,8 @@
 const { InputError, st, reais, round, compact, sum, norm, newId, parseYm, slice, byId, patch, need, positive, checkCategory } = require('./lib');
 const C = require('./financeCards');
 const { refundedByEntry } = require('./financeRules');
+const { days, odometerPoints, kmPerDay } = require('./fuelTank');
+const { fuelEconomy } = require('./fuel');
 const fw = require('./financeWrites');
 
 // ── Shopping list ─────────────────────────────────────────────────────────
@@ -186,7 +188,6 @@ function budgetFeed(v, doc, own) {
 const DAY = 864e5;
 const time = (iso) => Date.parse(`${iso.slice(0, 10)}T00:00:00Z`);
 const iso = (t) => new Date(t).toISOString().slice(0, 10);
-const days = (a, b) => Math.round((time(b) - time(a)) / DAY);
 function addMonths(date, n) {
   const [y, m, d] = date.split('-').map(Number);
   const last = new Date(Date.UTC(y, m + n, 0)).getUTCDate();
@@ -194,33 +195,12 @@ function addMonths(date, n) {
 }
 
 /** Every known (date, km), by date and never going down. */
-function odometer(v, expenses) {
-  const raw = [
+const odometer = (v, expenses) =>
+  odometerPoints([
     { date: v.purchaseDate, km: v.purchaseOdometer },
     ...(v.odometerLog || []),
     ...expenses.filter((e) => e.status === 'done' && e.odometer > 0).map((e) => ({ date: e.date, km: e.odometer })),
-  ].sort((a, b) => a.date.localeCompare(b.date) || a.km - b.km);
-  const out = [];
-  for (const p of raw) {
-    const prev = out[out.length - 1];
-    if (prev && p.km < prev.km) continue;
-    if (prev?.date === p.date) out[out.length - 1] = p;
-    else out.push(p);
-  }
-  return out;
-}
-
-function kmPerDay(points) {
-  if (points.length < 2) return null;
-  const last = points[points.length - 1];
-  let base;
-  for (let i = points.length - 2; i >= 0; i--) {
-    base = points[i];
-    if (days(base.date, last.date) >= 180) break;
-  }
-  const n = days(base.date, last.date);
-  return n < 7 ? null : Math.max(0, (last.km - base.km) / n);
-}
+  ]);
 
 /** The next service, by km or by time, whichever comes first (nextRevision). */
 function nextRevision(v, expenses, points, today) {
@@ -252,31 +232,19 @@ function nextRevision(v, expenses, points, today) {
   });
 }
 
-/** Consumption, full tank to full tank (fuelEconomy). */
+/** Consumption, by the same sums as finance_fuel. */
 function fuel(expenses) {
   const fills = expenses.filter((e) => e.type === 'combustivel' && e.status === 'done').sort((a, b) => a.date.localeCompare(b.date) || (a.odometer ?? 0) - (b.odometer ?? 0));
-  let anchor = null;
-  let liters = 0;
-  let km = 0;
-  let used = 0;
-  for (const f of fills) {
-    if (!(f.odometer > 0 && f.liters > 0)) continue;
-    if (anchor) liters += f.liters;
-    if (!f.fullTank) continue;
-    if (anchor && liters > 0 && f.odometer > anchor.odometer) {
-      km += f.odometer - anchor.odometer;
-      used += liters;
-    }
-    anchor = f;
-    liters = 0;
-  }
-  const priced = fills.filter((e) => e.liters > 0 && e.amount > 0);
   if (!fills.length) return undefined;
-  return compact({
-    fillUps: fills.length,
-    kmPerLiter: used ? round(km / used) : undefined,
-    pricePerLiterBRL: priced.length ? round(sum(priced, (e) => e.amount) / sum(priced, (e) => e.liters) / 100) : undefined,
-  });
+  const { average, pricePerLiter } = fuelEconomy(fills);
+  return compact({ fillUps: fills.length, kmPerLiter: round(average ?? undefined), pricePerLiterBRL: round((pricePerLiter ?? undefined) / 100) });
+}
+
+/** What each month cost, newest first (vehicleSections.expensesByMonth). */
+function byMonth(done) {
+  const months = {};
+  for (const e of done) months[e.date.slice(0, 7)] = (months[e.date.slice(0, 7)] || 0) + e.amount;
+  return Object.fromEntries(Object.entries(months).sort((a, b) => b[0].localeCompare(a[0])).map(([m, c]) => [m, reais(c)]));
 }
 
 const expenseView = ({ amount, source, vehicleId, ...e }) => compact({ ...e, amountBRL: reais(amount), fromBudget: source === 'budget' || undefined });
@@ -314,6 +282,7 @@ function garageView(doc, { vehicleId, year } = {}, today) {
             perMonthBRL: reais(total / months),
             perKmBRL: km > 0 ? round(total / km / 100) : undefined,
             plannedBRL: reais(sum(expenses.filter((e) => e.status === 'planned'), (e) => e.amount)) || undefined,
+            byMonthBRL: byMonth(done.filter((e) => !year || e.date.startsWith(String(year)))),
             byTypeBRL: Object.fromEntries(Object.entries(byType).sort((a, b) => b[1] - a[1]).map(([k, c]) => [k, reais(c)])),
           }),
           fuel: fuel(expenses),

@@ -159,7 +159,7 @@ describe('hobbies', () => {
     delete c().bill.pending;
     add(data, { id: hobby.id, costs: [{ id: c().id, lastOn: '2027-03-31' }] });
     expect(c()).toMatchObject({ amount: 120, lastOn: '2027-03-31', bill: { pending: expect.any(String) } });
-    expect(() => add(data, { id: hobby.id, costs: [] })).toThrow(/lastOn to stop/);
+    expect(() => add(data, { id: hobby.id, costs: [] })).toThrow(/leftOutPayments.*lastOn to stop/);
     expect(() => add(data, { id: hobby.id, costs: [{ id: c().id, every: 'session' }] })).toThrow(/fixed days/);
     expect(hw.deleteHobby(data, { id: hobby.id }).stillInFinanca).toEqual([c().bill.id]);
   });
@@ -177,6 +177,92 @@ describe('hobbies', () => {
     expect(() => add(data, { id: hobby.id, costs: [{ amountBRL: 5, every: 'month', firstOn: TODAY, financeCategoryId: 'nope' }] })).toThrow(/no category/);
   });
 
+  describe('ending a payment in Finança', () => {
+    const setup = (cost = {}) => {
+      const data = {};
+      const [{ hobby }] = add(data, { name: 'Gym', status: 'active', costs: [{ title: 'Fee', amountBRL: 120, every: 'month', firstOn: '2027-01-10', financeCategoryId: 'fun', ...cost }, { title: 'Shoes', amountBRL: 300, every: 'once', firstOn: '2027-02-01' }] });
+      delete hobby.costs[0].bill.pending;
+      const [fee, shoes] = hobby.costs;
+      return { data, hobby, fee, shoes, bill: fee.bill.id };
+    };
+    const leaving = (bill) => [{ id: bill, stamp: expect.stringContaining('#mcp') }];
+
+    test('a cost left out takes its payment along, or leaves it there', () => {
+      const a = setup();
+      add(a.data, { id: a.hobby.id, costs: [{ id: a.shoes.id }], leftOutPayments: 'removePayment' });
+      expect(a.hobby.costs).toEqual([a.shoes]);
+      expect(state(a.data).billRemovals).toEqual(leaving(a.bill));
+      const b = setup();
+      add(b.data, { id: b.hobby.id, costs: [{ id: b.shoes.id }], leftOutPayments: 'keepPayment' });
+      expect(state(b.data).billRemovals).toEqual([]);
+    });
+
+    test('a cost can stay without its payment, and get a new one that the removal does not hit', () => {
+      const { data, hobby, fee, shoes, bill } = setup();
+      const costs = (first) => [{ id: fee.id, ...first }, { id: shoes.id }];
+      add(data, { id: hobby.id, costs: costs({ disconnectFinance: 'removePayment' }) });
+      expect(hobby.costs[0]).toEqual({ id: fee.id, title: 'Fee', amount: 120, every: 'month', firstOn: '2027-01-10' });
+      expect(state(data).billRemovals).toEqual(leaving(bill));
+      expect(() => add(data, { id: hobby.id, costs: costs({ disconnectFinance: 'keepPayment' }) })).toThrow(/no payment/);
+      add(data, { id: hobby.id, costs: costs({ financeCategoryId: 'fun' }) });
+      expect(hobby.costs[0].bill).toMatchObject({ own: true, pending: expect.any(String) });
+      expect(hobby.costs[0].bill.id).not.toBe(bill);
+    });
+
+    test('from its own payment to one already in Finança; that one is never removed from here', () => {
+      const { data, hobby, fee, shoes, bill } = setup();
+      const send = (first) => add(data, { id: hobby.id, costs: [{ id: fee.id, ...first }, { id: shoes.id }] });
+      expect(() => send({ financeBillId: 'trainer' })).toThrow(/disconnectFinance/);
+      send({ disconnectFinance: 'removePayment', financeBillId: 'trainer' });
+      expect(hobby.costs[0]).toMatchObject({ amount: 500, bill: { id: 'trainer', own: false } });
+      expect(state(data).billRemovals).toEqual(leaving(bill));
+      expect(() => send({ disconnectFinance: 'removePayment' })).toThrow(/in Finança already/);
+      send({ disconnectFinance: 'keepPayment' });
+      expect(hobby.costs[0]).not.toHaveProperty('bill');
+      expect(state(data).billRemovals).toHaveLength(1);
+    });
+
+    test('deleting the hobby removes its payments only when asked', () => {
+      const a = setup();
+      expect(hw.deleteHobby(a.data, { id: a.hobby.id })).toMatchObject({ stillInFinanca: [a.bill] });
+      expect(state(a.data).billRemovals).toEqual([]);
+      const b = setup();
+      expect(hw.deleteHobby(b.data, { id: b.hobby.id, financePayments: 'removePayment' })).toMatchObject({ leavingFinanca: [b.bill] });
+      expect(state(b.data).billRemovals).toEqual(leaving(b.bill));
+    });
+  });
+
+  test('the Costs page figures are the app\'s, with Finança\'s own amounts where it pays', async () => {
+    const data = {};
+    const cost = (every, more) => ({ title: every, amountBRL: 90, every, firstOn: '2026-11-10', ...more });
+    const saved = add(
+      data,
+      { name: 'Gym', status: 'active', slots: [{ day: 1 }, { day: 4 }], costs: [cost('session'), cost('quarter'), cost('half', { lastOn: '2027-06-30' }), { financeBillId: 'trainer' }] },
+      { name: 'Dance', status: 'try', startsOn: '2027-02-01', rhythm: { times: 2, per: 'week', minutes: 60 }, costs: [cost('session', { firstOn: '2027-02-05' }), cost('once', { firstOn: '2027-02-01' }), cost('year')], blockers: [{ title: 'Shoes', cost: 200 }, { title: 'Partner', cost: 50, done: true }] },
+      { name: 'Sailing', status: 'return', later: true, costs: [cost('month'), cost('once', { firstOn: '2027-05-01' })] },
+      { name: 'Chess', status: 'past', costs: [cost('month')] }
+    ).map((x) => x.hobby);
+    const finance = structuredClone(FINANCE);
+    const trainer = finance['finance-templates'].state.templates[0];
+    Object.assign(trainer, { monthlyAmounts: { 2027: { 3: 70000 } }, skippedMonths: { 2027: [1] } });
+    finance['finance-entries'] = { state: { entries: [{ templateId: 'trainer', year: 2026, month: 12, isPaid: true }] } };
+    const view = hw.hobbiesView(data, TODAY, finance);
+
+    const app = await import(path.join(__dirname, '../../goals-tracker/src/utils/hobbyCosts.ts'));
+    const { startCost } = await import(path.join(__dirname, '../../goals-tracker/src/utils/hobbies.ts'));
+    const months = app.monthsFrom('2026-12', 12);
+    const bills = { trainer: Object.fromEntries(months.filter((m) => m !== '2027-01').map((m) => [m, m === '2027-03' ? 700 : 500])) };
+    const year = app.forecast(saved.slice(0, 2), '2026-12', 12, bills);
+    expect(view.costsAhead.byMonth.map((m) => [m.month, m.hobbies.map((h) => h.name)])).toEqual(year.map((m) => [m.month, m.parts.map((p) => p.hobby.name)]));
+    view.costsAhead.byMonth.forEach((m, i) => expect(m.totalBRL).toBeCloseTo(year[i].total, 1));
+    expect(view.costsAhead.next12MonthsBRL).toBeCloseTo(year.reduce((s, m) => s + m.total, 0), 1);
+    expect(view.costsAhead.plannedIncluded).toEqual(['Dance']);
+    expect(view.costsAhead.toStartTheOthersBRL).toBe(saved.slice(1, 3).reduce((s, h) => s + startCost(h) + app.oneOffAhead(h, TODAY), 0));
+    saved.forEach((h, i) => expect(view.hobbies[i].costPerTimeBRL).toBeCloseTo(app.costPerSession(h, TODAY), 1));
+    expect(view.hobbies.map((h) => h.costToStartBRL)).toEqual([undefined, 290, 90, undefined]);
+    expect(view.hobbies[0].costs[3].finance).toMatchObject({ billId: 'trainer', paidThisMonth: true });
+  });
+
   // The app sends Finança whatever carries `pending`: what is written here has to be a hobby it accepts.
   test('what is saved is what the app would have saved', async () => {
     const data = {};
@@ -184,6 +270,10 @@ describe('hobbies', () => {
     const [hobby] = state(data).hobbies;
     const app = (f) => import(path.join(__dirname, '../../goals-tracker/src/utils', f));
     const { billsToSend } = await app('hobbyBills.ts');
+    const { bill } = hobby.costs[0];
+    const gone = structuredClone(data);
+    hw.deleteHobby(gone, { id: hobby.id, financePayments: 'removePayment' });
+    expect(billsToSend([], state(gone).billRemovals)).toEqual([{ op: 'remove', id: bill.id, stamp: expect.any(String) }]);
     expect(billsToSend([hobby], [])).toEqual([
       { op: 'save', stamp: hobby.costs[0].bill.pending, order: { id: hobby.costs[0].bill.id, name: 'Chess: Class', amount: 80, every: 'session', from: '2027-02', since: '2026-12', payDay: 10, categoryId: 'fun', weekdays: [2] } },
     ]);

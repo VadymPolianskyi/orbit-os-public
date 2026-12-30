@@ -313,10 +313,13 @@ function faturaChanges(entries, cards, today) {
 
 const caixinhaBalance = (c) => sum(c.movements || [], (m) => (m.type === 'deposit' ? m.amount : -m.amount));
 
+/** How much was resgatado out of this guardado (caixinhaSelectors.withdrawnFrom). */
+const withdrawnFrom = (c, depositId) => sum(c.movements.filter((m) => m.type === 'withdrawal' && m.fromDepositId === depositId), (m) => m.amount);
+
 /** What a guardado is reserved for, spread over the bills it pays. null = livre. */
 function reservationOf(deposit, c, ctx) {
   if (deposit.type !== 'deposit') return null;
-  const amount = Math.max(0, deposit.amount - sum(c.movements.filter((m) => m.type === 'withdrawal' && m.fromDepositId === deposit.id), (m) => m.amount));
+  const amount = Math.max(0, deposit.amount - withdrawnFrom(c, deposit.id));
   const spread = (list, cardId, extra = () => ({})) => {
     const slices = [];
     let left = amount;
@@ -359,12 +362,19 @@ function reservationOf(deposit, c, ctx) {
   return null;
 }
 
+const reservationContext = ({ entries, cards }) => ({
+  byId: new Map(entries.map((e) => [e.id, e])),
+  byPlan: planOrder(entries),
+  cards,
+  covered: new Map(cards.flatMap((c) => [...cardRefunds(c.id, entries, cards).covered])),
+});
+
 /**
  * Walks each caixinha's reservations month by month, per card (caixinhaPlan): what each
  * unpaid bill will take from each caixinha, and how much of its balance is spoken for.
  */
 function caixinhaPlan({ caixinhas, entries, cards }, today) {
-  const ctx = { byId: new Map(entries.map((e) => [e.id, e])), byPlan: planOrder(entries), cards, covered: new Map(cards.flatMap((c) => [...cardRefunds(c.id, entries, cards).covered])) };
+  const ctx = reservationContext({ entries, cards });
   const takes = new Map();
   const cover = new Map(); // unpaid entry id → total held for it
   const reserved = new Map();
@@ -571,6 +581,6 @@ function itemisedFaturas(entries, cards) {
 
 module.exports = {
   read, amountOf, dateOf, isCountable, isPayable, isWalletReturn, walletRemainders, lessonMonth, templateMonthAmount, faturaCardOf, faturaMonthFor,
-  chargeFaturaMonth, faturaCharges, cardRefunds, cancelledByRefunds, refundedByEntry, itemisedFaturas, cardFaturas, owedOn, advanceTargets, faturaSummary, faturaChanges, planOrder, caixinhaBalance, caixinhaPlan,
+  chargeFaturaMonth, faturaCharges, cardRefunds, cancelledByRefunds, refundedByEntry, itemisedFaturas, cardFaturas, owedOn, advanceTargets, faturaSummary, faturaChanges, planOrder, caixinhaBalance, caixinhaPlan, reservationContext, reservationOf, withdrawnFrom,
   caixinhaNetByMonth, netOfMovements, walletMonthActual, resolveMonthSavings, monthResto,
 };

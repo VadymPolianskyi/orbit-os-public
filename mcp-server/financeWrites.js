@@ -4,7 +4,7 @@
 // deleteMovement). Cards, parcelas and adiantado live in financeCards.js. Amounts come in
 // reais and are stored as integer centavos.
 
-const { InputError, st, reais, compact, newId, ymKey, parseYm, byId, positive, checkCategory, norm } = require('./lib');
+const { InputError, st, reais, compact, newId, ymKey, parseYm, byId, positive, checkCategory, norm, daysInMonth } = require('./lib');
 const R = require('./financeRules');
 const C = require('./financeCards');
 const FC = require('./financeForeignCards');
@@ -170,6 +170,64 @@ function payEntry(data, input, { today, people, rates } = {}) {
 
 const monthOf = (e) => ymKey(e.year, e.month);
 
+const REFUND_FOLLOWS = ['name', 'categoryId', 'subcategoryId', 'creditCardId', 'paidFromWallet', 'addedBy'];
+
+/** The day an entry happened: paid date, else its due day (refundSelectors.refundableSince). */
+function refundableSince(e) {
+  if (e.paidDate) return e.paidDate.slice(0, 10);
+  return `${ymKey(e.year, e.month)}-${String(Math.min(e.dueDayOfMonth ?? 1, daysInMonth(e.year, e.month))).padStart(2, '0')}`;
+}
+
+/** Why this entry can't be estornado (refundSelectors.canRefund), or nothing when it can. */
+function notRefundable(e, entries, todayISO) {
+  if (FC.isForeignId(e.paidFromWallet)) return 'is on a card in another currency: correct or delete it with finance_update_foreign_card_movement or finance_delete_entry';
+  if (e.linkedCreditCardId || e.paysCardId) return 'is a card\'s fatura: refund the purchase on it';
+  if (e.walletTransferTo) return 'is money sent to a wallet: use finance_return_from_wallet';
+  // A planned card charge is never ticked paid: it is real once its day has come.
+  if (!e.isPaid && !(e.creditCardId && refundableSince(e) <= todayISO)) return 'is not paid yet: there is nothing to give back';
+  if (e.installmentPlanId && entries.some((x) => x.purchaseInstallmentPlanId === e.installmentPlanId)) return 'is a parcela: refund the purchase itself';
+  return undefined;
+}
+
+/**
+ * Estorno (refundEntry / updateRefund): money back from a purchase, all of it or part, on the day it came
+ * back. With an estorno's own id, corrects it. The purchase is not changed.
+ */
+function refundEntry(data, { entryId, amountBRL, date, comment }, { today }) {
+  const given = findEntry(data, entryId);
+  const { entries } = entriesState(data);
+  const refund = given.refundOf ? given : undefined;
+  const purchase = refund ? entries.find((e) => e.id === refund.refundOf) : given;
+  const todayISO = `${ymKey(today.year, today.month)}-${String(today.day).padStart(2, '0')}`;
+  const why = !refund && notRefundable(purchase, entries, todayISO);
+  if (why) throw new InputError(`"${purchase.name}" ${why}`);
+  // An estorno whose purchase is gone can still be corrected, with nothing to compare it to.
+  const current = refund ? -refund.plannedAmount : 0;
+  const max = purchase ? R.amountOf(purchase) - (R.refundedByEntry(entries).get(purchase.id) || 0) + current : Infinity;
+  if (!(max > 0)) throw new InputError(`all of "${purchase.name}" was already refunded`);
+  const amount = amountBRL === undefined ? current || max : positive(amountBRL);
+  if (amount > max) throw new InputError(`only R$ ${reais(max)} of "${purchase.name}" can still be refunded`);
+  const day = date || refund?.paidDate || todayISO;
+  if (purchase && day < refundableSince(purchase)) throw new InputError(`the money can't come back before the purchase (${refundableSince(purchase)})`);
+
+  const row = refund || compact({ id: newId(), ...Object.fromEntries(REFUND_FOLLOWS.map((k) => [k, purchase[k]])) });
+  Object.assign(row, { ...parseYm(day), dueDayOfMonth: Number(day.slice(8, 10)), paidDate: day, plannedAmount: -amount, actualAmount: -amount });
+  if (!refund) Object.assign(row, { isPaid: true, isQuickExpense: true, refundOf: purchase.id });
+  if (comment !== undefined) row.comment = comment?.trim();
+  if (!row.comment) delete row.comment;
+  // Paid in dollars: the dollars come back in the same proportion.
+  if (purchase?.currency && purchase.nativePaidAmount && R.amountOf(purchase) > 0) {
+    Object.assign(row, { currency: purchase.currency, nativePaidAmount: -Math.round((purchase.nativePaidAmount * amount) / R.amountOf(purchase)) });
+  }
+  if (!refund) entries.push(row);
+  if (row.creditCardId) C.followFaturas(data, today);
+  return {
+    [refund ? 'updated' : 'refunded']: view(row),
+    purchase: purchase && { id: purchase.id, name: purchase.name, amountBRL: reais(R.amountOf(purchase)), stillRefundableBRL: reais(max - amount) },
+    goesTo: row.creditCardId ? `credit on the card, from the fatura of ${firstFatura(data, row)}` : row.paidFromWallet ? 'back to the wallet' : 'back to the account',
+  };
+}
+
 /** An estorno goes with its purchase: alone it would be money from nowhere. */
 function dropRefunds(data, id) {
   const s = entriesState(data);
@@ -210,7 +268,7 @@ function refuseForeignCard(e) {
 function updateEntry(data, input, { today, people } = {}) {
   const { entryId, name, amountBRL, categoryId, subcategoryId, month, dueDay, comment, paidDate, paidTime, addedBy } = input;
   const e = findEntry(data, entryId);
-  if (e.refundOf) throw new InputError(`"${e.name}" is an estorno (refund): change it in Finança, or delete it with finance_delete_entry`);
+  if (e.refundOf) throw new InputError(`"${e.name}" is an estorno (refund): change it with finance_refund_entry, or delete it with finance_delete_entry`);
   const source = input.paidWith || input.creditCardId || input.installments || input.walletPerson;
   if (source || amountBRL !== undefined || paidDate || month) refuseForeignCard(e);
   if (e.installmentPlanId && (name || amountBRL !== undefined || categoryId)) {
@@ -275,7 +333,7 @@ function updateEntry(data, input, { today, people } = {}) {
   // Its estornos keep what they share with it (financialStore REFUND_FOLLOWS).
   for (const x of entriesState(data).entries) {
     if (x.refundOf !== e.id) continue;
-    for (const k of ['name', 'categoryId', 'subcategoryId', 'creditCardId', 'paidFromWallet', 'addedBy']) {
+    for (const k of REFUND_FOLLOWS) {
       if (e[k] === undefined) delete x[k];
       else x[k] = e[k];
     }
@@ -368,6 +426,7 @@ function caixinhasView(doc, today) {
             cardPurchase: m.purchaseEntryId ? names.get(m.purchaseEntryId) || m.purchaseEntryId : undefined,
             installmentPlanId: m.installmentPlanId,
           }),
+          leftBRL: m.type === 'deposit' && R.withdrawnFrom(c, m.id) ? reais(Math.max(0, m.amount - R.withdrawnFrom(c, m.id))) : undefined,
           fromDepositId: m.fromDepositId,
           transfer: m.transferId ? true : undefined,
         })
@@ -377,7 +436,7 @@ function caixinhasView(doc, today) {
   return {
     note:
       'A caixinha is a Nubank pot set aside for a card\'s faturas or for planned bills; it is not savings. balance = guardado − resgatado − paid; reservedBRL is set aside for something, freeBRL is livre, willPay is the bills it will pay and how much of each. ' +
-      'A guardado can be reserved for a fatura month, planned entries, a card purchase or an installment plan; the rest is livre. ' +
+      'A guardado can be reserved for a fatura month, planned entries, a card purchase or an installment plan; the rest is livre. leftBRL is what is left of a guardado after the resgates taken from it. ' +
       'Paying a bill with caixinha money: finance_pay_entry with fromCaixinhas.',
     caixinhas,
   };
@@ -411,7 +470,7 @@ function guardar(data, { caixinhaId, amountBRL, date, note, forEntryIds, faturaY
 }
 
 /** Edits a guardado or resgate: amount, date, note, or what it is reserved for (reserveFor null = livre). */
-function updateMovement(data, { caixinhaId, movementId, amountBRL, date, note, reserveFor }) {
+function updateMovement(data, { caixinhaId, movementId, amountBRL, date, note, reserveFor }, { today } = {}) {
   const c = findCaixinha(data, caixinhaId);
   const m = byId(c.movements, movementId, 'movement', 'finance_caixinhas');
   if (reserveFor !== undefined) {
@@ -421,6 +480,16 @@ function updateMovement(data, { caixinhaId, movementId, amountBRL, date, note, r
   }
   if (amountBRL !== undefined) {
     const amt = positive(amountBRL);
+    if (m.type === 'withdrawal' && !m.transferId && amt > m.amount) {
+      // What it took already doesn't count against itself.
+      const all = c.movements;
+      c.movements = all.filter((x) => x !== m);
+      try {
+        checkResgate(data, c, { amount: amt, fromDepositId: m.fromDepositId, today: today || parseYm(m.date) });
+      } finally {
+        c.movements = all;
+      }
+    }
     for (const box of caixinhasState(data).caixinhas) for (const x of box.movements || []) if (x === m || (m.transferId && x.transferId === m.transferId)) x.amount = amt;
   }
   if (date) for (const box of caixinhasState(data).caixinhas) for (const x of box.movements || []) if (x === m || (m.transferId && x.transferId === m.transferId)) x.date = date;
@@ -432,13 +501,36 @@ function updateMovement(data, { caixinhaId, movementId, amountBRL, date, note, r
   return { updated: compact({ ...m, amount: undefined, amountBRL: reais(m.amount) }), balanceBRL: reais(caixinhaBalance(c)) };
 }
 
-function resgatar(data, { caixinhaId, amountBRL, date, note, fromDepositId }) {
+/**
+ * How much a resgate can take (CaixinhaMovementModal limitOf): what is left of the guardado it comes
+ * from, or what is livre. More than that would come out of money still shown as reserved elsewhere.
+ */
+function checkResgate(data, c, { amount, fromDepositId, today }) {
+  const balance = caixinhaBalance(c);
+  if (amount > balance) throw new InputError(`caixinha "${c.name}" has only R$ ${reais(balance)}`);
+  const r = R.read(data);
+  const plan = R.caixinhaPlan(r, today);
+  const ctx = R.reservationContext(r);
+  const free = Math.max(0, balance - (plan.reserved.get(c.id) || 0));
+  const reserved = c.movements.filter((m) => m.type === 'deposit' && R.reservationOf(m, c, ctx)).map((m) => ({ m, left: m.amount - R.withdrawnFrom(c, m.id) })).filter((x) => x.left > 0);
+  const from = fromDepositId && c.movements.find((m) => m.id === fromDepositId);
+  let limit = free;
+  if (from) limit = Math.min(balance, from.amount - R.withdrawnFrom(c, from.id), R.reservationOf(from, c, ctx) ? Infinity : free);
+  else if (!reserved.length) limit = balance;
+  if (amount <= limit) return;
+  const others = reserved.filter((x) => x.m !== from).map((x) => `${x.m.id} (R$ ${reais(x.left)}, ${x.m.note || x.m.date})`).join(', ');
+  throw new InputError(
+    `only R$ ${reais(Math.max(0, limit))} of "${c.name}" ${from ? 'is left in that guardado' : 'is livre'}` + (others ? `; the rest is set aside in ${others}: give fromDepositId to take it from one of them` : '')
+  );
+}
+
+function resgatar(data, { caixinhaId, amountBRL, date, note, fromDepositId }, { today = parseYm(date) } = {}) {
   const c = findCaixinha(data, caixinhaId);
   const amt = positive(amountBRL);
-  if (amt > caixinhaBalance(c)) throw new InputError(`caixinha "${c.name}" has only R$ ${reais(caixinhaBalance(c))}`);
   if (fromDepositId && !(c.movements || []).some((m) => m.id === fromDepositId && m.type === 'deposit')) {
     throw new InputError(`no guardado "${fromDepositId}" in "${c.name}"`);
   }
+  checkResgate(data, c, { amount: amt, fromDepositId, today });
   const m = compact({ id: newId(), type: 'withdrawal', date, amount: amt, note, fromDepositId });
   c.movements = [...(c.movements || []), m];
   return { caixinha: c.name, resgatado: { id: m.id, amountBRL: reais(amt), date }, balanceBRL: reais(caixinhaBalance(c)) };
@@ -476,4 +568,4 @@ function deleteMovement(data, { caixinhaId, movementId }) {
   return { deleted: { type: m.type, amountBRL: reais(m.amount), date: m.date }, balanceBRL: reais(caixinhaBalance(c)) };
 }
 
-module.exports = { view, findEntry, addPlanned, addSpending, updateMovement, payEntry, unpayEntry, updateEntry, deleteEntry, caixinhasView, guardar, resgatar, transfer, deleteMovement };
+module.exports = { view, findEntry, addPlanned, addSpending, updateMovement, payEntry, unpayEntry, refundEntry, updateEntry, deleteEntry, caixinhasView, guardar, resgatar, transfer, deleteMovement };

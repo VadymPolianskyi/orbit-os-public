@@ -8,6 +8,8 @@ const fx = require('./fitnessExtras');
 const gw = require('./goalsWrites');
 const hw = require('./hobbiesWrites');
 const { COST_EVERY } = require('./hobbyCosts');
+const ip = require('./investmentPlan');
+const { FILE_INPUTS, FILE_META, checkGiven, saveFiles, showImage } = require('./chatFiles');
 
 const ymd = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/);
 const ym = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).describe('YYYY-MM');
@@ -21,7 +23,7 @@ const EVENT_STATUSES = ['interested', 'going', 'visited', 'dismissed'];
 const DISMISS_REASONS = ['not_my_type', 'too_far', 'bad_date', 'already_know', 'bad_info'];
 const EVENT_CATEGORIES = ['sports', 'music', 'theater', 'comedy', 'professional', 'government', 'culture', 'tour', 'workshop', 'gastronomy', 'other'];
 
-function registerApps({ tool, READ, WRITE, canWrite, backends, readInvestments, investmentWrite, fitnessWrite, goalsWrite, readFinance, now }) {
+function registerApps({ tool, READ, WRITE, canWrite, backends, readInvestments, investmentWrite, fitnessWrite, goalsWrite, goalsWriteAndFiles, readGoals, actor, readFinance, now }) {
   const IDEMPOTENT = { ...WRITE, idempotentHint: true };
   const DESTRUCTIVE = { ...WRITE, destructiveHint: true };
 
@@ -29,6 +31,24 @@ function registerApps({ tool, READ, WRITE, canWrite, backends, readInvestments, 
     'investment_wallet_returns',
     { title: 'Investments: wallet returns', description: 'The figures Investments last published per wallet for its planner: current value, contributions and return, by currency. As fresh as the last time the wallet was opened in the app.', annotations: READ },
     async () => ({ byWallet: st(await readInvestments(), 'investment-wallet-plan-inputs').byScope || {} })
+  );
+  tool(
+    'investment_plan',
+    {
+      title: 'Investments: plan (where a wallet is going)',
+      description: 'The Plan page: each wallet projected forward from its value today, its usual monthly deposit and its own return, or the figures the person typed instead; per year, with pessimistic and optimistic lines, and when a target is reached. Amounts in the currency they are under.',
+      inputSchema: { scopeKey: id.optional().describe('One wallet (or caixinha); default all') },
+      annotations: READ,
+    },
+    async (a) => ip.planView(await readInvestments(), a, now().date)
+  );
+  tool(
+    'goals_view_image',
+    { title: 'Goals: look at an attached image', description: 'Returns one image attached to a goal, to look at it. attachmentId from the attachments of goals_outline.', inputSchema: { goalId: id, attachmentId: id }, annotations: READ },
+    async (a) => {
+      const f = gw.findFile(await readGoals(a), a);
+      return showImage(backends, actor(a), 'goals', { id: f.fileId, mime: f.mimeType, name: f.name });
+    }
   );
   tool(
     'events_profile',
@@ -42,6 +62,22 @@ function registerApps({ tool, READ, WRITE, canWrite, backends, readInvestments, 
   if (!canWrite) return;
 
   // ── Investments ──
+  tool(
+    'investment_set_plan',
+    {
+      title: 'Investments: set the plan\'s figures',
+      description: 'Types figures on the Plan page for one wallet and currency (from investment_plan) in place of the wallet\'s own; the answer is the new projection. Only the ones given change, null goes back to the wallet\'s own. Nothing is bought or moved.',
+      inputSchema: {
+        scopeKey: id, currency: z.string().regex(/^[A-Z]{3}$/).describe('One of the wallet\'s byCurrency'),
+        monthly: z.number().min(0).max(1_000_000_000).nullable().optional().describe('Put in each month, in that currency'),
+        ratePct: z.number().min(-99).max(1000).nullable().optional().describe('Return per year: 10 = 10%'),
+        years: z.number().int().min(1).max(50).nullable().optional(),
+        target: z.number().min(0).max(1_000_000_000_000).nullable().optional().describe('The value to reach'),
+      },
+      annotations: IDEMPOTENT,
+    },
+    async (a) => investmentWrite((data) => ip.setPlan(data, a, now().date))
+  );
   tool(
     'investment_update_transaction',
     {
@@ -145,12 +181,32 @@ function registerApps({ tool, READ, WRITE, canWrite, backends, readInvestments, 
   tool(
     'goals_convert_goal',
     { title: 'Goals: turn a goal into a sub-goal', description: 'Puts a goal under another one (goalId, optionally inside its sub-goal parentId) with all its sub-goals, tasks and time. Its links and files are lost, and it can\'t be undone: confirm first.', inputSchema: { id, goalId: id, parentId: id.optional() }, annotations: DESTRUCTIVE },
-    async (a) => goalsWrite(a, (data) => gw.convertGoal(data, a))
+    async (a) => goalsWriteAndFiles(a, (data) => gw.convertGoal(data, a))
+  );
+  tool(
+    'goals_attach_files',
+    {
+      title: 'Goals: attach files to a goal',
+      description: 'Attaches files (images, PDFs, documents; up to 15 MB each) to a goal\'s materials; only its owner can open them. Pass files the person put in the chat in `files`; or `urls` with public https addresses of files; or small `inline` base64 ones. For a page or video use goals_add_link.',
+      inputSchema: { goalId: id, ...FILE_INPUTS },
+      _meta: FILE_META,
+      annotations: { ...WRITE, openWorldHint: true },
+    },
+    async ({ files, urls, inline, ...a }) => {
+      const given = { files, urls, inline };
+      checkGiven(given);
+      gw.findGoal(await readGoals(a), a.goalId); // before downloading anything
+      const { saved, failed } = await saveFiles(backends, actor(a), 'goals', given, 'file');
+      const result = await goalsWrite(a, (data) => gw.addFiles(data, a, saved));
+      return failed.length ? { ...result, failed } : result;
+    }
   );
 
   // ── Goals: hobbies ──
   const rating = z.number().int().min(1).max(5);
   const sessionMinutes = z.number().min(1).max(1440);
+  const PAYMENTS = z.enum(['keepPayment', 'removePayment']);
+  const PAYMENTS_HELP = 'removePayment deletes there the payment made from the hobby, with its unpaid bills from this month on (what is paid stays); keepPayment leaves it there on its own. Ask the person which';
   const hobby = z.object({
     id: id.optional().describe('From goals_hobbies, to edit; without it a new hobby is added'),
     name: name.optional(),
@@ -170,7 +226,9 @@ function registerApps({ tool, READ, WRITE, canWrite, backends, readInvestments, 
       lastOn: ymd.nullable().optional().describe('No payment after this month: this is how to stop one'),
       financeCategoryId: id.optional().describe('Also makes it a payment in Finança, in this budget category (finance_reference). Only when the person asks for it'),
       financeBillId: id.optional().describe('It is already a recurring payment in Finança (a recurringTemplates id of finance_reference): follow it, amount and day come from there'),
+      disconnectFinance: PAYMENTS.optional().describe('Ends its link with the payment in Finança; the cost itself stays. ' + PAYMENTS_HELP),
     })).max(30).optional().describe('What it really costs; replaces the list, so send the others back with their ids. A new one needs amountBRL, every and firstOn, or financeBillId'),
+    leftOutPayments: PAYMENTS.optional().describe('Needed when a cost left out of costs made a payment in Finança. ' + PAYMENTS_HELP),
     startsOn: ymd.nullable().optional().describe('Planned to start on this day (status return or try)'),
     later: z.boolean().optional().describe('true = in the backlog, not now; false takes it out'),
     school: z.object({ name: z.string().max(200), program: z.string().max(200), link: z.string().max(500), contact: z.string().max(200) }).partial().nullable().optional().describe('Where it is done: school or club, course, link, contact; changes only the parts given, "" clears one'),
@@ -201,7 +259,7 @@ function registerApps({ tool, READ, WRITE, canWrite, backends, readInvestments, 
   );
   tool(
     'goals_delete_hobby',
-    { title: 'Goals: delete a hobby', description: 'Deletes a hobby with the record of every time it was done. To keep it as tried before, set status past instead. Payments it made in Finança stay there. Confirm with the person first.', inputSchema: { id }, annotations: DESTRUCTIVE },
+    { title: 'Goals: delete a hobby', description: 'Deletes a hobby with the record of every time it was done. To keep it as tried before, set status past instead. Payments it made in Finança stay there unless financePayments is removePayment. Confirm with the person first.', inputSchema: { id, financePayments: PAYMENTS.optional().describe('Default keepPayment. ' + PAYMENTS_HELP) }, annotations: DESTRUCTIVE },
     async (a) => goalsWrite(a, (data) => hw.deleteHobby(data, a))
   );
   tool(

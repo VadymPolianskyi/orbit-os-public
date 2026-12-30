@@ -9,6 +9,7 @@ const fw = require('./fitnessWrites');
 const fp = require('./fitnessPlan');
 const gw = require('./goalsWrites');
 const hw = require('./hobbiesWrites');
+const { usesFinance } = require('./hobbyCosts');
 const fwr = require('./financeWrites');
 const { withTimes } = require('./financeTimes');
 const fm = require('./financeManage');
@@ -72,7 +73,7 @@ function buildServer({ backends, person, scopes, people, uploads }) {
         'Hobbies (what the person does for fun or sport, did before or wants to try) are goals_hobbies and goals_save_hobbies, not habits or goals; send several in one goals_save_hobbies call and leave out what the person did not say. A hobby can be planned for a date (startsOn), put off (later), and carry real costs, which can follow or make a payment in Finança (never add that payment with a finance tool as well). ' +
         'Explain figures with the notes each answer carries. Amounts are in currency units (not cents). ' +
         (scopes.includes('write')
-          ? 'Changes are real and seen at once by the whole household: read first to get exact ids, confirm with the person before changing, and always before deleting. Exception: things for the shopping list (finance_add_to_shopping_list) are added at once, without confirming. Not possible here: uploading files or photos (except to a big plan), paid AI look-ups, app settings and backups.'
+          ? 'Changes are real and seen at once by the whole household: read first to get exact ids, confirm with the person before changing, and always before deleting. Exception: things for the shopping list (finance_add_to_shopping_list) are added at once, without confirming. Not possible here: uploading files or photos (except to a big plan or a goal), Fitness progress photos, paid AI look-ups, app settings and backups.'
           : 'This connection is read-only.'),
     }
   );
@@ -102,6 +103,12 @@ function buildServer({ backends, person, scopes, people, uploads }) {
   const doc = async (app, scope, as = person.id) => (await backends.readDoc(as, app, scope)).data;
   const fitnessWrite = (a, fn) => backends.updateDoc(actor(a), 'fitness', actor(a), fn);
   const goalsWrite = (a, fn) => backends.updateDoc(actor(a), 'goals', actor(a), fn);
+  /** A change that also leaves files with no row: they go to sync-server's trash (30 days) once it is saved. */
+  const goalsWriteAndFiles = async (a, fn) => {
+    const { fileIds = [], ...result } = await goalsWrite(a, fn);
+    for (const f of fileIds) await backends.deleteFile(actor(a), 'goals', f).catch(() => undefined); // the row is gone already
+    return result;
+  };
   const financeWrite = (fn) =>
     backends.updateDoc(person.id, 'finance', 'shared', (data) => withTimes(data, fn, { date: today(), time: timeNow() }));
   const investmentWrite = (fn) => backends.updateDoc(person.id, 'investment', 'shared', fn);
@@ -224,11 +231,11 @@ function buildServer({ backends, person, scopes, people, uploads }) {
     {
       title: 'Finança: car fuel',
       description:
-        'Fill-ups of each vehicle (odometer km, fuel, litres, price per litre, total) newest first, with km/L and cost per km overall and per fuel (gasolina comum vs aditivada, premium, etanol), and the current odometer.',
+        'Fill-ups of each vehicle (odometer km, fuel, litres, price per litre, total) newest first, with km/L and cost per km overall and per fuel (gasolina comum vs aditivada, premium, etanol), the current odometer, and the tank: its size, what is probably in it today and how far that goes, and the level before and after each fill-up.',
       inputSchema: { vehicleId: z.string().optional(), limit: z.number().int().min(1).max(500).optional().describe('Fill-ups per vehicle (default 50)') },
       annotations: READ,
     },
-    async (a) => fuel.fuelLog(await doc('finance', 'shared'), a)
+    async (a) => fuel.fuelLog(await doc('finance', 'shared'), a, today())
   );
   tool(
     'finance_savings',
@@ -340,10 +347,13 @@ function buildServer({ backends, person, scopes, people, uploads }) {
     'goals_hobbies',
     {
       title: 'Goals: hobbies',
-      description: 'The person\'s (forPerson) hobbies: doing now, want to return to, want to try, tried before; what each takes and gives, experience, blockers, week slots, times done, school, real costs and their payments in Finança, and where it stands in the plan; the room the current ones take against the limits; and what to take up next, ranked.',
+      description: 'The person\'s (forPerson) hobbies: doing now, want to return to, want to try, tried before; what each takes and gives, experience, blockers, week slots, times done, school, real costs and their payments in Finança (paid this month or not), cost per time and to start, and where it stands in the plan; what all of them cost in each of the next 12 months; the room the current ones take against the limits; and what to take up next, ranked.',
       annotations: READ,
     },
-    async (a) => hw.hobbiesView(await doc('goals', actor(a), actor(a)), today())
+    async (a) => {
+      const goals = await doc('goals', actor(a), actor(a));
+      return hw.hobbiesView(goals, today(), usesFinance(goals['goals-hobbies']?.state?.hobbies) ? await doc('finance', 'shared') : {});
+    }
   );
 
   // Saúde, Events
@@ -418,7 +428,7 @@ function buildServer({ backends, person, scopes, people, uploads }) {
     async (a) => taxReference(a)
   );
 
-  const shared = { tool, READ, WRITE, canWrite, backends, people, actor, financeWrite, investmentWrite, fitnessWrite, goalsWrite, now, readFinance: () => doc('finance', 'shared'), readInvestments: () => doc('investment', 'shared') };
+  const shared = { tool, READ, WRITE, canWrite, backends, people, actor, financeWrite, investmentWrite, fitnessWrite, goalsWrite, goalsWriteAndFiles, readGoals: (a) => doc('goals', actor(a), actor(a)), now, readFinance: () => doc('finance', 'shared'), readInvestments: () => doc('investment', 'shared') };
   registerFinance(shared);
   registerApps(shared);
   registerProjects({ ...shared, person, uploads });
@@ -780,7 +790,7 @@ function buildServer({ backends, person, scopes, people, uploads }) {
   tool(
     'goals_delete_goal',
     { title: 'Goals: delete a goal', description: 'Deletes a goal with all its sub-goals, tasks and logged time. Confirm with the person first.', inputSchema: { id: z.string() }, annotations: { ...WRITE, destructiveHint: true } },
-    async (a) => goalsWrite(a, (data) => gw.deleteGoal(data, a))
+    async (a) => goalsWriteAndFiles(a, (data) => gw.deleteGoal(data, a))
   );
   tool(
     'goals_add_link',
@@ -789,8 +799,8 @@ function buildServer({ backends, person, scopes, people, uploads }) {
   );
   tool(
     'goals_remove_link',
-    { title: 'Goals: remove a link', description: 'Removes a link from a goal\'s materials (uploaded files are removed in the app).', inputSchema: { goalId: z.string(), attachmentId: z.string() }, annotations: { ...WRITE, destructiveHint: true } },
-    async (a) => goalsWrite(a, (data) => gw.removeAttachment(data, a))
+    { title: 'Goals: remove a link or file', description: 'Removes a link or an attached file from a goal\'s materials (attachments of goals_outline). Confirm first.', inputSchema: { goalId: z.string(), attachmentId: z.string() }, annotations: { ...WRITE, destructiveHint: true } },
+    async (a) => goalsWriteAndFiles(a, (data) => gw.removeAttachment(data, a))
   );
   const subFields = { ...goalFields, measure: measure.optional() };
   tool(
@@ -902,6 +912,23 @@ function buildServer({ backends, person, scopes, people, uploads }) {
     async (a) => financeWrite((data) => fwr.unpayEntry(data, a, ctx()))
   );
   tool(
+    'finance_refund_entry',
+    {
+      title: 'Finança: estorno (refund)',
+      description:
+        'Money back from a cancelled purchase (estornar), all of it or part, on the day it came back. entryId is the purchase; with the id of an estorno, corrects that one. The purchase stays as it was. ' +
+        'It returns the way it was paid: account, wallet, or credit on the card, where parcelas still to come are cancelled first. For a purchase logged by mistake delete the entry instead.',
+      inputSchema: {
+        entryId: z.string(),
+        amountBRL: brl.optional().describe('Default: everything not refunded yet'),
+        date: ymd.optional().describe('The day the money came back (default today)'),
+        comment: z.string().max(500).nullable().optional(),
+      },
+      annotations: WRITE,
+    },
+    async (a) => financeWrite((data) => fwr.refundEntry(data, a, ctx()))
+  );
+  tool(
     'finance_update_entry',
     {
       title: 'Finança: edit an entry',
@@ -1008,8 +1035,8 @@ function buildServer({ backends, person, scopes, people, uploads }) {
   );
   tool(
     'finance_caixinha_resgatar',
-    { title: 'Finança: take money out of a caixinha', description: 'Resgatar: moves money from a caixinha back to the account. fromDepositId = the guardado it comes out of (releases that reservation).', inputSchema: { caixinhaId: z.string(), amountBRL: brl, date: ymd.optional(), note: z.string().max(500).optional(), fromDepositId: z.string().optional() }, annotations: WRITE },
-    async (a) => financeWrite((data) => fwr.resgatar(data, { ...a, date: a.date || today() }))
+    { title: 'Finança: take money out of a caixinha', description: 'Resgatar: moves money from a caixinha back to the account. fromDepositId = the guardado it comes out of (releases that reservation); without it only what is livre can be taken.', inputSchema: { caixinhaId: z.string(), amountBRL: brl, date: ymd.optional(), note: z.string().max(500).optional(), fromDepositId: z.string().optional() }, annotations: WRITE },
+    async (a) => financeWrite((data) => fwr.resgatar(data, { ...a, date: a.date || today() }, ctx()))
   );
   tool(
     'finance_caixinha_transfer',
@@ -1031,7 +1058,7 @@ function buildServer({ backends, person, scopes, people, uploads }) {
       },
       annotations: { ...WRITE, idempotentHint: true },
     },
-    async (a) => financeWrite((data) => fwr.updateMovement(data, a))
+    async (a) => financeWrite((data) => fwr.updateMovement(data, a, ctx()))
   );
   tool(
     'finance_caixinha_delete_movement',

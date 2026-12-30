@@ -1,7 +1,7 @@
 // Goals → Hobbies (`goals-hobbies`): what the person does, wants to return to, wants to try or
 // tried before. The figures are ports of goals-tracker's utils/hobbies.ts (keep in step).
 const { InputError, slice, st, byId, patch, compact, norm, round, newId } = require('./lib');
-const { stageOf, costPerMonth, saveCosts, stampBills, moneyView } = require('./hobbyCosts');
+const { stageOf, costPerMonth, saveCosts, stampBills, removalsOf, moneyView, costsAhead, financeBills } = require('./hobbyCosts');
 const { CATALOG, NAMES, week } = require('./hobbyCatalog');
 
 const STATUSES = ['active', 'return', 'try', 'past'];
@@ -15,7 +15,7 @@ const BLANK = { emoji: '⭐', color: '#a78bfa', wish: 3, energy: 15, effort: 3, 
 /** What a new hobby gets when the person didn't say: the answer names the ones filled in. */
 const ESTIMATED = ['wish', 'energy', 'effort', 'cost', 'health', 'together', 'rhythm'];
 
-const hobbiesState = (data) => slice(data, 'goals-hobbies', { hobbies: [], sessions: [], limits: {}, weights: { ...DEFAULT_WEIGHTS } });
+const hobbiesState = (data) => slice(data, 'goals-hobbies', { hobbies: [], sessions: [], limits: {}, weights: { ...DEFAULT_WEIGHTS }, billRemovals: [] });
 
 const catalogEntry = (name) => CATALOG[Object.keys(NAMES).find((k) => NAMES[k].some((n) => norm(n) === norm(name)))];
 
@@ -32,7 +32,7 @@ function setPlan(h, { status, startsOn, later }) {
 }
 
 function saveOne(data, s, input, { finance, today }) {
-  const { id, name, experience, blockers, slots, linkedGoalId, startsOn, later, school, costs, ...fields } = input;
+  const { id, name, experience, blockers, slots, linkedGoalId, startsOn, later, school, costs, leftOutPayments, ...fields } = input;
   if (linkedGoalId) byId(st(data, 'goals-roadmap').goals, linkedGoalId, 'goal', 'goals_outline');
   const title = name?.trim();
   if (name !== undefined && !title) throw new InputError('a hobby needs a name');
@@ -61,7 +61,7 @@ function saveOne(data, s, input, { finance, today }) {
   });
   if (school === null || (h.school && !Object.keys(h.school).length)) delete h.school;
   setPlan(h, { status: fields.status, startsOn, later });
-  if (costs) saveCosts(h, costs, finance, today);
+  if (costs) saveCosts(h, costs, { finance, today, leftOutPayments, removals: s.billRemovals });
   stampBills(before, h);
   return { action: id ? 'updated' : 'added', hobby: h, ...(typical?.length ? { typicalValuesFor: typical } : {}) };
 }
@@ -71,19 +71,23 @@ function saveHobbies(data, { hobbies }, context) {
   const s = hobbiesState(data);
   return {
     saved: hobbies.map((h) => saveOne(data, s, h, context)),
-    note: 'typicalValuesFor names what the person did not say: typical values, theirs to correct. A cost with bill.pending reaches Finança the next time Orbit is open in a browser: say so.',
+    note: 'typicalValuesFor names what the person did not say: typical values, theirs to correct. A cost with bill.pending, and a payment to be removed, reach Finança the next time Orbit is open in a browser: say so.',
   };
 }
 
-function deleteHobby(data, { id }) {
+function deleteHobby(data, { id, financePayments = 'keepPayment' }) {
   const s = hobbiesState(data);
   const h = byId(s.hobbies, id, 'hobby', 'goals_hobbies');
   const kept = s.sessions.filter((x) => x.hobbyId !== id);
   const sessionsDeleted = s.sessions.length - kept.length;
   s.hobbies = s.hobbies.filter((x) => x !== h);
   s.sessions = kept;
-  const stay = (h.costs || []).filter((c) => c.bill?.own).map((c) => c.bill.id);
-  return { deleted: h, sessionsDeleted, ...(stay.length ? { stillInFinanca: stay, note: 'Its recurring payments stay in Finança until they are removed there.' } : {}) };
+  const removals = removalsOf(h.costs || []);
+  if (!removals.length) return { deleted: h, sessionsDeleted };
+  const ids = removals.map((r) => r.id);
+  if (financePayments === 'keepPayment') return { deleted: h, sessionsDeleted, stillInFinanca: ids, note: 'Its recurring payments stay in Finança until they are removed there.' };
+  s.billRemovals.push(...removals);
+  return { deleted: h, sessionsDeleted, leavingFinanca: ids, note: 'Its payments leave Finança the next time Orbit is open in a browser; what is already paid stays.' };
 }
 
 function logSession(data, { hobbyId, date, minutes }) {
@@ -157,7 +161,7 @@ function rankHobbies(hobbies, weights) {
     .sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
 }
 
-function hobbiesView(doc, today) {
+function hobbiesView(doc, today, finance = {}) {
   const s = st(doc, 'goals-hobbies');
   const hobbies = s.hobbies || [];
   const sessions = s.sessions || [];
@@ -165,13 +169,14 @@ function hobbiesView(doc, today) {
   const goals = st(doc, 'goals-roadmap').goals || [];
   const active = hobbies.filter((h) => h.status === 'active');
   const coverage = healthCoverage(active);
+  const bills = financeBills(finance, today);
   return {
     hobbies: hobbies.map(({ costs: _costs, monthlyCost: _old, ...h }, i) => {
       const own = sessions.filter((x) => x.hobbyId === h.id).sort((a, b) => b.date.localeCompare(a.date));
       return compact({
         ...h,
         stage: stageOf(h),
-        ...moneyView(hobbies[i], today),
+        ...moneyView(hobbies[i], today, bills),
         linkedGoal: goals.find((g) => g.id === h.linkedGoalId)?.title,
         hoursPerWeek: round(weeklyMinutes(h) / 60, 1),
         timesDone: own.length,
@@ -185,10 +190,11 @@ function hobbiesView(doc, today) {
       monthlyCostBRL: round(active.reduce((sum, h) => sum + costPerMonth(h, today), 0)),
       healthCoveragePct: Object.fromEntries(HEALTH_AREAS.map((a) => [a, Math.round(coverage[a] * 100)])),
     },
+    costsAhead: costsAhead(hobbies, today, bills),
     limits: compact({ weeklyHours: s.limits?.weeklyHours, monthlyBudgetBRL: s.limits?.monthlyBudget }),
     weights,
     whatNext: rankHobbies(hobbies, weights),
-    note: 'status: active = doing now, return = wants to go back, try = wants to try, past = tried, no plans. stage is where it stands in the plan: later = backlog, next = no date yet, planned = has startsOn, now, past. costPerMonthBRL spreads regular costs evenly and leaves out one-off ones. energy is % of the person\'s hobby energy (over 100 in total is too much). Health coverage and the whatNext score are rules of thumb for comparing hobbies, not medical advice. slots (day 0 = Sunday) replace rhythm once there are any.',
+    note: 'status: active = doing now, return = wants to go back, try = wants to try, past = tried, no plans. stage is where it stands in the plan: later = backlog, next = no date yet, planned = has startsOn, now, past. costPerMonthBRL spreads regular costs evenly and leaves out one-off ones; costPerTimeBRL is that divided by the times it is done. costsAhead is what falls in each of the next 12 months, as Finança bills it where it is paid there, for what is done now and what has a start date; toStartTheOthersBRL is the blockers and one-off costs of everything not started. energy is % of the person\'s hobby energy (over 100 in total is too much). Health coverage and the whatNext score are rules of thumb for comparing hobbies, not medical advice. slots (day 0 = Sunday) replace rhythm once there are any.',
   };
 }
 

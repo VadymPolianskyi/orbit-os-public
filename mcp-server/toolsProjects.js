@@ -2,9 +2,10 @@
 // Files can come three ways: handed over by ChatGPT (openai/fileParams), as public https links or
 // base64, or posted to the address finance_project_upload_link gives.
 const { z } = require('zod');
-const { InputError, RawContent } = require('./lib');
+const { InputError } = require('./lib');
 const pr = require('./financeProjects');
-const { fetchFile, MAX_BYTES } = require('./fetchFile');
+const { MAX_BYTES } = require('./fetchFile');
+const { FILE_INPUTS, FILE_META, checkGiven, saveFiles, showImage } = require('./chatFiles');
 
 const id = z.string().min(1).max(200);
 const name = z.string().min(1).max(200);
@@ -39,14 +40,6 @@ const stageFields = {
 };
 const stage = z.object({ name, ...stageFields, costs: z.array(cost).max(100).optional(), ...content });
 
-// Exactly the file object ChatGPT documents for _meta["openai/fileParams"].
-const openAIFile = z.object({
-  download_url: z.string(),
-  file_id: z.string(),
-  mime_type: z.string().optional(),
-  file_name: z.string().optional(),
-});
-
 function registerProjects({ tool, READ, WRITE, canWrite, backends, person, readFinance, financeWrite, now, uploads }) {
   const month = () => now().ym;
   const ctx = () => ({ date: now().date, by: person.id });
@@ -70,13 +63,7 @@ function registerProjects({ tool, READ, WRITE, canWrite, backends, person, readF
     { title: 'Finança: look at a plan\'s image', description: 'Returns one image attached to a big plan, to look at it. fileId from finance_projects.', inputSchema: { projectId: id, fileId: id }, annotations: READ },
     async (a) => {
       const row = pr.findFile(await readFinance(), a);
-      if (!row.mime.startsWith('image/')) throw new InputError(`"${row.name}" is a ${row.mime} file, not an image`);
-      const { body, mime } = await backends.readFile(person.id, 'finance', row.id);
-      if (body.length > 5 * 1024 * 1024) throw new InputError('this image is too large to show here (over 5 MB); open it in the app');
-      return new RawContent([
-        { type: 'text', text: JSON.stringify({ name: row.name, caption: row.caption }) },
-        { type: 'image', data: body.toString('base64'), mimeType: mime },
-      ]);
+      return showImage(backends, person.id, 'finance', { id: row.id, mime: row.mime, name: row.name, caption: row.caption });
     }
   );
 
@@ -191,35 +178,17 @@ function registerProjects({ tool, READ, WRITE, canWrite, backends, person, readF
         'or `urls` with public https addresses of images; or small `inline` base64 files. For files on a computer with a shell use finance_project_upload_link.',
       inputSchema: {
         projectId: id, stageId: id.optional(), caption: z.string().max(500).optional(),
-        files: z.array(openAIFile).max(10).optional().describe('Files from the chat'),
-        urls: z.array(z.string().max(4000)).max(10).optional(),
-        inline: z.array(z.object({ name, base64: z.string().min(1) })).max(5).optional(),
+        ...FILE_INPUTS,
       },
-      _meta: { 'openai/fileParams': ['files'] },
+      _meta: FILE_META,
       annotations: { ...WRITE, openWorldHint: true },
     },
-    async ({ files = [], urls = [], inline = [], caption, ...where }) => {
-      if (!files.length && !urls.length && !inline.length) throw new InputError('no files given: use files, urls or inline');
+    async ({ files, urls, inline, caption, ...where }) => {
+      const given = { files, urls, inline };
+      checkGiven(given);
       pr.holderOf(pr.findProject(await readFinance(), where.projectId), where.stageId); // before downloading anything
-      const fetchOne = backends.fetchFile || fetchFile;
-      const nameOf = (url) => decodeURIComponent(new URL(url).pathname.split('/').pop() || '').slice(0, 200) || 'image';
-      const jobs = [
-        ...files.map((f) => ({ name: f.file_name || 'image', get: () => fetchOne(f.download_url) })),
-        ...urls.map((u) => ({ name: safeName(() => nameOf(u)), get: () => fetchOne(u) })),
-        ...inline.map((f) => ({ name: f.name, get: async () => Buffer.from(f.base64, 'base64') })),
-      ];
-      const saved = [];
-      const failed = [];
-      for (const job of jobs) {
-        try {
-          saved.push({ ...(await backends.addFile(person.id, 'finance', await job.get())), name: job.name, caption });
-        } catch (err) {
-          if (!(err instanceof InputError) && !err.status) throw err;
-          failed.push({ name: job.name, error: err.message });
-        }
-      }
-      if (!saved.length) throw new InputError(`nothing attached: ${failed.map((f) => `${f.name}: ${f.error}`).join('; ')}`);
-      const result = await financeWrite((data) => pr.addFiles(data, where, saved, ctx()));
+      const { saved, failed } = await saveFiles(backends, person.id, 'finance', given);
+      const result = await financeWrite((data) => pr.addFiles(data, where, saved.map((f) => ({ ...f, caption })), ctx()));
       return failed.length ? { ...result, failed } : result;
     }
   );
@@ -237,14 +206,6 @@ function registerProjects({ tool, READ, WRITE, canWrite, backends, person, readF
       return { url, example: `curl --data-binary @photo.jpg -H "Content-Type: image/jpeg" "${url}?name=photo.jpg&caption=Front"` };
     }
   );
-}
-
-function safeName(fn) {
-  try {
-    return fn();
-  } catch {
-    return 'image';
-  }
 }
 
 module.exports = { registerProjects };
