@@ -18,6 +18,7 @@ export const INVESTMENT_SYNC_KEYS = [
   'investment-class-colors',
   'investment-dashboard-config',
   'investment-wallet-plan-inputs',
+  'investment-plan-overrides',
 ]
 
 /** Off only when VITE_SYNC=off (the app then runs from browser storage alone, as before). */

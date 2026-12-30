@@ -9,6 +9,7 @@ import { useStakingStore } from '../store/stakingStore'
 import { useSyncSettingsStore } from '../store/syncSettingsStore'
 import { useClassColorStore } from '../store/classColorStore'
 import { useDashboardConfigStore } from '../store/dashboardConfigStore'
+import { usePlanOverridesStore } from '../store/planOverridesStore'
 import { useWalletPlanStore } from '../store/walletPlanStore'
 
 export const ALL_PERSISTED_STORES = [
@@ -22,4 +23,5 @@ export const ALL_PERSISTED_STORES = [
   useClassColorStore,
   useDashboardConfigStore,
   useWalletPlanStore,
+  usePlanOverridesStore,
 ]

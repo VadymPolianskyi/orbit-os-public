@@ -1,22 +1,14 @@
-import { useState } from 'react';
 import { Area, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { monthsToTarget, projectGrowth } from '../../selectors/walletPerformance';
 import type { PlanCurrencyInputs } from '../../selectors/walletPerformance';
 import { formatCurrency, formatUSD } from '../../utils/formatters';
-import { readJSON, writeJSON } from '../../utils/localJson';
+import { usePlanOverridesStore, type PlanOverrides } from '../../store/planOverridesStore';
 import { useTheme } from '../../hooks/useTheme';
 import { ChartTooltip } from '../shared/ChartTooltip';
 import { NumberInput } from '../shared/NumberInput';
 import { t, locale } from '../../i18n';
 
-const PLAN_KEY = 'investment-wallet-plan';
-
-interface PlanOverrides {
-  monthly?: number;
-  years?: number;
-  ratePct?: number;
-  target?: number;
-}
+const NONE: PlanOverrides = {};
 
 const inputClass =
   'mt-1 w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 px-2.5 py-1.5 text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-indigo-500/40';
@@ -36,7 +28,7 @@ function monthsFromToday(today: string, n: number): string {
  * "If I keep depositing X a month at my own rate, where am I in N years":
  * three scenarios plus what was put in, starting from the wallet's live value.
  * Defaults come from the wallet (usual deposit, its XIRR); every input can be
- * overridden, remembered per wallet + currency in `localStorage['investment-wallet-plan']`.
+ * overridden, remembered per wallet + currency (planOverridesStore, synced).
  */
 export function PlanAhead({ scopeKey, currency, inputs, today }: {
   scopeKey: string;
@@ -53,18 +45,9 @@ export function PlanAhead({ scopeKey, currency, inputs, today }: {
     v.toLocaleString(currency === 'BRL' ? 'pt-BR' : 'en-US', { style: 'currency', currency, notation: 'compact', maximumFractionDigits: 1 });
 
   const planKey = `${scopeKey}|${currency}`;
-  const [allPlans, setAllPlans] = useState<Record<string, PlanOverrides>>(() => readJSON(PLAN_KEY, {}));
-  const overrides = allPlans[planKey] ?? {};
-  const save = (next: Record<string, PlanOverrides>) => {
-    setAllPlans(next);
-    writeJSON(PLAN_KEY, next);
-  };
-  const setOverride = (patch: PlanOverrides) => save({ ...allPlans, [planKey]: { ...overrides, ...patch } });
-  const resetPlan = () => {
-    const next = { ...allPlans };
-    delete next[planKey];
-    save(next);
-  };
+  const overrides = usePlanOverridesStore((s) => s.byPlan[planKey]) ?? NONE;
+  const setOverride = (patch: PlanOverrides) => usePlanOverridesStore.getState().setOverride(planKey, patch);
+  const resetPlan = () => usePlanOverridesStore.getState().reset(planKey);
 
   const autoMonthly = Math.round(inputs.monthly);
   const autoRatePct = Math.round(((inputs.annualRate ?? inputs.timeWeighted ?? 0.08) * 100) * 10) / 10;

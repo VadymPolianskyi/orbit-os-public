@@ -49,6 +49,10 @@ async function start() {
   // fillCuratedAssetProfiles imports a store, so that one store read localStorage before
   // the migrations ran: re-read every store once more before anything renders.
   else await Promise.all(ALL_PERSISTED_STORES.map((s) => s.persist.rehydrate()))
+  // The Plan page's typed figures used to stay in one browser. Not while offline: the server's come first.
+  if (!SYNC_ENABLED || investmentSync.getStatus().state === 'synced') {
+    void import('./store/planOverridesStore').then(({ adoptOldPlans }) => adoptOldPlans())
+  }
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
       <LangRoot App={App} />
