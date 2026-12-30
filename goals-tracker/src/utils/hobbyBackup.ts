@@ -1,4 +1,5 @@
 import { HEALTH_AREAS, HOBBY_STATUSES, PRIORITY_FACTORS } from './hobbies';
+import { COST_EVERY } from './hobbyCosts';
 import { t } from '../i18n';
 import type { Hobby, HobbyLimits, HobbySession, HobbyWeights } from '../types';
 
@@ -41,6 +42,15 @@ const HOBBY: Record<string, Check> = {
   slots: listOf({ id: str, day: oneOf(0, 1, 2, 3, 4, 5, 6), time: optional(str), minutes: pos }),
   experience: listOf({ id: str, amount: pos, unit: oneOf('lesson', 'session', 'hour', 'month', 'year', 'course'), when: optional(str), note: optional(str) }),
   blockers: listOf({ id: str, title: str, done: (v) => typeof v === 'boolean', cost: optional(num) }),
+  costs: optional(
+    listOf({
+      id: str, title: str, amount: pos, every: oneOf(...COST_EVERY), firstOn: day, lastOn: optional(day),
+      bill: optional(isObj({ id: str, own: (v) => typeof v === 'boolean', categoryId: optional(str), since: optional(str), pending: optional(str), error: optional(str) })),
+    })
+  ),
+  school: optional(isObj({ name: optional(str), program: optional(str), link: optional(str), contact: optional(str) })),
+  startsOn: optional(day),
+  later: optional((v) => typeof v === 'boolean'),
   level: optional(str), target: optional(str), notes: optional(str), linkedGoalId: optional(str),
 };
 const SESSION: Record<string, Check> = { id: str, hobbyId: str, date: day, minutes: optional(num) };

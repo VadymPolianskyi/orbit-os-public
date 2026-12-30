@@ -1,17 +1,20 @@
 import { useState } from 'react';
 import { Heart, Lock, Play } from 'lucide-react';
 import { useHobbyStore } from '../../store/hobbyStore';
-import { toast } from '../../store/toastStore';
 import { brokenLimits, mixOf, openBlockers, PRIORITY_FACTORS, rankHobbies, startCost } from '../../utils/hobbies';
+import { useToday } from '../../hooks/useToday';
 import { money } from '../../utils/hobbyText';
 import { BalanceCard } from './BalanceCard';
+import { useMoveHobby } from './useMoveHobby';
 import { CARD, Chip, Choice, HobbyIcon, SECONDARY } from './ui';
 import type { Hobby } from '../../types';
 import { t } from '../../i18n';
 
 /** The hobbies waiting their turn, best first, next to what taking them up would do to the balance. */
 export function WhatNext({ onOpen }: { onOpen: (h: Hobby) => void }) {
-  const { hobbies, weights, limits, setWeight, setStatus } = useHobbyStore();
+  const { hobbies, weights, limits, setWeight } = useHobbyStore();
+  const move = useMoveHobby();
+  const today = useToday();
   const [tryingIds, setTryingIds] = useState<string[]>([]);
 
   const active = hobbies.filter((h) => h.status === 'active');
@@ -19,12 +22,6 @@ export function WhatNext({ onOpen }: { onOpen: (h: Hobby) => void }) {
   const trying = ranked.map((r) => r.hobby).filter((h) => tryingIds.includes(h.id));
 
   const toggle = (id: string) => setTryingIds((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]));
-
-  function start(h: Hobby) {
-    const before = h.status;
-    setStatus(h.id, 'active');
-    toast(t('hobbies.next.started', { name: h.name }), { tone: 'success', action: { label: t('shared.undo'), onClick: () => setStatus(h.id, before) } });
-  }
 
   if (ranked.length === 0) {
     return <p className={`${CARD} p-6 text-sm text-center text-slate-600 dark:text-slate-300`}>{t('hobbies.next.empty')}</p>;
@@ -40,7 +37,7 @@ export function WhatNext({ onOpen }: { onOpen: (h: Hobby) => void }) {
         <ol className="space-y-2">
           {ranked.map(({ hobby, score, fills }, i) => {
             const isTrying = tryingIds.includes(hobby.id);
-            const over = brokenLimits(mixOf([...active, ...trying.filter((h) => h.id !== hobby.id), hobby]), limits);
+            const over = brokenLimits(mixOf([...active, ...trying.filter((h) => h.id !== hobby.id), hobby], today), limits);
             const blockers = openBlockers(hobby);
             const toStart = startCost(hobby);
             return (
@@ -84,7 +81,7 @@ export function WhatNext({ onOpen }: { onOpen: (h: Hobby) => void }) {
                   ) : (
                     <Chip>{t('hobbies.next.fits')}</Chip>
                   )}
-                  <button onClick={() => start(hobby)} className={`${SECONDARY} ml-auto px-2.5 py-1.5 !text-xs`}>
+                  <button onClick={() => move(hobby, 'now')} className={`${SECONDARY} ml-auto px-2.5 py-1.5 !text-xs`}>
                     <Play size={12} /> {t('hobbies.next.start')}
                   </button>
                 </div>

@@ -98,19 +98,19 @@ function Shell() {
     saude: saudeRef,
   };
   const frames = useFrameQueue(view);
-  const relayCache = useRef<RelayCache>({ incomeHistory: null, savingsContributions: null, bodyProfile: null });
+  const relayCache = useRef<RelayCache>({ incomeHistory: null, savingsContributions: null, bodyProfile: null, financeBills: null });
   // Per-app "needs you" counts pushed via orbit:attention — drives the nav badges.
   const [attention, setAttention] = useState<Partial<Record<AppId, number>>>({});
 
   // Relay messages between embedded apps (decision logic lives in
   // utils/relay.ts — this effect only executes the actions it returns)
   useEffect(() => {
-    // Only these four are ever relayed into today (fitness/saude for the
-    // body-profile pair); add a ref here if a relay action targets another app.
+    // Every app something is relayed into; add a ref here if a relay action targets another one.
     const frames: Partial<Record<AppId, RefObject<HTMLIFrameElement | null>>> = {
       finance: financeRef,
       investment: investmentRef,
       fitness: fitnessRef,
+      goals: goalsRef,
       saude: saudeRef,
     };
     function onMessage(e: MessageEvent) {
@@ -130,6 +130,9 @@ function Shell() {
             break;
           case 'cache-body-profile':
             relayCache.current.bodyProfile = action.message;
+            break;
+          case 'cache-finance-bills':
+            relayCache.current.financeBills = action.message;
             break;
           case 'attention':
             setAttention((prev) => (prev[action.app] === action.pending ? prev : { ...prev, [action.app]: action.pending }));

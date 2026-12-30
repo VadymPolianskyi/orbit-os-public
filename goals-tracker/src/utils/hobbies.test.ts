@@ -32,7 +32,7 @@ describe('the mix', () => {
     const mix = mixOf([
       hobby('a', { energy: 40, monthlyCost: 100, rhythm: { times: 2, per: 'week', minutes: 60 } }),
       hobby('b', { energy: 25, rhythm: { times: 1, per: 'week', minutes: 30 } }),
-    ]);
+    ], '2026-03-10');
     expect(mix).toMatchObject({ energy: 65, minutes: 150, monthlyCost: 100 });
   });
 
@@ -43,7 +43,7 @@ describe('the mix', () => {
   });
 
   it('says which limits it breaks; exactly at the limit is fine, and an unset one never breaks', () => {
-    const mix = mixOf([hobby('a', { energy: 100, monthlyCost: 200, rhythm: { times: 2, per: 'week', minutes: 60 } })]);
+    const mix = mixOf([hobby('a', { energy: 100, monthlyCost: 200, rhythm: { times: 2, per: 'week', minutes: 60 } })], '2026-03-10');
     expect(brokenLimits(mix, {})).toEqual([]);
     expect(brokenLimits(mix, { weeklyHours: 2, monthlyBudget: 200 })).toEqual([]);
     expect(brokenLimits({ ...mix, energy: 105 }, { weeklyHours: 1.5, monthlyBudget: 199 })).toEqual(['energy', 'time', 'money']);
@@ -51,8 +51,8 @@ describe('the mix', () => {
 });
 
 describe('what next', () => {
-  it('ranks only what is waiting: not the current ones, not the ones left behind', () => {
-    const list = [hobby('now'), hobby('back', { status: 'return' }), hobby('new', { status: 'try' }), hobby('old', { status: 'past' })];
+  it('ranks only what is waiting: not the current ones, not the ones left behind or put off', () => {
+    const list = [hobby('now'), hobby('back', { status: 'return' }), hobby('new', { status: 'try' }), hobby('old', { status: 'past' }), hobby('someday', { status: 'try', later: true })];
     expect(rankHobbies(list, DEFAULT_WEIGHTS).map((r) => r.hobby.id).sort()).toEqual(['back', 'new']);
   });
 

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { SlidersHorizontal } from 'lucide-react';
 import { useHobbyStore } from '../../store/hobbyStore';
 import { brokenLimits, HEALTH_AREAS, mixOf, weeklyMinutes } from '../../utils/hobbies';
+import { useToday } from '../../hooks/useToday';
 import { money } from '../../utils/hobbyText';
 import { formatMinutes } from '../../utils/timeStats';
 import { LimitsModal } from './LimitsModal';
@@ -29,8 +30,9 @@ export function BalanceCard({ active, trying = [] }: { active: Hobby[]; trying?:
   const limits = useHobbyStore((s) => s.limits);
   const [editingLimits, setEditingLimits] = useState(false);
 
-  const now = mixOf(active);
-  const mix = mixOf([...active, ...trying]);
+  const today = useToday();
+  const now = mixOf(active, today);
+  const mix = mixOf([...active, ...trying], today);
   const over = brokenLimits(mix, limits);
   const scale = Math.max(100, mix.energy); // past 100% the bar rescales, and a line marks where 100% was
   const segments = [...active.map((hobby) => ({ hobby, isTrial: false })), ...trying.map((hobby) => ({ hobby, isTrial: true }))].filter(

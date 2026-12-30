@@ -1652,6 +1652,7 @@ To recover by hand: copy a file from `~/.financa-backups` and use Insights → I
 | `src/selectors/taxSelectors.ts` | Tax prediction/rate math + `yearlyTaxSummary()` + backtested accuracy for the Taxes page |
 | `src/selectors/taxForecast.ts` | Pure effective-rate forecast (floor at last paid, Holt trend, self-tuned + bias-corrected) and its backtest |
 | `src/components/shared/ParentBridge.tsx` | Pushes `income-history`/`summary` to the hub when embedded, and replies to the hub's `request-income-data` with a fresh `income-history` |
+| `src/components/shared/HobbyBillsBridge.tsx`, `src/store/hobbyBills.ts` | Payments made by, or followed by, a hobby in Goals: templates with id `hobby-*`. Checks and applies the orders, tells Goals the payments. Past and paid months are never changed; `hobbyBills.contract.store.test.ts` runs it against goals-tracker's real code. Root CLAUDE.md § Hobbies ↔ Finance |
 | `src/selectors/hubSummarySelectors.ts` | `financeHubSummary()` — the pure `summary` payload; `resto` comes from `monthResto()` (matches the Dashboard) and overdue/due exclude card charges/faturas like `DueThisMonth` |
 | `src/utils/orbitHub.ts` | postMessage trust boundary: `postToHub(msg)` (posts only to the hub origin, never `'*'`; no-op standalone) and `isFromHub(e)` (every `message` listener returns early without it). Hub origin `http://localhost:5176` / `127.0.0.1:5176`, override with `VITE_HUB_ORIGIN` |
 | `src/components/shared/RouteBridge.tsx` | Outbound-only: pushes `orbit:route` to the hub on navigation |

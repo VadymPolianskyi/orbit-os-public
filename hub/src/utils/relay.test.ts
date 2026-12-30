@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { routeMessage, type RelayCache } from './relay';
 
 const TRUSTED = 'http://localhost:5174';
-const EMPTY: RelayCache = { incomeHistory: null, savingsContributions: null, bodyProfile: null };
+const EMPTY: RelayCache = { incomeHistory: null, savingsContributions: null, bodyProfile: null, financeBills: null };
 
 describe('routeMessage — trust boundary', () => {
   it('drops everything from an untrusted origin', () => {
@@ -68,7 +68,7 @@ describe('routeMessage — savings contributions (investment → finance)', () =
   });
 
   it('keeps the income and savings caches independent', () => {
-    const cache = { incomeHistory: { x: 1 }, savingsContributions: null, bodyProfile: null };
+    const cache = { incomeHistory: { x: 1 }, savingsContributions: null, bodyProfile: null, financeBills: null };
     expect(routeMessage({ source: 'finance-tracker', type: 'request-savings-data' }, TRUSTED, cache)[0]).toMatchObject({ to: 'investment' });
   });
 });
@@ -103,13 +103,40 @@ describe('routeMessage — body profile (fitness → saude)', () => {
   });
 
   it('keeps the body-profile cache independent of the others', () => {
-    const cache = { incomeHistory: { x: 1 }, savingsContributions: { y: 2 }, bodyProfile: null };
+    const cache = { incomeHistory: { x: 1 }, savingsContributions: { y: 2 }, bodyProfile: null, financeBills: null };
     expect(routeMessage({ source: 'orbit-saude', type: 'request-body-profile' }, TRUSTED, cache)[0]).toMatchObject({ to: 'fitness' });
   });
 
   it('drops both from an untrusted origin', () => {
     expect(routeMessage(profile, 'http://evil.com', EMPTY)).toEqual([]);
     expect(routeMessage({ source: 'orbit-saude', type: 'request-body-profile' }, 'http://localhost:8748', EMPTY)).toEqual([]);
+  });
+});
+
+describe('routeMessage — hobby bills (goals ↔ finance)', () => {
+  const GOALS = 'http://localhost:5179';
+  const bills = { source: 'finance-tracker', type: 'finance-bills', payload: { bills: [], categories: [] } };
+  const order = { source: 'orbit-goals', type: 'hobby-bill', payload: { op: 'save' } };
+  const done = { source: 'finance-tracker', type: 'hobby-bill-done', payload: { id: 'b' } };
+
+  it('caches the payments and passes them, the changes and the answers along', () => {
+    expect(routeMessage(bills, TRUSTED, EMPTY)).toEqual([
+      { kind: 'cache-finance-bills', message: bills },
+      { kind: 'forward', to: 'goals', message: bills },
+    ]);
+    expect(routeMessage(order, GOALS, EMPTY)).toEqual([{ kind: 'forward', to: 'finance', message: order }]);
+    expect(routeMessage(done, TRUSTED, EMPTY)).toEqual([{ kind: 'forward', to: 'goals', message: done }]);
+  });
+
+  it('answers a request from the cache, or else asks finance', () => {
+    const ask = { source: 'orbit-goals', type: 'request-finance-bills' };
+    expect(routeMessage(ask, GOALS, { ...EMPTY, financeBills: bills })).toEqual([{ kind: 'forward', to: 'goals', message: bills }]);
+    expect(routeMessage(ask, GOALS, EMPTY)).toEqual([{ kind: 'forward', to: 'finance', message: { source: 'orbit-hub', type: 'request-finance-bills' } }]);
+  });
+
+  it('takes a change to a payment only from goals', () => {
+    expect(routeMessage({ ...order, source: 'orbit-fitness' }, 'http://localhost:5178', EMPTY)).toEqual([]);
+    expect(routeMessage(order, 'http://evil.com', EMPTY)).toEqual([]);
   });
 });
 

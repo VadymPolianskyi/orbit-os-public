@@ -16,6 +16,7 @@ export interface RelayCache {
   incomeHistory: unknown; // last finance → investment income-history message
   savingsContributions: unknown; // last investment → finance savings-contributions message
   bodyProfile: unknown; // last fitness → saude body-profile message
+  financeBills: unknown; // last finance → goals finance-bills message
 }
 
 export type RelayAction =
@@ -24,6 +25,7 @@ export type RelayAction =
   | { kind: 'cache-income'; message: unknown }
   | { kind: 'cache-savings'; message: unknown }
   | { kind: 'cache-body-profile'; message: unknown }
+  | { kind: 'cache-finance-bills'; message: unknown }
   | { kind: 'attention'; app: AppId; pending: number };
 
 // Sources allowed to jump the hub's own router ("back to Orbit" buttons).
@@ -88,6 +90,20 @@ export function routeMessage(data: unknown, origin: string, cache: RelayCache): 
     if (cache.bodyProfile) return [{ kind: 'forward', to: 'saude', message: cache.bodyProfile }];
     return [{ kind: 'forward', to: 'fitness', message: { source: 'orbit-hub', type: 'request-body-profile' } }];
   }
+  // Finance → Goals: the recurring payments a hobby's cost can be paid by. Goals asks on mount;
+  // its changes (hobby-bill) go to Finance, which owns them and confirms each (hobby-bill-done).
+  if (source === 'finance-tracker' && type === 'finance-bills') {
+    return [
+      { kind: 'cache-finance-bills', message: data },
+      { kind: 'forward', to: 'goals', message: data },
+    ];
+  }
+  if (source === 'orbit-goals' && type === 'request-finance-bills') {
+    if (cache.financeBills) return [{ kind: 'forward', to: 'goals', message: cache.financeBills }];
+    return [{ kind: 'forward', to: 'finance', message: { source: 'orbit-hub', type: 'request-finance-bills' } }];
+  }
+  if (source === 'orbit-goals' && type === 'hobby-bill') return [{ kind: 'forward', to: 'finance', message: data }];
+  if (source === 'finance-tracker' && type === 'hobby-bill-done') return [{ kind: 'forward', to: 'goals', message: data }];
   // Any embedded app flagging that it needs the user (e.g. investment's
   // salary receipts waiting on wallet setup while its iframe is hidden) —
   // Shell shows a count badge on that app's nav item while pending > 0.

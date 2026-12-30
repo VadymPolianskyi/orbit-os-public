@@ -7,8 +7,10 @@ import { blankHobby, hobbyFromPreset, PRESET_KEYS, presetEmoji, presetName } fro
 import { HEALTH_AREAS, HOBBY_STATUSES } from '../../utils/hobbies';
 import { fromDraft, newBlockerRow, newExperienceRow, newSlotRow, toDraft, type HobbyDraft } from '../../utils/hobbyForm';
 import { weekdayName } from '../../utils/hobbyText';
+import { CostModal } from './CostModal';
+import { CostRows } from './CostRows';
 import { Choice, INPUT, LABEL, PRIMARY, SECONDARY } from './ui';
-import type { ExperienceUnit, HealthArea, Hobby, Rating } from '../../types';
+import type { ExperienceUnit, HealthArea, Hobby, HobbyCost, HobbySchool, Rating } from '../../types';
 import { t } from '../../i18n';
 
 const EMOJIS = ['⭐', '🏋️', '🏃', '🏄', '🪁', '⛵', '🚤', '🚴', '🏊', '🎾', '🥋', '🥊', '💃', '🤸', '🧘', '🥾', '🧗', '⚽', '🏐', '🏀', '🎸', '🎹', '📷', '🍳', '🎨', '📚', '♟️', '🎮', '🌱', '🎣'];
@@ -37,7 +39,8 @@ export function HobbyFormModal({ hobby, onClose }: Props) {
   const goals = useGoalStore((s) => s.goals);
   const [d, setD] = useState<HobbyDraft>(() => toDraft(hobby ?? blankHobby('active')));
   const [nameError, setNameError] = useState(false);
-  const [more, setMore] = useState(Boolean(hobby && (hobby.level || hobby.target || hobby.notes || hobby.linkedGoalId)));
+  const [editingCost, setEditingCost] = useState<{ cost?: HobbyCost } | null>(null);
+  const [more, setMore] = useState(Boolean(hobby && (hobby.level || hobby.target || hobby.notes)));
 
   const set = (change: Partial<HobbyDraft>) => setD((cur) => ({ ...cur, ...change }));
   type RowKey = 'experience' | 'blockers' | 'slots';
@@ -59,8 +62,12 @@ export function HobbyFormModal({ hobby, onClose }: Props) {
       setNameError(true);
       return;
     }
-    if (hobby) updateHobby(hobby.id, data);
-    else addHobby(data);
+    if (hobby) {
+      // Costs are changed in the details; the ones this form opened with may be older than Finança's answer.
+      const { costs: _costs, monthlyCost: _monthly, ...rest } = data;
+      void [_costs, _monthly];
+      updateHobby(hobby.id, rest);
+    } else addHobby(data);
     onClose();
   }
 
@@ -129,6 +136,12 @@ export function HobbyFormModal({ hobby, onClose }: Props) {
               columns="grid-cols-2 sm:grid-cols-4"
             />
           </div>
+          {(d.status === 'return' || d.status === 'try') && (
+            <label className="block">
+              <span className={LABEL}>{t('hobbies.form.startsOn')}</span>
+              <input type="date" value={d.startsOn ?? ''} onChange={(e) => set({ startsOn: e.target.value })} className={INPUT} />
+            </label>
+          )}
           {rating('wish')}
         </section>
 
@@ -145,10 +158,15 @@ export function HobbyFormModal({ hobby, onClose }: Props) {
             {rating('effort')}
             {rating('cost')}
           </div>
-          <label className="block">
-            <span className={LABEL}>{t('hobbies.monthlyCost')}</span>
-            <input type="number" inputMode="decimal" min="0" step="any" value={d.monthlyCost} onChange={(e) => set({ monthlyCost: e.target.value })} className={INPUT} />
-          </label>
+          {!hobby && (
+            <div className="space-y-2">
+              <span className={LABEL}>{t('hobbies.costs')}</span>
+              <CostRows costs={d.costs} onOpen={(cost) => setEditingCost({ cost })} />
+              <button type="button" onClick={() => setEditingCost({})} className={ADD_ROW}>
+                <Plus size={14} /> {t('hobbies.costForm.add')}
+              </button>
+            </div>
+          )}
         </section>
 
         <section className="space-y-4">
@@ -195,7 +213,7 @@ export function HobbyFormModal({ hobby, onClose }: Props) {
             </div>
             <label className="block">
               <span className={LABEL}>{t('hobbies.form.minutes')}</span>
-              <input type="number" inputMode="numeric" min="0" step="5" value={d.minutes} onChange={(e) => set({ minutes: e.target.value })} className={INPUT} />
+              <input type="number" inputMode="numeric" min="0" step="1" value={d.minutes} onChange={(e) => set({ minutes: e.target.value })} className={INPUT} />
             </label>
           </div>
           <div className="space-y-2">
@@ -208,7 +226,7 @@ export function HobbyFormModal({ hobby, onClose }: Props) {
                   ))}
                 </select>
                 <input type="time" aria-label={t('hobbies.form.time')} value={s.time} onChange={(e) => setRow('slots', s.id, { time: e.target.value })} className={`${INPUT} min-w-0`} />
-                <input type="number" inputMode="numeric" min="0" step="5" aria-label={t('hobbies.form.minutes')} title={t('hobbies.form.minutes')} value={s.minutes} onChange={(e) => setRow('slots', s.id, { minutes: e.target.value })} className={`${INPUT} !w-20`} />
+                <input type="number" inputMode="numeric" min="0" step="1" aria-label={t('hobbies.form.minutes')} title={t('hobbies.form.minutes')} value={s.minutes} onChange={(e) => setRow('slots', s.id, { minutes: e.target.value })} className={`${INPUT} !w-20`} />
                 <RemoveButton onClick={() => removeRow('slots', s.id)} />
               </div>
             ))}
@@ -216,6 +234,27 @@ export function HobbyFormModal({ hobby, onClose }: Props) {
               <Plus size={14} /> {t('hobbies.form.addSlot')}
             </button>
           </div>
+        </section>
+
+        <section className="space-y-3">
+          <h3 className={SECTION}>{t('hobbies.form.where')}</h3>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {(['name', 'program', 'link', 'contact'] as const satisfies (keyof HobbySchool)[]).map((key) => (
+              <label key={key} className="block">
+                <span className={LABEL}>{t(`hobbies.school.${key}`)}</span>
+                <input value={d.school[key]} onChange={(e) => set({ school: { ...d.school, [key]: e.target.value } })} placeholder={t(`hobbies.school.${key}Ph`)} className={INPUT} />
+              </label>
+            ))}
+          </div>
+          <label className="block">
+            <span className={LABEL}>{t('hobbies.form.goal')}</span>
+            <select value={d.linkedGoalId ?? ''} onChange={(e) => set({ linkedGoalId: e.target.value })} className={INPUT}>
+              <option value="">{t('hobbies.form.noGoal')}</option>
+              {goals.map((g) => (
+                <option key={g.id} value={g.id}>{g.icon ?? '🎯'} {g.title}</option>
+              ))}
+            </select>
+          </label>
         </section>
 
         <section className="space-y-2">
@@ -268,15 +307,6 @@ export function HobbyFormModal({ hobby, onClose }: Props) {
               <input value={d.target ?? ''} onChange={(e) => set({ target: e.target.value })} placeholder={t('hobbies.form.targetPh')} className={INPUT} />
             </label>
             <label className="block">
-              <span className={LABEL}>{t('hobbies.form.goal')}</span>
-              <select value={d.linkedGoalId ?? ''} onChange={(e) => set({ linkedGoalId: e.target.value })} className={INPUT}>
-                <option value="">{t('hobbies.form.noGoal')}</option>
-                {goals.map((g) => (
-                  <option key={g.id} value={g.id}>{g.icon ?? '🎯'} {g.title}</option>
-                ))}
-              </select>
-            </label>
-            <label className="block">
               <span className={LABEL}>{t('hobbies.form.notes')}</span>
               <textarea rows={3} value={d.notes ?? ''} onChange={(e) => set({ notes: e.target.value })} className={INPUT} />
             </label>
@@ -301,6 +331,15 @@ export function HobbyFormModal({ hobby, onClose }: Props) {
           </section>
         )}
       </form>
+      {editingCost && (
+        <CostModal
+          hobby={fromDraft(d)}
+          cost={editingCost.cost}
+          onSave={(cost) => set({ costs: d.costs.some((c) => c.id === cost.id) ? d.costs.map((c) => (c.id === cost.id ? cost : c)) : [...d.costs, cost] })}
+          onDelete={() => set({ costs: d.costs.filter((c) => c.id !== editingCost.cost!.id) })}
+          onClose={() => setEditingCost(null)}
+        />
+      )}
     </Modal>
   );
 }

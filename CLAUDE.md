@@ -494,6 +494,27 @@ cache-and-replay shape as §4's `income-history` / `request-income-data`.
 - Saúde stores the synced values on its server (only the household's first person;
   anyone else is entered manually) — see `saude/CLAUDE.md`.
 
+### 10. Hobbies ↔ Finance — `hobby-bill` / `finance-bills`
+
+A hobby's cost (goals-tracker) can be paid by a recurring payment in Finança. **Finança owns the payment**
+(a `SpendingTemplate` like any other). A cost either follows one that was already there (`bill.own: false`, only
+read) or makes its own (`own: true`, template id `hobby-<costId>`), which goals-tracker then keeps in step.
+
+- **`type: 'finance-bills'`**, `source: 'finance-tracker'`, `payload: { categories, bills[] }` (each `{id, name,
+  categoryId, amount, payDay?, once, amounts: {'YYYY-MM': BRL} for 13 months, paidThisMonth}`, no card faturas), from
+  `finance-tracker/src/components/shared/HobbyBillsBridge.tsx` on mount and on change. The hub caches it
+  (`RelayCache.financeBills`) and relays it to goals. A price, pay day or category changed in Finança comes back to
+  the cost this way.
+- **`type: 'request-finance-bills'`**, `source: 'orbit-goals'`: answered from the cache, or forwarded to finance.
+- **`type: 'hobby-bill'`**, `source: 'orbit-goals'`, `payload: {op: 'save', stamp, order} | {op: 'remove', stamp, id}`.
+  Finança validates it, applies it (`finance-tracker/src/store/hobbyBills.ts`) and answers **`hobby-bill-done`**
+  `{id, stamp, error?}` (`category`, `days`, `period`, `invalid`).
+- **Nothing is lost while Finança is closed.** The cost keeps `bill.pending` = the stamp (synced with the hobby) until
+  the answer with that same stamp; `bridge/FinanceBridge.tsx` sends what is pending whenever Finança speaks. ChatGPT's
+  changes travel the same way: mcp-server only sets `pending`. Orders can be repeated safely.
+- **Past and paid months are never changed**: a new price keeps their amounts, a new period keeps their entries, and
+  removing deletes only unpaid bills from the current month on.
+
 ### Non-postMessage integrations (events; and why saude isn't one)
 
 `event-scout` runs its own small Express backend, so the hub just `fetch()`s it

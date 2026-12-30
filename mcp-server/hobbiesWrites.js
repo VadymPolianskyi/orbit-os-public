@@ -1,6 +1,7 @@
 // Goals → Hobbies (`goals-hobbies`): what the person does, wants to return to, wants to try or
 // tried before. The figures are ports of goals-tracker's utils/hobbies.ts (keep in step).
 const { InputError, slice, st, byId, patch, compact, norm, round, newId } = require('./lib');
+const { stageOf, costPerMonth, saveCosts, stampBills, moneyView } = require('./hobbyCosts');
 const { CATALOG, NAMES, week } = require('./hobbyCatalog');
 
 const STATUSES = ['active', 'return', 'try', 'past'];
@@ -21,8 +22,17 @@ const catalogEntry = (name) => CATALOG[Object.keys(NAMES).find((k) => NAMES[k].s
 /** A list replaces the old one; a row sent with its id keeps it. */
 const rows = (list) => list?.map((r) => ({ ...compact(r), id: r.id || newId() }));
 
-function saveOne(data, s, input) {
-  const { id, name, experience, blockers, slots, linkedGoalId, ...fields } = input;
+/** hobbyPlan.moveFields: a start date and the backlog are only for a hobby not started, and never both. */
+function setPlan(h, { status, startsOn, later }) {
+  if (startsOn && later) throw new InputError(`"${h.name}": either a start date or the backlog (later), not both`);
+  if ((startsOn || later) && h.status !== 'return' && h.status !== 'try') throw new InputError(`"${h.name}" needs status return or try to be planned or put off`);
+  if (startsOn || status === 'active' || status === 'past') delete h.later;
+  if (later || status === 'active' || status === 'past') delete h.startsOn;
+  patch(h, { startsOn, later: later === false ? null : later });
+}
+
+function saveOne(data, s, input, { finance, today }) {
+  const { id, name, experience, blockers, slots, linkedGoalId, startsOn, later, school, costs, ...fields } = input;
   if (linkedGoalId) byId(st(data, 'goals-roadmap').goals, linkedGoalId, 'goal', 'goals_outline');
   const title = name?.trim();
   if (name !== undefined && !title) throw new InputError('a hobby needs a name');
@@ -39,6 +49,7 @@ function saveOne(data, s, input) {
     s.hobbies.push(h);
     typical = ESTIMATED.filter((f) => fields[f] === undefined);
   }
+  const before = id && structuredClone(h);
   patch(h, {
     ...fields,
     name: title,
@@ -46,16 +57,21 @@ function saveOne(data, s, input) {
     experience: rows(experience),
     blockers: rows(blockers)?.map((b) => ({ ...b, done: b.done ?? false })),
     slots: rows(slots)?.map((x) => ({ ...x, minutes: x.minutes ?? (fields.rhythm || h.rhythm).minutes })),
+    school: school && compact({ ...h.school, ...school }),
   });
+  if (school === null || (h.school && !Object.keys(h.school).length)) delete h.school;
+  setPlan(h, { status: fields.status, startsOn, later });
+  if (costs) saveCosts(h, costs, finance, today);
+  stampBills(before, h);
   return { action: id ? 'updated' : 'added', hobby: h, ...(typical?.length ? { typicalValuesFor: typical } : {}) };
 }
 
 /** Several at once, all or nothing: any refusal throws before the save. */
-function saveHobbies(data, { hobbies }) {
+function saveHobbies(data, { hobbies }, context) {
   const s = hobbiesState(data);
   return {
-    saved: hobbies.map((h) => saveOne(data, s, h)),
-    note: 'typicalValuesFor names what the person did not say: typical values, theirs to correct.',
+    saved: hobbies.map((h) => saveOne(data, s, h, context)),
+    note: 'typicalValuesFor names what the person did not say: typical values, theirs to correct. A cost with bill.pending reaches Finança the next time Orbit is open in a browser: say so.',
   };
 }
 
@@ -66,7 +82,8 @@ function deleteHobby(data, { id }) {
   const sessionsDeleted = s.sessions.length - kept.length;
   s.hobbies = s.hobbies.filter((x) => x !== h);
   s.sessions = kept;
-  return { deleted: h, sessionsDeleted };
+  const stay = (h.costs || []).filter((c) => c.bill?.own).map((c) => c.bill.id);
+  return { deleted: h, sessionsDeleted, ...(stay.length ? { stillInFinanca: stay, note: 'Its recurring payments stay in Finança until they are removed there.' } : {}) };
 }
 
 function logSession(data, { hobbyId, date, minutes }) {
@@ -131,7 +148,7 @@ function rankHobbies(hobbies, weights) {
   const covered = healthCoverage(hobbies.filter((h) => h.status === 'active'));
   const total = FACTORS.reduce((sum, f) => sum + weights[f], 0);
   return hobbies
-    .filter((h) => h.status === 'return' || h.status === 'try')
+    .filter((h) => (h.status === 'return' || h.status === 'try') && !h.later)
     .map((h) => {
       const parts = priorityParts(h, covered);
       const score = FACTORS.reduce((sum, f) => sum + parts[f] * (total > 0 ? weights[f] : 1), 0) / (total > 0 ? total : FACTORS.length);
@@ -149,10 +166,12 @@ function hobbiesView(doc, today) {
   const active = hobbies.filter((h) => h.status === 'active');
   const coverage = healthCoverage(active);
   return {
-    hobbies: hobbies.map((h) => {
+    hobbies: hobbies.map(({ costs: _costs, monthlyCost: _old, ...h }, i) => {
       const own = sessions.filter((x) => x.hobbyId === h.id).sort((a, b) => b.date.localeCompare(a.date));
       return compact({
         ...h,
+        stage: stageOf(h),
+        ...moneyView(hobbies[i], today),
         linkedGoal: goals.find((g) => g.id === h.linkedGoalId)?.title,
         hoursPerWeek: round(weeklyMinutes(h) / 60, 1),
         timesDone: own.length,
@@ -163,13 +182,13 @@ function hobbiesView(doc, today) {
     doingNow: {
       energyPct: active.reduce((sum, h) => sum + h.energy, 0),
       hoursPerWeek: round(active.reduce((sum, h) => sum + weeklyMinutes(h), 0) / 60, 1),
-      monthlyCostBRL: active.reduce((sum, h) => sum + (h.monthlyCost || 0), 0),
+      monthlyCostBRL: round(active.reduce((sum, h) => sum + costPerMonth(h, today), 0)),
       healthCoveragePct: Object.fromEntries(HEALTH_AREAS.map((a) => [a, Math.round(coverage[a] * 100)])),
     },
     limits: compact({ weeklyHours: s.limits?.weeklyHours, monthlyBudgetBRL: s.limits?.monthlyBudget }),
     weights,
     whatNext: rankHobbies(hobbies, weights),
-    note: 'status: active = doing now, return = wants to go back, try = wants to try, past = tried, no plans. energy is % of the person\'s hobby energy (over 100 in total is too much). Health coverage and the whatNext score are rules of thumb for comparing hobbies, not medical advice. slots (day 0 = Sunday) replace rhythm once there are any.',
+    note: 'status: active = doing now, return = wants to go back, try = wants to try, past = tried, no plans. stage is where it stands in the plan: later = backlog, next = no date yet, planned = has startsOn, now, past. costPerMonthBRL spreads regular costs evenly and leaves out one-off ones. energy is % of the person\'s hobby energy (over 100 in total is too much). Health coverage and the whatNext score are rules of thumb for comparing hobbies, not medical advice. slots (day 0 = Sunday) replace rhythm once there are any.',
   };
 }
 

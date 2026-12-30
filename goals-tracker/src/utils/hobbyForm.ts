@@ -1,5 +1,6 @@
 import { nanoid } from 'nanoid';
-import type { ExperienceUnit, Hobby, HobbyBlocker, HobbyExperience, HobbySlot } from '../types';
+import { costsOf } from './hobbyCosts';
+import type { ExperienceUnit, Hobby, HobbyBlocker, HobbyCost, HobbyExperience, HobbySchool, HobbySlot } from '../types';
 import type { HobbyData } from '../store/hobbyStore';
 
 // The hobby form keeps numbers as the text being typed; this turns them into a hobby and back.
@@ -14,8 +15,9 @@ export interface ExperienceRow { id: string; amount: string; unit: ExperienceUni
 export interface BlockerRow { id: string; title: string; done: boolean; cost: string }
 export interface SlotRow { id: string; day: number; time: string; minutes: string }
 
-export interface HobbyDraft extends Omit<HobbyData, 'experience' | 'blockers' | 'slots' | 'rhythm' | 'monthlyCost'> {
-  monthlyCost: string;
+export interface HobbyDraft extends Omit<HobbyData, 'experience' | 'blockers' | 'slots' | 'rhythm' | 'monthlyCost' | 'costs' | 'school'> {
+  costs: HobbyCost[]; // edited whole, in their own dialog
+  school: Required<HobbySchool>;
   times: string;
   per: 'week' | 'month';
   minutes: string;
@@ -29,10 +31,12 @@ export const newBlockerRow = (): BlockerRow => ({ id: nanoid(), title: '', done:
 export const newSlotRow = (minutes: string): SlotRow => ({ id: nanoid(), day: 1, time: '', minutes });
 
 export function toDraft(h: Hobby | HobbyData): HobbyDraft {
-  const { rhythm, ...rest } = h;
+  const { rhythm, monthlyCost: _old, ...rest } = h;
+  void _old; // costsOf reads it
   return {
     ...rest,
-    monthlyCost: h.monthlyCost?.toString() ?? '',
+    costs: 'id' in h ? costsOf(h) : (h.costs ?? []),
+    school: { name: '', program: '', link: '', contact: '', ...h.school },
     times: rhythm.times.toString(),
     per: rhythm.per,
     minutes: rhythm.minutes.toString(),
@@ -43,6 +47,23 @@ export function toDraft(h: Hobby | HobbyData): HobbyDraft {
 }
 
 const text = (s: string | undefined) => s?.trim() || undefined;
+
+export function schoolFrom(s: HobbySchool): HobbySchool | undefined {
+  const school = { name: text(s.name), program: text(s.program), link: text(s.link), contact: text(s.contact) };
+  return Object.values(school).some(Boolean) ? school : undefined;
+}
+
+/** A typed address as a link that can be opened, or null: only http(s), "https://" optional. */
+export function webLink(link: string | undefined): string | null {
+  const typed = text(link);
+  if (!typed) return null;
+  try {
+    const url = new URL(/^[a-z][a-z0-9+.-]*:/i.test(typed) ? typed : `https://${typed}`);
+    return ['http:', 'https:'].includes(url.protocol) && url.hostname.includes('.') ? url.href : null;
+  } catch {
+    return null;
+  }
+}
 
 /** Rows left blank are dropped; a blank frequency falls back to once, an hour. */
 export function fromDraft(d: HobbyDraft): HobbyData {
@@ -56,7 +77,11 @@ export function fromDraft(d: HobbyDraft): HobbyData {
     energy: d.energy,
     effort: d.effort,
     cost: d.cost,
-    monthlyCost: positive(d.monthlyCost),
+    costs: d.costs.length > 0 ? d.costs : undefined,
+    monthlyCost: undefined,
+    school: schoolFrom(d.school),
+    startsOn: d.status === 'return' || d.status === 'try' ? d.startsOn || undefined : undefined,
+    later: (d.status === 'return' || d.status === 'try') && d.later && !d.startsOn ? true : undefined,
     health: d.health,
     together: d.together,
     rhythm: { times: positive(d.times) ?? 1, per: d.per, minutes },

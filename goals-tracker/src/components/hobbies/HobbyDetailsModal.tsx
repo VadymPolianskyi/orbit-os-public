@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Check, Heart, Milestone, Pencil, Plus, Trash2, X } from 'lucide-react';
+import { CalendarPlus, Check, ExternalLink, Heart, Milestone, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { Modal } from '../shared/Modal';
 import { useHobbyStore } from '../../store/hobbyStore';
 import { useGoalStore } from '../../store/goalStore';
@@ -8,11 +8,18 @@ import { useNavStore } from '../../store/navStore';
 import { toast } from '../../store/toastStore';
 import { useRoadmapData } from '../../hooks/useRoadmapData';
 import { useToday } from '../../hooks/useToday';
-import { HEALTH_AREAS, HOBBY_STATUSES, plannedPerMonth, practiceOf, startCost, weeklyMinutes } from '../../utils/hobbies';
+import { costPerSession, costsOf } from '../../utils/hobbyCosts';
+import { webLink } from '../../utils/hobbyForm';
+import { defaultStart, stageOf, STAGES } from '../../utils/hobbyPlan';
+import { HEALTH_AREAS, plannedPerMonth, practiceOf, startCost, weeklyMinutes } from '../../utils/hobbies';
 import { amountText, money, rhythmText, shortDate, weekdayName } from '../../utils/hobbyText';
 import { formatMinutes } from '../../utils/timeStats';
+import { CostModal } from './CostModal';
+import { CostRows } from './CostRows';
+import { SlotModal } from './SlotModal';
+import { useMoveHobby } from './useMoveHobby';
 import { Chip, Choice, INPUT, PRIMARY, SECONDARY } from './ui';
-import type { Hobby } from '../../types';
+import type { Hobby, HobbyCost } from '../../types';
 import { t } from '../../i18n';
 
 const HEADING = 'text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-450 mb-2';
@@ -40,12 +47,20 @@ interface Props {
 
 /** Everything about one hobby, with what changes often (status, sessions, blockers) editable right here. */
 export function HobbyDetailsModal({ hobby, onClose, onEdit, onDid }: Props) {
-  const { sessions, setStatus, addBlocker, toggleBlocker, deleteSession, deleteHobby, updateHobby } = useHobbyStore();
+  const { sessions, saveCost, removeCost, addBlocker, toggleBlocker, deleteSession, deleteHobby, updateHobby } = useHobbyStore();
   const addGoal = useGoalStore((s) => s.addGoal);
   const goal = useRoadmapData().find((g) => g.id === hobby.linkedGoalId);
   const navigate = useNavigate();
   const today = useToday();
   const [newBlocker, setNewBlocker] = useState('');
+  const move = useMoveHobby();
+  const [editingCost, setEditingCost] = useState<{ cost?: HobbyCost } | null>(null);
+  const [editingSlot, setEditingSlot] = useState<{ slotId?: string } | null>(null);
+  const [askingBills, setAskingBills] = useState(false);
+  const costs = costsOf(hobby);
+  const each = costPerSession(hobby, today);
+  const stage = stageOf(hobby);
+  const link = webLink(hobby.school?.link);
 
   const practice = practiceOf(hobby.id, sessions, today);
   const recent = sessions.filter((s) => s.hobbyId === hobby.id).sort((a, b) => b.date.localeCompare(a.date)).slice(0, RECENT);
@@ -74,8 +89,12 @@ export function HobbyDetailsModal({ hobby, onClose, onEdit, onDid }: Props) {
     navigate('/');
   }
 
-  function remove() {
-    const undo = deleteHobby(hobby.id);
+  function remove(alsoBills?: boolean) {
+    if (alsoBills === undefined && costs.some((c) => c.bill?.own)) {
+      setAskingBills(true);
+      return;
+    }
+    const undo = deleteHobby(hobby.id, alsoBills);
     onClose();
     toast(t('hobbies.deleted', { name: hobby.name }), { action: { label: t('shared.undo'), onClick: undo } });
   }
@@ -86,7 +105,7 @@ export function HobbyDetailsModal({ hobby, onClose, onEdit, onDid }: Props) {
       onClose={onClose}
       footer={
         <div className="flex gap-2">
-          <button onClick={remove} aria-label={t('common.delete')} title={t('common.delete')} className={`${SECONDARY} px-3 py-2.5 hover:text-rose-600 hover:dark:text-rose-400`}>
+          <button onClick={() => remove()} aria-label={t('common.delete')} title={t('common.delete')} className={`${SECONDARY} px-3 py-2.5 hover:text-rose-600 hover:dark:text-rose-400`}>
             <Trash2 size={15} />
           </button>
           <button onClick={onEdit} className={`${SECONDARY} flex-1 py-2.5`}>
@@ -99,15 +118,30 @@ export function HobbyDetailsModal({ hobby, onClose, onEdit, onDid }: Props) {
       }
     >
       <div className="space-y-5">
+        {askingBills && (
+          <div role="alert" className="rounded-xl border border-amber-300 dark:border-amber-500/40 bg-amber-50 dark:bg-amber-400/10 p-3 space-y-2">
+            <p className="text-sm text-amber-900 dark:text-amber-200">{t('hobbies.detail.askBills')}</p>
+            <div className="flex flex-wrap gap-2">
+              <button onClick={() => remove(true)} className={`${SECONDARY} px-3 py-1.5 !text-xs`}>{t('hobbies.costForm.deleteBoth')}</button>
+              <button onClick={() => remove(false)} className={`${SECONDARY} px-3 py-1.5 !text-xs`}>{t('hobbies.costForm.deleteHere')}</button>
+            </div>
+          </div>
+        )}
         <div>
           <h3 className={HEADING}>{t('hobbies.detail.moveTo')}</h3>
           <Choice
             label={t('hobbies.detail.moveTo')}
-            value={hobby.status}
-            onChange={(status) => setStatus(hobby.id, status)}
-            options={HOBBY_STATUSES.map((s) => ({ value: s, label: t(`hobbies.status.${s}`) }))}
-            columns="grid-cols-2 sm:grid-cols-4"
+            value={stage}
+            onChange={(next) => move(hobby, next, next === 'planned' ? defaultStart(today) : undefined)}
+            options={STAGES.map((s) => ({ value: s, label: t(`hobbies.stage.${s}`) }))}
+            columns="grid-cols-2 sm:grid-cols-5"
           />
+          {stage === 'planned' && (
+            <label className="flex items-center gap-3 mt-2 text-sm text-slate-600 dark:text-slate-300">
+              {t('hobbies.plan.startsOn')}
+              <input type="date" required value={hobby.startsOn} onChange={(e) => e.target.value && updateHobby(hobby.id, { startsOn: e.target.value })} className={`${INPUT} !w-auto`} />
+            </label>
+          )}
         </div>
 
         {(hobby.target || hobby.level || hobby.together !== 'no') && (
@@ -134,14 +168,45 @@ export function HobbyDetailsModal({ hobby, onClose, onEdit, onDid }: Props) {
             <Chip>
               {rhythmText(hobby)} · {formatMinutes(weeklyMinutes(hobby))}
             </Chip>
-            {hobby.monthlyCost !== undefined && <Chip>{t('hobbies.perMonthMoney', { amount: money(hobby.monthlyCost) })}</Chip>}
-            {hobby.slots.map((s) => (
-              <Chip key={s.id}>
-                {weekdayName(s.day, 'short')} {s.time}
-              </Chip>
-            ))}
+            {each !== null && <Chip>{t('hobbies.costs.each', { amount: money(each) })}</Chip>}
           </div>
         </div>
+
+        <div>
+          <h3 className={HEADING}>{t('hobbies.form.schedule')}</h3>
+          <div className="flex flex-wrap gap-1.5">
+            {hobby.slots.map((s) => (
+              <button key={s.id} onClick={() => setEditingSlot({ slotId: s.id })} className={`${SECONDARY} px-3 py-1.5 !text-xs`}>
+                {[weekdayName(s.day, 'short'), s.time, formatMinutes(s.minutes)].filter(Boolean).join(' · ')}
+              </button>
+            ))}
+            <button onClick={() => setEditingSlot({})} className={`${SECONDARY} px-3 py-1.5 !text-xs`}>
+              <CalendarPlus size={13} /> {t('hobbies.week.setDays')}
+            </button>
+          </div>
+        </div>
+
+        <div className="space-y-2">
+          <h3 className={`${HEADING} !mb-0`}>{t('hobbies.costs')}</h3>
+          <CostRows costs={costs} onOpen={(cost) => setEditingCost({ cost })} />
+          <button onClick={() => setEditingCost({})} className={`${SECONDARY} px-3 py-1.5 !text-xs`}>
+            <Plus size={13} /> {t('hobbies.costForm.add')}
+          </button>
+        </div>
+
+        {hobby.school && (
+          <div>
+            <h3 className={HEADING}>{t('hobbies.form.where')}</h3>
+            <p className="text-sm text-slate-700 dark:text-slate-200">{[hobby.school.name, hobby.school.program, hobby.school.contact].filter(Boolean).join(' · ')}</p>
+            {link ? (
+              <a href={link} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-sm text-violet-700 dark:text-violet-300 hover:underline break-all">
+                <ExternalLink size={13} /> {hobby.school.link}
+              </a>
+            ) : (
+              hobby.school.link && <p className="text-sm text-slate-600 dark:text-slate-300 break-all">{hobby.school.link}</p>
+            )}
+          </div>
+        )}
 
         {helps.length > 0 && (
           <div>
@@ -232,6 +297,16 @@ export function HobbyDetailsModal({ hobby, onClose, onEdit, onDid }: Props) {
 
         {hobby.notes && <p className="text-sm text-slate-600 dark:text-slate-300 whitespace-pre-line">{hobby.notes}</p>}
       </div>
+      {editingCost && (
+        <CostModal
+          hobby={hobby}
+          cost={editingCost.cost}
+          onSave={(cost, dropBill) => saveCost(hobby.id, cost, dropBill)}
+          onDelete={(alsoBill) => removeCost(hobby.id, editingCost.cost!.id, alsoBill)}
+          onClose={() => setEditingCost(null)}
+        />
+      )}
+      {editingSlot && <SlotModal hobbies={[hobby]} hobbyId={hobby.id} {...editingSlot} onClose={() => setEditingSlot(null)} />}
     </Modal>
   );
 }

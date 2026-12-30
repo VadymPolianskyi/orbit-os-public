@@ -367,7 +367,7 @@ describe('tools', () => {
     expect(json.saved.map((x) => x.hobby.name)).toEqual(['Chess', 'Dance']);
     expect(backends.docs.get('goals/vadym').data['goals-habits'].state.habits).toEqual([{ id: 'h1', name: 'Read' }]);
     const puts = backends.calls.puts;
-    for (const hobbies of [[{ name: 'Golf', status: 'try' }, { name: 'chess', status: 'try' }], [{ name: 'Golf', status: 'someday' }], [{ name: 'Golf', status: 'try', health: { strength: 9 } }]]) {
+    for (const hobbies of [[{ name: 'Golf', status: 'try' }, { name: 'chess', status: 'try' }], [{ name: 'Golf', status: 'someday' }], [{ name: 'Golf', status: 'try', health: { strength: 9 } }], [{ name: 'Golf', status: 'try', costs: [{ financeBillId: 'nope' }] }]]) {
       expect((await callTool(app, t, 'goals_save_hobbies', { hobbies })).isError).toBe(true);
     }
     expect(backends.calls.puts).toBe(puts);

@@ -1,3 +1,4 @@
+import { costPerMonth } from './hobbyCosts';
 import type { HealthArea, Hobby, HobbyLimits, HobbySession, HobbyStatus, HobbyWeights, PriorityFactor } from '../types';
 
 // The arithmetic behind the Hobbies page: how much room the hobbies take, which health areas
@@ -47,11 +48,11 @@ export interface HobbyMix {
   health: HealthCoverage;
 }
 
-export function mixOf(hobbies: Hobby[]): HobbyMix {
+export function mixOf(hobbies: Hobby[], today: string): HobbyMix {
   return {
     energy: hobbies.reduce((sum, h) => sum + h.energy, 0),
     minutes: Math.round(hobbies.reduce((sum, h) => sum + weeklyMinutes(h), 0)),
-    monthlyCost: hobbies.reduce((sum, h) => sum + (h.monthlyCost ?? 0), 0),
+    monthlyCost: hobbies.reduce((sum, h) => sum + costPerMonth(h, today), 0),
     health: healthCoverage(hobbies),
   };
 }
@@ -101,7 +102,7 @@ export function rankHobbies(hobbies: Hobby[], weights: HobbyWeights): RankedHobb
   const covered = healthCoverage(hobbies.filter((h) => h.status === 'active'));
   const total = PRIORITY_FACTORS.reduce((sum, f) => sum + weights[f], 0);
   return hobbies
-    .filter((h) => h.status === 'return' || h.status === 'try')
+    .filter((h) => (h.status === 'return' || h.status === 'try') && !h.later)
     .map((hobby) => {
       const parts = priorityParts(hobby, covered);
       // With every weight at 0 nothing is preferred, so they all count the same.
