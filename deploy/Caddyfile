@@ -44,6 +44,14 @@
 	}
 }
 
+# Backups to the owner's Google Drive (drive-backup/): the hub's settings page only. The service
+# itself answers nobody but the owner.
+(drive) {
+	handle /__drive/* {
+		reverse_proxy drive-backup:8753
+	}
+}
+
 (common) {
 	encode zstd gzip
 	header {
@@ -149,6 +157,7 @@ www.{$DOMAIN} {
 	import auth
 	header Content-Security-Policy "frame-ancestors 'none'"
 	import sync
+	import drive
 	handle /api/* {
 		reverse_proxy events-api:8745
 	}

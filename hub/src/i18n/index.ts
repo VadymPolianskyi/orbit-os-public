@@ -6,8 +6,9 @@ import common from './dict/common';
 import shell from './dict/shell';
 import home from './dict/home';
 import insights from './dict/insights';
+import backup from './dict/backup';
 
-export const DICT_PARTS = { common, shell, home, insights };
+export const DICT_PARTS = { common, shell, home, insights, backup };
 
 const parts = Object.values(DICT_PARTS);
 type Parts = (typeof DICT_PARTS)[keyof typeof DICT_PARTS];

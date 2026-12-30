@@ -54,6 +54,7 @@ one needs the owner's OK first and a check against the backups afterwards.
 | `sync-server` | Stores the household's data for the four apps above: one JSON document per app and scope | 8749 | Express | `sync-server/data/` (gitignored); `/opt/orbit/data/sync` in production | `sync-server/CLAUDE.md` |
 | `mcp-server` | The ChatGPT connector: MCP endpoint + its own OAuth 2.1 server. Reads and changes all apps' data as the person who connected it | 8751 | Express + `@modelcontextprotocol/sdk` | OAuth clients and token hashes only (`mcp-server/data/`, gitignored; `/opt/orbit/data/mcp`). The data stays with sync-server, saude-api, events-api | `mcp-server/CLAUDE.md` |
 | `ai-server` | The apps' AI helpers: the only code that calls OpenAI, with a monthly spending cap | 8752 | Express | Spending totals and saved reviews (`ai-server/data/`, gitignored; `/opt/orbit/data/ai`). Never health questions | `ai-server/CLAUDE.md` |
+| `drive-backup` | Encrypted backups of all the data to the owner's Google Drive. Its page is the hub's `/settings` | 8753 | Express + `rclone` | Google connection, recovery key, settings, history (`drive-backup/data/`, gitignored; `/opt/orbit/data/drive-backup`) | `drive-backup/CLAUDE.md` |
 | `event-scout` | Finds/saves local events | 5175 (frontend) + 8745 (`event-scout/server`, its Express API) | Vite + React + TS frontend; separate Express backend | Backend-owned (ask in `event-scout/CLAUDE.md`) | `event-scout/CLAUDE.md` |
 
 `finance-tracker`, `investment-tracker`, `fitness-tracker`, `goals-tracker`, and `saude`
@@ -179,6 +180,16 @@ work without a key; OpenAI is called only on a click, under a monthly budget (de
 `src/ai/` and `src/i18n/dict/ai.ts` are copied between the apps like `src/sync/`. Design, costs and
 what is sent: `ai-server/CLAUDE.md`.
 
+## Google Drive backup (`drive-backup`, port 8753)
+
+The hub's **Settings page** (`/settings`, `hub/src/components/settings/`) is the only page that calls
+it, at `/__drive` on the hub's own origin (Vite proxy in dev, the `(drive)` snippet in Caddy). Only
+the owner gets in (the first of `ORBIT_PEOPLE`, or `BACKUP_OWNER`): anyone else's settings page shows
+no backup section. It mounts the whole data folder **read-only** and never packs its own folder (the
+recovery key) or Caddy's certificates. A new service that keeps data in `/opt/orbit/data/<name>` is
+in the backups by itself; give its folder a name in `hub/src/i18n/dict/backup.ts` (`part.<name>`).
+`npm run dev:fake` in `drive-backup/` tries it all with a pretend Google.
+
 ## Language (English / Português)
 
 Every app speaks English and Brazilian Portuguese. The language belongs to the **person**:
@@ -215,7 +226,7 @@ next to the theme toggle); the choice is saved for them and follows them to ever
 ./run-all.sh
 ```
 
-Kills whatever is *listening* on the thirteen service ports (seven frontends + the six
+Kills whatever is *listening* on the fourteen service ports (seven frontends + the seven
 Express servers, `sync-server` first; `lsof -sTCP:LISTEN`, so a browser tab connected to the hub is never
 killed), starts all of them in the background, and waits until each responds. Every
 `vite.config.ts` uses `strictPort: true`, so a busy port fails loudly instead of
@@ -518,7 +529,8 @@ it with a postMessage-pushed `GoalsSummary`, same as finance/investment/fitness.
 | Change the hub's home page (charts, quick actions) or nav | `hub/src/components/Home.tsx` + `hub/src/components/home/`, `hub/src/App.tsx` |
 | Add/debug a message between two apps | This file (§ Cross-app communication), then the specific `ParentBridge.tsx` / `RouteBridge.tsx` / relevant listener component named above |
 | Change theme sync behavior | Every app's `src/hooks/useTheme.ts` — near-identical: one module-level theme shared by all `useTheme()` callers (`useSyncExternalStore`), so charts re-theme when the sidebar toggles. Copy the pattern if adding a new app |
-| Back up / restore an app's data | Each app's Settings (finance: Insights page) — every app has a versioned full JSON export + validated import; see its own CLAUDE.md § Backup. There is no suite-wide backup yet (each port is its own origin, so each app has separate localStorage/IndexedDB) |
+| Back up / restore an app's data | Each app's Settings (finance: Insights page) — every app has a versioned full JSON export + validated import; see its own CLAUDE.md § Backup. The whole suite: the Google Drive backup (hub → Settings), restored as in `docs/DEPLOYMENT.md` § Backups and restore |
+| Change the Google Drive backup or the hub's Settings page | `drive-backup/` and `hub/src/components/settings/` |
 | Change the roadmap (goals/sub-goals/tasks) | `goals-tracker/` — see its own CLAUDE.md |
 | Change hobbies | `goals-tracker/src/pages/Hobbies.tsx` + `src/store/hobbyStore.ts` + `src/utils/hobbies.ts` |
 | Change habit tracking | `goals-tracker/src/pages/Habits.tsx` + `src/store/habitStore.ts` |
@@ -596,7 +608,7 @@ cost little.
 
 ## Security rules (keep these true)
 
-- **`localRequest.js` is identical in all six Node servers** (sync, ai, mcp, saude, event-scout, fitness;
+- **`localRequest.js` is identical in all seven Node servers** (sync, ai, mcp, drive-backup, saude, event-scout, fitness;
   `sync-server/test/localRequest.test.js` checks the copies). Servers with a `DEV_USER` use
   `isLocalRequest(req)`; the others `app.use(refuseRebinding)`. Without it any website open in the
   browser could reach the dev servers through DNS rebinding.
@@ -610,6 +622,8 @@ cost little.
   (`event-scout/server/images/publicFetch.js`, `mcp-server/fetchFile.js`) and opened only if it is http(s).
   A path or file name from an imported backup is checked before it touches the disk (`saude/server`).
 - **Never send personal data through a public CORS proxy.** Add a Vite and a Caddy proxy route.
+- **`drive-backup` can read everything**, so it answers only the owner, takes changes only from the hub's
+  own origin, and never returns the Google token. Nothing leaves for Drive unencrypted.
 - Workflow actions are pinned to a commit; Dependabot (`.github/dependabot.yml`) proposes the updates.
   Only the `deploy` job sees secrets, so nothing from npm may run there.
 

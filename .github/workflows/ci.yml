@@ -35,6 +35,7 @@ jobs:
           - { package: sync-server,        dir: sync-server }
           - { package: mcp-server,         dir: mcp-server }
           - { package: ai-server,          dir: ai-server }
+          - { package: drive-backup,       dir: drive-backup }
           - { package: login-page,         dir: login-page }
     defaults:
       run:
@@ -53,6 +54,10 @@ jobs:
           cache-dependency-path: ${{ matrix.dir }}/package-lock.json
 
       - run: npm ci
+
+      # Its tests encrypt, upload and open real backups.
+      - if: matrix.package == 'drive-backup'
+        run: sudo apt-get update -q && sudo apt-get install -yq rclone
 
       - name: test
         run: npm test --if-present
@@ -92,14 +97,17 @@ jobs:
         run: |
           set -euo pipefail
           docker compose run --rm --no-deps -T caddy-check
-          sudo install -d -o 1000 -g 1000 -m 750 "$DATA_DIR/sync" "$DATA_DIR/saude"
-          docker compose up -d --build --no-deps sync-server saude-api
+          sudo install -d -o 1000 -g 1000 -m 750 "$DATA_DIR/sync" "$DATA_DIR/saude" "$DATA_DIR/drive-backup"
+          docker compose up -d --build --no-deps sync-server saude-api drive-backup
           for try in $(seq 1 20); do
             docker compose exec -T sync-server wget -qO- http://127.0.0.1:8749/health && \
-              docker compose exec -T saude-api wget -qO- http://127.0.0.1:8748/api/health && break
+              docker compose exec -T saude-api wget -qO- http://127.0.0.1:8748/api/health && \
+              docker compose exec -T drive-backup wget -qO- http://127.0.0.1:8753/health && break
             [ "$try" = 20 ] && { docker compose logs; exit 1; }
             sleep 1
           done
           # Writing to the data folder still works without any capability.
           docker compose exec -T saude-api sh -c 'touch /data/photos/x && rm /data/photos/x'
+          # The backup service has its tools, can write its own folder, and can only read the rest.
+          docker compose exec -T drive-backup sh -c 'rclone version | head -1 && tar --version | grep GNU && touch /state/work/x && rm /state/work/x && ls /source/saude >/dev/null && ! touch /source/saude/x 2>/dev/null'
           docker compose down

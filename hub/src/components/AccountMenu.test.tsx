@@ -23,7 +23,7 @@ afterEach(async () => {
 
 const answer = (body: unknown, ok = true) => vi.fn(async () => ({ ok, json: async () => body }) as Response);
 
-const bar = { theme: 'light' as const, onToggleTheme: () => {}, onRefresh: () => {} };
+const bar = { theme: 'light' as const, onToggleTheme: () => {}, onRefresh: () => {}, onOpenSettings: () => {} };
 
 describe('AccountMenu', () => {
   it('shows who is signed in and a Sair link to the login gate', async () => {
@@ -86,4 +86,14 @@ describe('AccountMenu', () => {
     await act(async () => menu()!.parentElement!.click());
     expect(menu()).toBeNull();
   });
+});
+
+it('settings: opened from the bar, with a dot when the backup needs its owner', async () => {
+  const { AccountMenu } = await import('./AccountMenu');
+  const onOpenSettings = vi.fn();
+  await render(<AccountMenu {...bar} onOpenSettings={onOpenSettings} alert fetchImpl={answer({ id: 'vadym', name: 'Vadym Example' })} />);
+  const gear = container.querySelector<HTMLButtonElement>('button[aria-label^="Settings"]')!;
+  expect(gear.getAttribute('aria-label')).toContain('backup needs you');
+  await act(async () => gear.click());
+  expect(onOpenSettings).toHaveBeenCalledOnce();
 });

@@ -50,6 +50,10 @@ saude/server/backups/
 saude/server/photos/
 saude/server/documents/
 
+# The Google Drive backup's connection, recovery key and try-out data.
+drive-backup/data/
+drive-backup/data-fake/
+
 # Timestamped data backups written by investment-tracker's dev server —
 # personal financial data.
 investment-tracker/backups/

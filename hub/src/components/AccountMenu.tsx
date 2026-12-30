@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { CircleUserRound, LogOut, Moon, RefreshCw, Sun } from 'lucide-react';
+import { CircleUserRound, LogOut, Moon, RefreshCw, Settings, Sun } from 'lucide-react';
 import { AUTH_URL } from '../config';
 import { useSignedInPerson } from '../hooks/useSignedInPerson';
 import { LangSwitch } from '../i18n/LangSwitch';
@@ -21,6 +21,9 @@ interface Props {
   theme: Theme;
   onToggleTheme: () => void;
   onRefresh: () => void;
+  onOpenSettings: () => void;
+  /** The backup needs its owner: a dot on the settings button (and on the avatar on phones). */
+  alert?: boolean;
   fetchImpl?: typeof fetch;
 }
 
@@ -33,7 +36,7 @@ const ICON_BUTTON =
  * Who is signed in, plus theme, language, refresh and sign-out. In one line where there is room
  * (xl); on phones and tablets behind the avatar, so the apps' icons get the whole bar.
  */
-export function AccountMenu({ theme, onToggleTheme, onRefresh, fetchImpl }: Props) {
+export function AccountMenu({ theme, onToggleTheme, onRefresh, onOpenSettings, alert = false, fetchImpl }: Props) {
   const me = useSignedInPerson(fetchImpl);
   const [open, setOpen] = useState(false);
   useEffect(() => {
@@ -58,6 +61,9 @@ export function AccountMenu({ theme, onToggleTheme, onRefresh, fetchImpl }: Prop
     <CircleUserRound size={24} className="text-slate-500 dark:text-slate-400" />
   );
 
+  const dot = alert && <span className="absolute right-1 top-1 h-2.5 w-2.5 rounded-full bg-red-500 ring-2 ring-white dark:ring-slate-900" />;
+  const settingsLabel = alert ? t('settings.alert') : t('settings.title');
+
   return (
     <div className="flex-shrink-0">
       <div className="hidden xl:flex items-center gap-1">
@@ -66,6 +72,10 @@ export function AccountMenu({ theme, onToggleTheme, onRefresh, fetchImpl }: Prop
         </button>
         <button onClick={onRefresh} title={t('shell.refresh')} className={ICON_BUTTON}>
           <RefreshCw size={16} />
+        </button>
+        <button onClick={onOpenSettings} title={settingsLabel} aria-label={settingsLabel} className={`relative ${ICON_BUTTON}`}>
+          <Settings size={16} />
+          {dot}
         </button>
         <LangSwitch className="ml-1" />
         {me && (
@@ -87,9 +97,10 @@ export function AccountMenu({ theme, onToggleTheme, onRefresh, fetchImpl }: Prop
         aria-label={t('account.menu')}
         aria-haspopup="dialog"
         aria-expanded={open}
-        className="xl:hidden flex h-11 w-11 items-center justify-center rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+        className="xl:hidden relative flex h-11 w-11 items-center justify-center rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
       >
         {avatar}
+        {dot}
       </button>
       {/* In <body>: the header's blur would otherwise trap a fixed element inside it. The full-screen
           layer also catches taps that would land in an app's iframe, which the hub never hears about. */}
@@ -119,6 +130,16 @@ export function AccountMenu({ theme, onToggleTheme, onRefresh, fetchImpl }: Prop
                 className={ITEM}
               >
                 <RefreshCw size={18} className="text-slate-400" /> {t('shell.refresh')}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onOpenSettings();
+                  setOpen(false);
+                }}
+                className={ITEM}
+              >
+                <Settings size={18} className={alert ? 'text-red-500' : 'text-slate-400'} /> {settingsLabel}
               </button>
               {me && AUTH_URL && (
                 <a href={logoutUrl()} onClick={clearSummaries} className={ITEM}>

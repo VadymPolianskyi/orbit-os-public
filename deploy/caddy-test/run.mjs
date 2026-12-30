@@ -13,7 +13,7 @@ import { join } from 'node:path';
 const IMAGE = 'caddy:2-alpine';
 const NAME = 'orbit-caddy-test';
 const MARKET_PORT = 9999;
-const UPSTREAMS = { 'sync-server': 8749, 'saude-api': 8748, 'events-api': 8745, 'fitness-sync': 8747, 'mcp-server': 8751, 'ai-server': 8752, 'backup-server': 8750 };
+const UPSTREAMS = { 'sync-server': 8749, 'saude-api': 8748, 'events-api': 8745, 'fitness-sync': 8747, 'mcp-server': 8751, 'ai-server': 8752, 'drive-backup': 8753, 'backup-server': 8750 };
 const APPS = ['', 'finance.', 'investments.', 'fitness.', 'goals.', 'saude.', 'events.'];
 
 const servers = [];
@@ -46,7 +46,8 @@ for (const site of ['hub', 'finance', 'investments', 'fitness', 'goals', 'saude'
 }
 
 const docker = (...args) => execFileSync('docker', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] });
-docker('run', '-d', '--rm', '--name', NAME, '--network', 'host', '-e', 'DOMAIN=localhost', '-e', 'ACME_EMAIL=test@example.com',
+// Not --rm: if it stops by itself, its log below says why.
+docker('run', '-d', '--name', NAME, '--network', 'host', '-e', 'DOMAIN=localhost', '-e', 'ACME_EMAIL=test@example.com',
   ...['tinyauth', ...Object.keys(UPSTREAMS)].flatMap((h) => ['--add-host', `${h}:127.0.0.1`]),
   '-v', `${join(dir, 'Caddyfile')}:/etc/caddy/Caddyfile:ro`, '-v', `${join(dir, 'srv')}:/srv:ro`, IMAGE);
 
@@ -70,6 +71,7 @@ function get(sub, path, headers = {}, method = 'GET') {
 }
 
 let failed = 0;
+let finished = false;
 function check(what, ok, got) {
   console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}${ok ? '' : `  got: ${JSON.stringify(got)}`}`);
   if (!ok) failed++;
@@ -121,15 +123,21 @@ try {
   const internal = await get('finance.', '/internal/complete', session, 'POST');
   check("ai-server's internal API is not routed", internal.json === null, internal.json);
 
+  const drive = await get('', '/__drive/status', { ...session, ...forged });
+  check('the hub reaches the Drive backup as the signed-in person', drive.json?.name === 'drive-backup' && JSON.stringify(identity(drive)) === '{"remote-user":"vadym"}', drive.json);
+  check('the Drive backup needs a login', (await get('', '/__drive/status', forged)).status === 302);
+  for (const sub of APPS.slice(1)) check(`${sub} does not route the Drive backup`, (await get(sub, '/__drive/status', session)).json === null);
+
   const market = await get('investments.', '/bingnews/news/search?q=x', session);
   check('market data reaches the app without anything of ours', market.json?.url === '/news/search?q=x' && !market.json.headers.cookie && Object.keys(identity(market)).length === 0, market.json);
   check("somebody else's page can't run scripts on our address", /sandbox/.test(market.headers['content-security-policy']) && !/unsafe-inline/.test(market.headers['content-security-policy']) && !market.headers['set-cookie'], market.headers);
 
   const login = await get('auth.', '/login');
   check('the login page is framed only by the hub', login.body === 'site:auth' && /script-src 'self';.*frame-ancestors 'self' https:\/\/localhost$/.test(login.headers['content-security-policy']), login.headers);
+  finished = true;
 } finally {
-  if (failed) console.log(docker('logs', '--tail', '40', NAME));
-  docker('stop', '-t', '1', NAME);
+  if (failed || !finished) execFileSync('docker', ['logs', '--tail', '40', NAME], { stdio: 'inherit' });
+  docker('rm', '-f', NAME);
   servers.forEach((s) => s.close());
 }
 console.log(failed ? `${failed} failed` : 'all good');

@@ -34,7 +34,7 @@ describe('development sign-in (DEV_USER)', () => {
   it('is the same file in every server', () => {
     const root = path.join(import.meta.dirname, '../..');
     const own = fs.readFileSync(path.join(root, 'sync-server/localRequest.js'), 'utf8');
-    for (const dir of ['ai-server', 'mcp-server', 'saude/server', 'event-scout/server', 'fitness-tracker/server']) {
+    for (const dir of ['ai-server', 'mcp-server', 'drive-backup', 'saude/server', 'event-scout/server', 'fitness-tracker/server']) {
       expect(fs.readFileSync(path.join(root, dir, 'localRequest.js'), 'utf8'), dir).toBe(own);
     }
   });

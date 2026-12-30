@@ -13,6 +13,8 @@ import { useTheme } from './hooks/useTheme';
 import { useKeyboardFrame } from './hooks/useKeyboardFrame';
 import { AppFrame } from './components/AppFrame';
 import { Home } from './components/Home';
+import { SettingsPage } from './components/settings/SettingsPage';
+import { useBackupAlert } from './hooks/useDriveBackup';
 import { useSignedInPerson } from './hooks/useSignedInPerson';
 import { getLastPath, listenForRouteChanges } from './utils/routes';
 import { onRouteReport, type PendingOpen } from './utils/pendingOpen';
@@ -26,7 +28,7 @@ import { navLabel, type View } from './utils/nav';
 import { useFrameQueue } from './hooks/useFrameQueue';
 import type { FrameApp } from './utils/frameQueue';
 
-const NAV: { id: View; to: string; icon: typeof LayoutGrid }[] = [
+const NAV: { id: Exclude<View, 'settings'>; to: string; icon: typeof LayoutGrid }[] = [
   { id: 'dashboard', to: '/', icon: LayoutGrid },
   { id: 'goals', to: '/goals', icon: Milestone },
   { id: 'finance', to: '/finance', icon: PiggyBank },
@@ -63,7 +65,7 @@ const FRAMES: { app: FrameApp; src: string }[] = [
 
 function viewFromPath(pathname: string): View {
   const seg = pathname.slice(1).split('/')[0];
-  return seg === 'goals' || seg === 'finance' || seg === 'investment' || seg === 'events' || seg === 'fitness' || seg === 'saude'
+  return seg === 'goals' || seg === 'finance' || seg === 'investment' || seg === 'events' || seg === 'fitness' || seg === 'saude' || seg === 'settings'
     ? seg
     : 'dashboard';
 }
@@ -183,6 +185,7 @@ function Shell() {
   );
 
   const person = useSignedInPerson();
+  const backupAlert = useBackupAlert(view);
 
   return (
     <div className="min-h-screen bg-gradient-to-b from-indigo-50/60 via-slate-50 to-slate-50 dark:from-slate-950 dark:via-slate-950 dark:to-slate-950 transition-colors">
@@ -230,7 +233,7 @@ function Shell() {
             })}
           </nav>
 
-          <AccountMenu theme={theme} onToggleTheme={toggle} onRefresh={() => setRefreshKey((k) => k + 1)} />
+          <AccountMenu theme={theme} onToggleTheme={toggle} onRefresh={() => setRefreshKey((k) => k + 1)} onOpenSettings={() => navigate('/settings')} alert={backupAlert} />
         </div>
       </header>
 
@@ -248,6 +251,8 @@ function Shell() {
             onOpenPath={openPath}
           />
         )}
+
+        {view === 'settings' && <SettingsPage theme={theme} onToggleTheme={toggle} />}
 
         {view === 'events' && (
           <div style={visibleFrame}>
