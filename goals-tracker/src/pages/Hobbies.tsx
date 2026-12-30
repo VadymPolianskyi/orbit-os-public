@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { CalendarDays, Compass, Heart, LayoutGrid, LockOpen, Plus, Sparkles } from 'lucide-react';
+import { CalendarDays, Compass, Heart, Kanban, LayoutGrid, LockOpen, Plus, Sparkles, Wallet } from 'lucide-react';
 import { useHobbyStore } from '../store/hobbyStore';
 import { toast } from '../store/toastStore';
 import { todayKey } from '../utils/habitStats';
@@ -9,6 +9,8 @@ import { BalanceCard } from '../components/hobbies/BalanceCard';
 import { HobbyCard } from '../components/hobbies/HobbyCard';
 import { HobbyDetailsModal } from '../components/hobbies/HobbyDetailsModal';
 import { HobbyFormModal } from '../components/hobbies/HobbyFormModal';
+import { CostsView } from '../components/hobbies/CostsView';
+import { PlanBoard } from '../components/hobbies/PlanBoard';
 import { QuickAdd } from '../components/hobbies/QuickAdd';
 import { WeekPlan } from '../components/hobbies/WeekPlan';
 import { WhatNext } from '../components/hobbies/WhatNext';
@@ -17,11 +19,13 @@ import { CARD, PRIMARY, SECONDARY } from '../components/hobbies/ui';
 import type { Hobby } from '../types';
 import { t } from '../i18n';
 
-type View = 'mine' | 'next' | 'week';
+type View = 'mine' | 'plan' | 'week' | 'next' | 'costs';
 const VIEWS = [
   ['mine', LayoutGrid],
-  ['next', Compass],
+  ['plan', Kanban],
   ['week', CalendarDays],
+  ['next', Compass],
+  ['costs', Wallet],
 ] as const;
 
 type Dialog = { kind: 'add' } | { kind: 'several' } | { kind: 'details' | 'edit'; id: string } | null;
@@ -98,13 +102,13 @@ export function Hobbies() {
         </section>
       ) : (
         <>
-          <div role="group" aria-label={t('hobbies.title')} className="flex p-1 rounded-xl bg-slate-100 dark:bg-slate-800 sm:w-fit">
+          <div role="group" aria-label={t('hobbies.title')} className="flex p-1 rounded-xl bg-slate-100 dark:bg-slate-800 sm:w-fit overflow-x-auto">
             {VIEWS.map(([value, Icon]) => (
               <button
                 key={value}
                 onClick={() => setView(value)}
                 aria-pressed={view === value}
-                className={`flex-1 sm:flex-none flex items-center justify-center gap-1.5 px-3 sm:px-4 py-1.5 rounded-lg text-sm font-medium whitespace-nowrap transition-colors ${
+                className={`flex-auto sm:flex-none shrink-0 flex items-center justify-center gap-1.5 px-2 sm:px-4 py-1.5 rounded-lg text-sm font-medium whitespace-nowrap transition-colors ${
                   view === value ? 'bg-white dark:bg-slate-700 text-violet-700 dark:text-violet-300' : 'text-slate-600 dark:text-slate-300'
                 }`}
               >
@@ -125,13 +129,13 @@ export function Hobbies() {
                 </button>
               </div>
               {shown.length === 0 && <p className="text-sm text-slate-600 dark:text-slate-300">{t('hobbies.noneMatch')}</p>}
-              {HOBBY_STATUSES.map((status) => {
-                const group = shown.filter((h) => h.status === status);
+              {([...HOBBY_STATUSES, 'later'] as const).map((status) => {
+                const group = shown.filter((h) => (status === 'later' ? h.later : h.status === status && !h.later));
                 if (group.length === 0) return null;
                 return (
                   <section key={status}>
                     <h2 className="text-sm font-semibold text-slate-700 dark:text-slate-200 mb-2">
-                      {t(`hobbies.status.${status}`)} <span className="font-normal text-slate-500 dark:text-slate-450">{group.length}</span>
+                      {status === 'later' ? t('hobbies.stage.later') : t(`hobbies.status.${status}`)} <span className="font-normal text-slate-500 dark:text-slate-450">{group.length}</span>
                     </h2>
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                       {group.map((h) => (
@@ -144,7 +148,9 @@ export function Hobbies() {
             </>
           )}
           {view === 'next' && <WhatNext onOpen={open} />}
-          {view === 'week' && <WeekPlan active={active} onOpen={open} />}
+          {view === 'plan' && <PlanBoard onOpen={open} />}
+          {view === 'week' && <WeekPlan />}
+          {view === 'costs' && <CostsView onOpen={open} />}
         </>
       )}
 

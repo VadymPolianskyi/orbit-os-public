@@ -1,4 +1,5 @@
 import { BrowserRouter, Route } from 'react-router-dom';
+import { FinanceBridge } from './bridge/FinanceBridge';
 import { GoalsBridge } from './bridge/GoalsBridge';
 import { RouteBridge } from './bridge/RouteBridge';
 import { Layout } from './components/layout/Layout';
@@ -15,6 +16,7 @@ export default function App() {
   return (
     <BrowserRouter>
       <GoalsBridge />
+      <FinanceBridge />
       <RouteBridge />
       <AppRoutes>
         <Route element={<Layout />}>

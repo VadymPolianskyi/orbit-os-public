@@ -7,6 +7,7 @@ const im = require('./investmentManage');
 const fx = require('./fitnessExtras');
 const gw = require('./goalsWrites');
 const hw = require('./hobbiesWrites');
+const { COST_EVERY } = require('./hobbyCosts');
 
 const ymd = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/);
 const ym = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).describe('YYYY-MM');
@@ -20,7 +21,7 @@ const EVENT_STATUSES = ['interested', 'going', 'visited', 'dismissed'];
 const DISMISS_REASONS = ['not_my_type', 'too_far', 'bad_date', 'already_know', 'bad_info'];
 const EVENT_CATEGORIES = ['sports', 'music', 'theater', 'comedy', 'professional', 'government', 'culture', 'tour', 'workshop', 'gastronomy', 'other'];
 
-function registerApps({ tool, READ, WRITE, canWrite, backends, readInvestments, investmentWrite, fitnessWrite, goalsWrite, now }) {
+function registerApps({ tool, READ, WRITE, canWrite, backends, readInvestments, investmentWrite, fitnessWrite, goalsWrite, readFinance, now }) {
   const IDEMPOTENT = { ...WRITE, idempotentHint: true };
   const DESTRUCTIVE = { ...WRITE, destructiveHint: true };
 
@@ -160,7 +161,19 @@ function registerApps({ tool, READ, WRITE, canWrite, backends, readInvestments, 
     energy: z.number().min(0).max(100).optional().describe('% of the person\'s hobby energy it takes or would take'),
     effort: rating.optional(),
     cost: rating.optional().describe('How expensive it is, 1 cheap to 5 expensive'),
-    monthlyCost: z.number().min(0).nullable().optional().describe('BRL a month, only a real figure'),
+    costs: z.array(z.object({
+      id: id.optional().describe('From goals_hobbies, to keep or edit it'),
+      title: z.string().max(200).optional().describe('What it is for: monthly fee, lessons, gear'),
+      amountBRL: z.number().positive().optional().describe('Each payment; only a real figure'),
+      every: z.enum(COST_EVERY).optional().describe('session = each time the person goes; quarter = every 3 months, half = every 6'),
+      firstOn: ymd.optional().describe('First payment; its day of the month is the day to pay by'),
+      lastOn: ymd.nullable().optional().describe('No payment after this month: this is how to stop one'),
+      financeCategoryId: id.optional().describe('Also makes it a payment in Finança, in this budget category (finance_reference). Only when the person asks for it'),
+      financeBillId: id.optional().describe('It is already a recurring payment in Finança (a recurringTemplates id of finance_reference): follow it, amount and day come from there'),
+    })).max(30).optional().describe('What it really costs; replaces the list, so send the others back with their ids. A new one needs amountBRL, every and firstOn, or financeBillId'),
+    startsOn: ymd.nullable().optional().describe('Planned to start on this day (status return or try)'),
+    later: z.boolean().optional().describe('true = in the backlog, not now; false takes it out'),
+    school: z.object({ name: z.string().max(200), program: z.string().max(200), link: z.string().max(500), contact: z.string().max(200) }).partial().nullable().optional().describe('Where it is done: school or club, course, link, contact; changes only the parts given, "" clears one'),
     health: z.partialRecord(z.enum(hw.HEALTH_AREAS), z.number().int().min(1).max(3)).optional().describe('How much it helps each area, 1–3; replaces the whole set'),
     together: z.enum(hw.TOGETHER).optional().describe('With the partner: no, could, yes = something to do together'),
     rhythm: z.object({ times: z.number().positive().max(100), per: z.enum(['week', 'month']), minutes: sessionMinutes }).optional(),
@@ -180,11 +193,15 @@ function registerApps({ tool, READ, WRITE, canWrite, backends, readInvestments, 
       inputSchema: { hobbies: z.array(hobby).min(1).max(50) },
       annotations: WRITE,
     },
-    async (a) => goalsWrite(a, (data) => hw.saveHobbies(data, a))
+    async (a) => {
+      const usesFinance = a.hobbies.some((h) => h.costs?.some((c) => c.financeCategoryId || c.financeBillId));
+      const context = { finance: usesFinance ? await readFinance() : {}, today: now().date };
+      return goalsWrite(a, (data) => hw.saveHobbies(data, a, context));
+    }
   );
   tool(
     'goals_delete_hobby',
-    { title: 'Goals: delete a hobby', description: 'Deletes a hobby with the record of every time it was done. To keep it as tried before, set status past instead. Confirm with the person first.', inputSchema: { id }, annotations: DESTRUCTIVE },
+    { title: 'Goals: delete a hobby', description: 'Deletes a hobby with the record of every time it was done. To keep it as tried before, set status past instead. Payments it made in Finança stay there. Confirm with the person first.', inputSchema: { id }, annotations: DESTRUCTIVE },
     async (a) => goalsWrite(a, (data) => hw.deleteHobby(data, a))
   );
   tool(

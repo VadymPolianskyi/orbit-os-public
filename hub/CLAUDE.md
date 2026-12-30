@@ -216,6 +216,10 @@ Returns `[]` for anything from an untrusted origin or non-object data. Cases han
 | `finance-tracker` / `request-savings-data` | cached savings-contributions → finance; if nothing cached, `forward` `{source:'orbit-hub', type:'request-savings-data'}` → investment |
 | `orbit-fitness` / `body-profile` | `cache-body-profile` + `forward` → saude |
 | `orbit-saude` / `request-body-profile` | cached body-profile → saude; if nothing cached, `forward` `{source:'orbit-hub', type:'request-body-profile'}` → fitness |
+| `finance-tracker` / `finance-bills` | `cache-finance-bills` + `forward` → goals |
+| `orbit-goals` / `request-finance-bills` | cached finance-bills → goals; if nothing cached, `forward` `{source:'orbit-hub', type:'request-finance-bills'}` → finance |
+| `orbit-goals` / `hobby-bill` | `forward` → finance |
+| `finance-tracker` / `hobby-bill-done` | `forward` → goals |
 | any app source / `orbit:attention` | `attention` `{app, pending}` (pending floored, clamped ≥ 0; non-finite/non-number dropped) |
 
 Theme sync (`orbit:theme`), route memory (`orbit:route`) and `summary` pushes each have

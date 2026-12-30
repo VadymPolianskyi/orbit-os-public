@@ -211,17 +211,30 @@ ever cleared, it reseeds back to the legacy baseline instead of ending up empty.
 ## Hobbies (`src/pages/Hobbies.tsx` + `src/components/hobbies/`)
 
 A `Hobby` has a status (`active` doing now / `return` / `try` / `past`), what it takes (`energy` = % of the
-person's hobby energy, `effort` and `cost` 1–5, `monthlyCost`), what it gives (`health`: 5 areas, level 1–3;
+person's hobby energy, `effort` and `cost` 1–5, `costs`: the real ones), what it gives (`health`: 5 areas, level 1–3;
 `together`: no / could / yes), a schedule (`rhythm`, replaced by fixed weekly `slots` once there are any), what was
 already done (`experience`: "10 lessons, 2024"), what is in the way (`blockers`, each with an optional price) and an
-optional `linkedGoalId`. Three views:
+optional `linkedGoalId` and `school` (name, program, link, contact). Five views:
 - **My hobbies**: `BalanceCard` (energy out of 100%, hours and cost against the optional limits, health coverage), then
   the cards by status, filtered by "good for two" / "nothing in the way".
 - **What next** (`WhatNext.tsx`): `return` and `try` hobbies ranked by `rankHobbies()`; ticking some adds them,
-  striped, to the balance. The weights (0–3 per factor) are the person's.
-- **Week** (`WeekPlan.tsx`): the active hobbies' slots, Monday to Sunday.
+  striped, to the balance. The weights (0–3 per factor) are the person's. The backlog is left out.
+- **Plan** (`PlanBoard.tsx`): a column per stage, moved by dragging or by the select on the card. The stage is derived
+  (`utils/hobbyPlan.ts` `stageOf`): `later` = backlog, no date = up next, `startsOn` = planned, then now / past. `status`
+  still says whether it is a return or a first try. Every move goes through `useMoveHobby` (undo; stopping a hobby
+  whose payment in Finança goes on offers to end it, never does it by itself).
+- **Week** (`WeekPlan.tsx` + `SlotModal.tsx`): Monday to Sunday, edited in place: add on a day, tap or drag a slot.
+  Planned hobbies can be shown too.
+- **Costs** (`CostsView.tsx`, `CostModal.tsx`): `utils/hobbyCosts.ts`. A `HobbyCost` is an amount paid once, each time, every
+  month / 3 / 6 months / year, from `firstOn` (its day is the day to pay by) to `lastOn`. The old single `monthlyCost`
+  is read as one by `costsOf()`; always go through it.
 
-`mcp-server/hobbiesWrites.js` and `hobbyCatalog.js` port the arithmetic and the catalog for ChatGPT: change both.
+**Finança** (root CLAUDE.md § Hobbies ↔ Finance): `utils/hobbyBills.ts` builds the orders. Every change of a hobby in the
+store passes `stampBills()`, which marks a payment to be sent when its order reads differently (price, name, fixed days
+of a cost paid each time). Finança's payments and categories are kept in `goals-finance-bills`
+(`store/financeBillsStore.ts`, this browser only, not synced). `billRemovals` in `hobbyStore` are payments still to be removed.
+
+`mcp-server/hobbiesWrites.js`, `hobbyCosts.js` and `hobbyCatalog.js` port the arithmetic and the catalog for ChatGPT: change both.
 
 `utils/hobbies.ts` is the arithmetic, pure and tested:
 - Health coverage of an area = Σ level × sessions a week ÷ 6, at most 100%. A rule of thumb for comparing hobbies.
@@ -611,6 +624,7 @@ Don't confuse it with `importance` (the "Priority" label), which is just a badge
 | `src/components/roadmap/NodeFormModal.tsx` / `useNodeDialogs.tsx` / `ImportanceBadge.tsx` | The shared add/edit popup + delete confirm, and the priority pill |
 | `src/hooks/useGoalsSummary.ts` | Builds the `GoalsSummary` payload pushed to the hub |
 | `src/bridge/GoalsBridge.tsx` / `RouteBridge.tsx` | Outbound-only: push `summary` / `orbit:route` to the hub when embedded |
+| `src/bridge/FinanceBridge.tsx` | Hobby costs ↔ Finança's recurring payments (receives `finance-bills`, sends `hobby-bill`) |
 | `src/utils/attachmentStorage.ts` | Attached files: save/read/remove on sync-server, moving old ones there — see § Tags & attachments |
 | `src/utils/attachmentFiles.ts` | This browser's old file storage (IndexedDB); used only by `attachmentStorage.ts` and with sync off |
 | `src/components/roadmap/UnplacedGoalsSection.tsx` / `UnplacedGoalRow.tsx` | The off-path goal list — compact rows (click = open in the bubble view) with the "Add to path" selector |

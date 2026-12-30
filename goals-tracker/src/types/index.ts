@@ -165,8 +165,9 @@ export interface Hobby {
   wish: Rating; // how much the person wants it
   energy: number; // 0–100: the share of the person's hobby energy it takes (or would take)
   effort: Rating;
-  cost: Rating; // how expensive it feels; `monthlyCost` is the real figure when known
-  monthlyCost?: number; // BRL
+  cost: Rating; // how expensive it feels; `costs` are the real figures
+  costs?: HobbyCost[]; // read through costsOf() (utils/hobbyCosts.ts)
+  monthlyCost?: number; // BRL, from before `costs`: costsOf() turns it into one
   health: Partial<Record<HealthArea, 1 | 2 | 3>>; // how much it helps; absent = doesn't
   together: 'no' | 'could' | 'yes'; // with the partner: no / we could / that's the point of it
   rhythm: HobbyRhythm; // how often; `slots` replace it once there are any
@@ -177,7 +178,44 @@ export interface Hobby {
   target?: string; // "pass the exam"
   notes?: string;
   linkedGoalId?: string; // a Goal on the roadmap
+  school?: HobbySchool;
+  startsOn?: string; // YYYY-MM-DD: when a return/try hobby is planned to start
+  later?: boolean; // a return/try hobby put off: in the backlog, out of the ranking
   createdAt: string;
+}
+
+/** Where it is done: a school, a club, a gym, a program. */
+export interface HobbySchool {
+  name?: string;
+  program?: string;
+  link?: string;
+  contact?: string;
+}
+
+/** Where a hobby stands in the plan. Derived (utils/hobbyPlan.ts), never stored. */
+export type HobbyStage = 'later' | 'next' | 'planned' | 'now' | 'past';
+
+export type CostEvery = 'once' | 'session' | 'month' | 'quarter' | 'half' | 'year';
+
+/** What a hobby really costs: a gym fee, lessons paid one by one, a course. */
+export interface HobbyCost {
+  id: string;
+  title: string;
+  amount: number; // BRL each time, > 0
+  every: CostEvery;
+  firstOn: string; // YYYY-MM-DD: the first payment; its day is the day to pay by every time
+  lastOn?: string; // YYYY-MM-DD: no payment after this month
+  bill?: HobbyBill;
+}
+
+/** The recurring payment in Finança that pays this cost. Finança owns it; see root CLAUDE.md § Hobbies ↔ Finance. */
+export interface HobbyBill {
+  id: string; // SpendingTemplate id in Finança
+  own: boolean; // made from here (changes here are sent there), or one that was already there (only read)
+  categoryId?: string; // own only
+  since?: string; // YYYY-MM it was added; Finança gets nothing for earlier months
+  pending?: string; // stamp of the change Finança hasn't confirmed yet
+  error?: string; // why Finança refused the last change
 }
 
 /** "Did it" — one per time it was really done. */

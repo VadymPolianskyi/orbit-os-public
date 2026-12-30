@@ -23,6 +23,9 @@ const sailing: Hobby = {
   slots: [{ id: 's', day: 6, time: '09:00', minutes: 120 }],
   experience: [{ id: 'e', amount: 10, unit: 'lesson' }],
   blockers: [{ id: 'b', title: 'Find a school', done: false, cost: 100 }],
+  startsOn: '2027-02-01',
+  school: { name: 'Club', link: 'example.com' },
+  costs: [{ id: 'c', title: 'Lessons', amount: 120, every: 'session', firstOn: '2027-02-10', bill: { id: 'hobby-c', own: true, categoryId: 'fun', since: '2027-01' } }],
 };
 const section = (): HobbiesBackup => structuredClone({ hobbies: [sailing], sessions: [{ id: 'x', hobbyId: 'h1', date: '2026-03-01' }], limits: { weeklyHours: 8 }, weights: DEFAULT_WEIGHTS });
 const empty = { paths: [], goals: [], subGoals: [], tasks: [], timeEntries: [], habits: [], logs: {} };
@@ -47,6 +50,7 @@ describe('hobbies in a backup', () => {
   });
 
   it.each([
+    ['a cost of nothing', (s) => Object.assign(s.hobbies[0].costs![0], { amount: 0 })],
     ['an unknown status', (s) => Object.assign(s.hobbies[0], { status: 'someday' })],
     ['energy over 100', (s) => Object.assign(s.hobbies[0], { energy: 140 })],
     ['an unknown health area', (s) => Object.assign(s.hobbies[0].health, { luck: 2 })],

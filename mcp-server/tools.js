@@ -69,7 +69,7 @@ function buildServer({ backends, person, scopes, people, uploads }) {
         'Planning a month: read finance_category_plan for it (limits, averages, bills already planned, income, open shopping list), include what is on the shopping list, agree the amounts, then finance_set_category_plan. ' +
         'When a spending or planned bill is logged, the answer carries what is left of its category\'s plan: say it, above all when it is over. ' +
         'Money is never counted twice: a card purchase is paid by its fatura, and a wallet spend by the transfer to the wallet. When logging a spending, ask how it was paid if the person did not say and it may be a card or a wallet. ' +
-        'Hobbies (what the person does for fun or sport, did before or wants to try) are goals_hobbies and goals_save_hobbies, not habits or goals; send several in one goals_save_hobbies call and leave out what the person did not say. ' +
+        'Hobbies (what the person does for fun or sport, did before or wants to try) are goals_hobbies and goals_save_hobbies, not habits or goals; send several in one goals_save_hobbies call and leave out what the person did not say. A hobby can be planned for a date (startsOn), put off (later), and carry real costs, which can follow or make a payment in Finança (never add that payment with a finance tool as well). ' +
         'Explain figures with the notes each answer carries. Amounts are in currency units (not cents). ' +
         (scopes.includes('write')
           ? 'Changes are real and seen at once by the whole household: read first to get exact ids, confirm with the person before changing, and always before deleting. Exception: things for the shopping list (finance_add_to_shopping_list) are added at once, without confirming. Not possible here: uploading files or photos (except to a big plan), paid AI look-ups, app settings and backups.'
@@ -340,7 +340,7 @@ function buildServer({ backends, person, scopes, people, uploads }) {
     'goals_hobbies',
     {
       title: 'Goals: hobbies',
-      description: 'The person\'s (forPerson) hobbies: doing now, want to return to, want to try, tried before; what each takes and gives, experience, blockers, week slots, times done; the room the current ones take against the limits; and what to take up next, ranked.',
+      description: 'The person\'s (forPerson) hobbies: doing now, want to return to, want to try, tried before; what each takes and gives, experience, blockers, week slots, times done, school, real costs and their payments in Finança, and where it stands in the plan; the room the current ones take against the limits; and what to take up next, ranked.',
       annotations: READ,
     },
     async (a) => hw.hobbiesView(await doc('goals', actor(a), actor(a)), today())

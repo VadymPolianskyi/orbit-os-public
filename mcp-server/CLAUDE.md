@@ -25,7 +25,7 @@ npm test       # vitest + supertest; fake backends, no ports
 | `data.js` | Pure functions: every tool's answer, and the write mutations |
 | `fitnessWrites.js` | Edit / delete food, log / edit / delete workouts, `checkFood` (calories vs grams × per-100 g and vs 4P+4C+9F) |
 | `goalsWrites.js` | Roadmap management (paths, goals, nested sub-goals, tasks, dependencies, links, time, habit links, `createPlan`) and `outline` (derived status/progress, port of goals-tracker `rollup()`); mirrors `goalStore.ts` — keep in step |
-| `hobbiesWrites.js`, `hobbyCatalog.js` | Goals → Hobbies (`goals-hobbies`): save several at once, sessions, limits and weights, and the figures of `goals_hobbies` (port of goals-tracker's `utils/hobbies.ts`, keep in step). The catalog is its `data/hobbyPresets.ts`; a test fails when they differ |
+| `hobbiesWrites.js`, `hobbyCosts.js`, `hobbyCatalog.js` | Goals → Hobbies (`goals-hobbies`): save several at once, sessions, limits and weights, and the figures of `goals_hobbies` (port of goals-tracker's `utils/hobbies.ts`, keep in step). `hobbyCosts.js`: costs, plan stages and payments in Finança (port of `hobbyCosts.ts`, `hobbyBills.ts`, `hobbyPlan.ts`). The catalog is its `data/hobbyPresets.ts`; a test fails when they differ |
 | `lib.js` | Shared helpers: `InputError`, cents ↔ reais, months, `slice` (a store's state, created when missing), `patch` |
 | `financeRules.js` | **Pure ports of finance-tracker's selectors**: countable / payable entries, wallet remainders, faturas and their charges (`caixinhaSelectors`, `cardBillSelectors`, `faturaFollowsCharges`), the caixinha reservation plan, savings per month, Resto and untracked (`monthSelectors`), lessons. Keep in step |
 | `financeCards.js` | Card purchases, parcelas (`purchaseInstallmentPlanId`), paying a bill on a card, adiantado, source changes; `followFaturas` re-totals the bills after every change |
@@ -158,7 +158,9 @@ their next 10 s poll. A refused change throws before the PUT, so nothing is half
   loses its links and files, like in the app.
 - **Hobbies**: a new one takes the catalog's typical values for what was not said, and the answer names them
   (`typicalValuesFor`). `experience`, `blockers` and `slots` replace the whole list. A name already there is refused,
-  so a repeated call never duplicates the list.
+  so a repeated call never duplicates the list. `costs` also replaces the list, except that a cost with its own payment
+  in Finança can't be dropped by leaving it out (`lastOn` stops it). Finança's document is only read here: a new or
+  changed payment is marked `pending` and Finança makes it when Orbit is next open.
 - **Saúde**: `saude_add_medicine` always sends `classify: false`; ChatGPT writes `info` itself with
   `saude_update_medicine`.
 - Only the market tools and the foreign card ones (for the exchange rate) reach the internet (`openWorldHint`).

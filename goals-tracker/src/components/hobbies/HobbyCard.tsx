@@ -1,6 +1,8 @@
-import { Check, Heart, Lock } from 'lucide-react';
+import { CalendarClock, Check, Heart, Lock, MapPin } from 'lucide-react';
 import { openBlockers, plannedPerMonth, practiceOf, startCost } from '../../utils/hobbies';
-import { experienceText, money, rhythmText } from '../../utils/hobbyText';
+import { costPerMonth } from '../../utils/hobbyCosts';
+import { stageOf } from '../../utils/hobbyPlan';
+import { experienceText, money, rhythmText, shortDate } from '../../utils/hobbyText';
 import { useHobbyStore } from '../../store/hobbyStore';
 import { useToday } from '../../hooks/useToday';
 import { Chip, HobbyIcon } from './ui';
@@ -20,6 +22,7 @@ export function HobbyCard({ hobby, onOpen, onDid }: Props) {
   const blockers = openBlockers(hobby);
   const practice = practiceOf(hobby.id, sessions, today);
   const toStart = startCost(hobby);
+  const perMonth = costPerMonth(hobby, today);
   const experience = [experienceText(hobby), hobby.level].filter(Boolean).join(' · ');
 
   return (
@@ -47,7 +50,18 @@ export function HobbyCard({ hobby, onOpen, onDid }: Props) {
       </div>
       <div className="flex flex-wrap gap-1.5">
         {active && <Chip tone="violet">{t('hobbies.card.thisMonth', { done: practice.thisMonth, planned: plannedPerMonth(hobby) })}</Chip>}
+        {stageOf(hobby) === 'planned' && (
+          <Chip tone="violet">
+            <CalendarClock size={11} /> {t('hobbies.card.starts', { date: shortDate(hobby.startsOn!) })}
+          </Chip>
+        )}
         {active && experience && <Chip>{experience}</Chip>}
+        {hobby.school?.name && (
+          <Chip>
+            <MapPin size={11} /> {hobby.school.name}
+          </Chip>
+        )}
+        {perMonth > 0 && <Chip>{t('hobbies.perMonthMoney', { amount: money(perMonth) })}</Chip>}
         {hobby.target && <Chip>🎯 {hobby.target}</Chip>}
         {blockers.length > 0 && (
           <Chip tone="amber">
