@@ -10,11 +10,13 @@ const SIDES = Object.entries(PHOTO_SIDE_LABELS) as [PhotoSide, string][];
 
 interface Props {
   dataUrl: string;
+  saving?: boolean;
+  error?: string | null;
   onSave: (meta: { date: string; side?: PhotoSide; note?: string }) => void;
   onClose: () => void;
 }
 
-export function PhotoUploadModal({ dataUrl, onSave, onClose }: Props) {
+export function PhotoUploadModal({ dataUrl, saving = false, error, onSave, onClose }: Props) {
   const [date, setDate] = useState(today());
   const [side, setSide] = useState<PhotoSide | undefined>(undefined);
   const [note, setNote] = useState('');
@@ -63,6 +65,8 @@ export function PhotoUploadModal({ dataUrl, onSave, onClose }: Props) {
           />
         </label>
 
+        {error && <p role="alert" className="text-sm text-rose-600 dark:text-rose-400">{error}</p>}
+
         <div className="flex gap-3 pt-1">
           <button
             type="button"
@@ -74,9 +78,10 @@ export function PhotoUploadModal({ dataUrl, onSave, onClose }: Props) {
           <button
             type="button"
             onClick={() => onSave({ date, side, note: note.trim() || undefined })}
-            className="flex-1 px-4 py-2 rounded-lg bg-orange-500 hover:bg-orange-600 text-white text-sm font-medium transition-colors"
+            disabled={saving}
+            className="flex-1 px-4 py-2 rounded-lg bg-orange-500 hover:bg-orange-600 disabled:opacity-60 text-white text-sm font-medium transition-colors"
           >
-            {t('body.savePhoto')}
+            {saving ? t('body.saving') : t('body.savePhoto')}
           </button>
         </div>
       </div>

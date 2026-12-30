@@ -1,5 +1,7 @@
-// Pictures and PDFs attached to an app's document: DATA_DIR/files/<app>/<id>.<ext>. The
-// document itself only holds a small row per file (id, name, type), so it stays small.
+// Files attached to an app's document: DATA_DIR/files/<owner>/<id>.<ext>. The document itself
+// only holds a small row per file (id, name, type), so it stays small.
+//
+// <owner> is whose document it is: "finance" (shared), or "fitness/vadym" (one person's).
 //
 // Deleting moves the file to files/<app>/.trash for TRASH_DAYS. It is still served from there
 // (the other person may be offline with an edit that brings its row back), and when its time is
@@ -11,7 +13,7 @@ const path = require('path');
 const MAX_BYTES = 15 * 1024 * 1024;
 const TRASH_DAYS = 30;
 const ID = /^[a-f0-9]{32}$/;
-const MIME_BY_EXT = { jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif', pdf: 'application/pdf' };
+const MIME_BY_EXT = { jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif', pdf: 'application/pdf', bin: 'application/octet-stream' };
 
 /** What the bytes really are, whatever the sender claims. Never SVG or HTML: those can run scripts. */
 function sniff(buf) {
@@ -25,7 +27,7 @@ function sniff(buf) {
 }
 
 function createFileStore(dataDir, { now = () => Date.now() } = {}) {
-  const dirOf = (app) => path.join(dataDir, 'files', app);
+  const dirOf = (app) => path.join(dataDir, 'files', ...app.split('/'));
   const trashOf = (app) => path.join(dirOf(app), '.trash');
 
   function locate(dir, id) {
@@ -36,8 +38,9 @@ function createFileStore(dataDir, { now = () => Date.now() } = {}) {
     return null;
   }
 
-  function add(app, buf) {
-    const ext = sniff(buf);
+  /** `anyType`: keep what isn't a picture or PDF too, as plain bytes that are only ever downloaded. */
+  function add(app, buf, { anyType = false } = {}) {
+    const ext = sniff(buf) || (anyType && buf.length > 0 ? 'bin' : null);
     if (!ext) return null;
     const id = crypto.randomBytes(16).toString('hex');
     const file = path.join(dirOf(app), `${id}.${ext}`);

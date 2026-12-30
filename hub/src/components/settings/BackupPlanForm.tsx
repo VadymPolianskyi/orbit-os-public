@@ -130,7 +130,7 @@ export function BackupPlanForm({ status, disabled, onSave }: Props) {
               </li>
             ))}
           </ul>
-          <p className={`${MUTED} mt-2`}>{t('plan.notIncluded')}</p>
+          <p className={`${MUTED} mt-2`}>{t('plan.oldFiles')}</p>
         </fieldset>
         <button type="submit" disabled={disabled || !changed} className={PRIMARY}>
           {t(changed ? 'common.save' : 'plan.saved')}

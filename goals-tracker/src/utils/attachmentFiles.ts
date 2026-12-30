@@ -1,3 +1,6 @@
+// This browser's own storage of attached files: where they were kept before they moved to the sync
+// server, and still are with sync off. Use attachmentStorage.ts, not this.
+//
 // IndexedDB blob storage for file-kind goal attachments, mirroring
 // fitness-tracker's usePhotos.ts pattern: metadata (name/mimeType/size) lives
 // in the Zustand-persisted Goal.attachments array (cheap, small), the actual

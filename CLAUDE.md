@@ -48,7 +48,7 @@ one needs the owner's OK first and a check against the backups afterwards.
 | `hub` | The dashboard shell — embeds the other apps as iframes, aggregates cross-app insight cards | 5176 | Vite + React + TS + Tailwind + React Router | none (pure aggregator) | `hub/CLAUDE.md` |
 | `finance-tracker` ("Finança") | Household budget/finance tracker — PT-BR UI | 5174 | Vite + React 18 + TS + Tailwind v3 + Zustand + Recharts | Zustand `persist` in `localStorage`, synced to `sync-server` (shared by both people) | `finance-tracker/CLAUDE.md` |
 | `investment-tracker` | Portfolio/transactions tracker across wallets & asset classes | 5177 | Vite + React + TS + Tailwind + Zustand | Zustand `persist` in `localStorage`, synced to `sync-server` (shared) | `investment-tracker/CLAUDE.md` |
-| `fitness-tracker` | Food log, workouts, body metrics, supplements, goals — orange accent | 5178 (frontend) + 8747 (`fitness-tracker/server`, Apple Health sync webhook — polled only by this app itself, not by `hub`) | Vite + React + TS + Tailwind + Zustand (+ small Express sync server, see own CLAUDE.md) | Zustand `persist` in `localStorage`, synced to `sync-server` per person; photos in IndexedDB (device only) | `fitness-tracker/CLAUDE.md` |
+| `fitness-tracker` | Food log, workouts, body metrics, supplements, goals — orange accent | 5178 (frontend) + 8747 (`fitness-tracker/server`, Apple Health sync webhook — polled only by this app itself, not by `hub`) | Vite + React + TS + Tailwind + Zustand (+ small Express sync server, see own CLAUDE.md) | Zustand `persist` in `localStorage`, synced to `sync-server` per person (photos as files there) | `fitness-tracker/CLAUDE.md` |
 | `goals-tracker` ("Goals") | Visual roadmap (Goal → nestable Sub-goals → Task, as a bubble map or a list) + daily habit tracking + hobbies (what they take and give, what to take up next) — violet accent | 5179 | Vite + React + TS + Tailwind + Zustand | Zustand `persist` in `localStorage`, synced to `sync-server` per person | `goals-tracker/CLAUDE.md` |
 | `saude` ("Saúde") | Household medicine cabinet (expiry, symptom finder, dose log) + medical records (exams, documents, follow-ups) — teal accent | 5180 (frontend) + 8748 (`saude/server`, its Express API — polled only by this app itself, not by `hub`) | Vite + React + TS + Tailwind + Zustand + Express server | Server-owned: `saude/server/data.json` + photo/document files on disk (all gitignored) | `saude/CLAUDE.md` |
 | `sync-server` | Stores the household's data for the four apps above: one JSON document per app and scope | 8749 | Express | `sync-server/data/` (gitignored); `/opt/orbit/data/sync` in production | `sync-server/CLAUDE.md` |
@@ -153,10 +153,12 @@ How it works:
   it went wrong: a stale test browser uploaded first and the real browser was merged into
   it (sample entries, deleted transactions back). It was restored from the disk backups;
   the merge branch is gone (regression test in `src/sync/syncClient.test.ts`).
-- Files: Finança's big plans keep photos and PDFs in sync-server too (`/__sync/files/finance`), outside the
-  document. A save that lacks a store's key keeps that store as it is on the server (a tab opened before
+- Files are kept by sync-server too (`/__sync/files/<app>`), outside the document: Finança's big plans
+  (shared), Fitness progress photos and Goals attached files (**their owner's only**, in Fitness's view of
+  the other person too). Those two were in one browser's IndexedDB until 2026-12: Goals moves its old files
+  by itself, Fitness when the person clicks (`src/sync/serverFiles.ts`, the same in both). A save that lacks a store's key keeps that store as it is on the server (a tab opened before
   the store existed doesn't know it).
-- Not synced: Fitness photos and Goals attachments (IndexedDB), price/FX caches, UI state.
+- Not synced: price/FX caches, UI state.
 - `VITE_SYNC=off` turns it off (the app then runs from localStorage alone, as before).
 - The hub shows who is signed in (`/__sync/me`) and a **Sair** link:
   `auth./logout?redirect_uri=<hub>`.

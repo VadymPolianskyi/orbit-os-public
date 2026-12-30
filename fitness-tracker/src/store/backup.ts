@@ -4,7 +4,7 @@ import { useBodyStore } from './bodyStore';
 import { useSupplementStore } from './supplementStore';
 import { useGoalStore } from './goalStore';
 import { useRecipeStore } from './recipeStore';
-import { loadPhotos, replaceAllPhotos } from '../utils/photoDb';
+import { exportPhotos, importPhotos } from '../utils/photoLibrary';
 import { backupFilename, buildBackupPayload, downloadJSON } from '../utils/exportImport';
 import type { BackupSections } from '../utils/exportImport';
 
@@ -39,20 +39,20 @@ export function applyStores(data: StoreSections): void {
   useRecipeStore.setState({ recipes: data.recipes });
 }
 
-/** Stores + IndexedDB photos, downloaded as one versioned JSON file. */
+/** Stores + photos, downloaded as one versioned JSON file. */
 export async function exportFullBackup(): Promise<BackupSections> {
-  const sections: BackupSections = { ...snapshotStores(), photos: await loadPhotos() };
+  const sections: BackupSections = { ...snapshotStores(), photos: await exportPhotos() };
   downloadJSON(buildBackupPayload(sections), backupFilename());
   return sections;
 }
 
 /**
- * Photos go first: they're the step that can fail (IndexedDB quota/availability),
- * and replaceAllPhotos is a single transaction — so a failure leaves both photos
- * and stores exactly as they were.
+ * Photos go first: they're the step that can fail (no connection, storage), and
+ * importPhotos changes nothing unless every one is saved — so a failure leaves
+ * both photos and stores exactly as they were.
  */
 export async function importFullBackup(data: BackupSections): Promise<void> {
   const { photos, ...stores } = data;
-  await replaceAllPhotos(photos);
+  await importPhotos(photos);
   applyStores(stores);
 }

@@ -13,7 +13,8 @@ npm test       # vitest + supertest against a temp DATA_DIR
   (temp file + rename).
 - `history/<app>/<scope>/<rev>.json`: the last `HISTORY_KEEP` (30) revisions, for the
   clients' three-way merge and for recovery by hand.
-- `files/finance/<id>.<ext>`: photos and PDFs of Finança's big plans (`fileStore.js`); `.trash/` keeps deleted
+- `files/finance/<id>.<ext>`: photos and PDFs of Finança's big plans; `files/fitness/<person>/` (progress
+  photos) and `files/goals/<person>/` (attached files) are one person's (`fileStore.js`); `.trash/` keeps deleted
   ones 30 days, still served, then purges those the document no longer mentions.
 - `prefs/<person id>.json`: that person's own settings, today only `{ "lang": "en" | "pt" }`.
 
@@ -38,8 +39,11 @@ npm test       # vitest + supertest against a temp DATA_DIR
   unless `force`.
   A top-level key (a store) missing from `data` is kept as it is: a tab opened before that store existed
   saves without it. A save that changes nothing makes no revision.
-- `POST /files/finance` (raw bytes, ≤ 15 MB) → 201 `{id, mime, size}`; the type comes from the bytes
-  (JPEG, PNG, WebP, GIF, PDF; never SVG/HTML, else 415). `GET` / `DELETE /files/finance/:id`.
+- `POST /files/<app>` (finance, fitness, goals; raw bytes, ≤ 15 MB, goals 25) → 201 `{id, mime, size}`; the type comes from the bytes
+  (JPEG, PNG, WebP, GIF, PDF; never SVG/HTML, else 415; goals takes
+  anything, and what isn't one of those is only ever sent as a download). `GET` / `DELETE /files/<app>/:id`.
+  In a per-person app the owner is **who is asking**, never part of the address: another person's id is a
+  404, in Fitness too, although its document can be viewed.
 - `GET /health`.
 
 ## Identity

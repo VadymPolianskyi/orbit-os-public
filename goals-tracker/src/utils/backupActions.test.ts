@@ -6,6 +6,12 @@ vi.mock('./attachmentFiles', () => ({
   getAttachmentBlob: vi.fn(() => Promise.resolve(undefined)),
   replaceAllAttachmentBlobs: vi.fn(() => Promise.resolve()),
 }));
+const mode = vi.hoisted(() => ({ sync: true }));
+vi.mock('../sync/appSync', () => ({
+  get SYNC_ENABLED() { return mode.sync; },
+  devUserOverride: () => null,
+  goalsSync: {},
+}));
 
 import { restoreBackup } from './backupActions';
 import { replaceAllAttachmentBlobs } from './attachmentFiles';
@@ -25,13 +31,51 @@ const data: BackupSections = {
   attachmentFiles: [{ id: 'f1', name: 'a.txt', mimeType: 'text/plain', size: 5, data: 'aGVsbG8=' }],
 };
 
+let uploads: Blob[];
+let trashed: string[];
+let failAt: number;
 beforeEach(() => {
   localStorage.clear();
+  mode.sync = true;
+  uploads = [];
+  trashed = [];
+  failAt = 0;
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit) => {
+    if (init.method === 'DELETE') {
+      trashed.push(url.split('/').pop()!);
+      return new Response('{}', { status: 200 });
+    }
+    uploads.push(init.body as Blob);
+    if (uploads.length === failAt) return new Response('{}', { status: 500 });
+    return new Response(JSON.stringify({ id: `new${uploads.length}`, mime: '', size: (init.body as Blob).size }), { status: 201 });
+  }));
   vi.mocked(replaceAllAttachmentBlobs).mockReset().mockResolvedValue(undefined);
-  useGoalStore.setState({ goals: [{ id: 'old', title: 'Old', createdAt: T }], subGoals: [], tasks: [] });
+  useGoalStore.setState({ goals: [{ id: 'old', title: 'Old', createdAt: T, attachments: [{ id: 'o1', name: 'o', kind: 'file', fileId: 'oldfile', addedAt: T }] }], subGoals: [], tasks: [] });
 });
 
 describe('restoreBackup', () => {
+  it('uploads the files, points the goals at them, and drops the replaced ones', async () => {
+    await restoreBackup(data);
+    expect(uploads.map((b) => [b.size, b.type])).toEqual([[5, 'text/plain']]);
+    expect(useGoalStore.getState().goals[0].attachments).toEqual([{ ...data.goals[0].attachments![0], fileId: 'new1' }]);
+    expect(trashed).toEqual(['oldfile']);
+    expect(replaceAllAttachmentBlobs).not.toHaveBeenCalled();
+  });
+
+  it('changes nothing when an upload fails, and leaves no stray files', async () => {
+    const two = { ...data, attachmentFiles: [data.attachmentFiles[0], { ...data.attachmentFiles[0], id: 'f2' }] };
+    failAt = 2;
+    await expect(restoreBackup(two)).rejects.toThrow(/server/);
+    expect(useGoalStore.getState().goals.map((g) => g.id)).toEqual(['old']);
+    expect(trashed).toEqual(['new1']);
+  });
+});
+
+describe('restoreBackup with sync off', () => {
+  beforeEach(() => {
+    mode.sync = false;
+  });
+
   it('replaces blobs and both stores', async () => {
     await restoreBackup(data);
     const [entries] = vi.mocked(replaceAllAttachmentBlobs).mock.calls[0];

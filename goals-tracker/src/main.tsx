@@ -29,6 +29,12 @@ async function start() {
     goalsSync.attach(ALL_PERSISTED_STORES)
     onUnpark(() => void goalsSync.poll()) // opened for the first time: catch up at once
   }
+  if (SYNC_ENABLED) {
+    // Files attached before they lived on the server: only the browser that has them can send them.
+    void Promise.all([import('./utils/attachmentStorage'), import('./store/goalStore')]).then(([{ moveAttachmentsToServer }, { useGoalStore }]) =>
+      moveAttachmentsToServer({ goals: () => useGoalStore.getState().goals, setFileId: useGoalStore.getState().setAttachmentFileId }),
+    )
+  }
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
       <LangRoot />

@@ -8,7 +8,7 @@ import { useGoalStore } from '../store/goalStore';
 import { useRecipeStore } from '../store/recipeStore';
 import { useWorkoutSyncStore } from '../store/workoutSyncStore';
 import { exportFullBackup, importFullBackup } from '../store/backup';
-import { countPhotos } from '../utils/photoDb';
+import { countPhotos } from '../utils/photoLibrary';
 import { backupCounts, describeBackup, readBackupFile, validateBackup } from '../utils/exportImport';
 import type { BackupSections } from '../utils/exportImport';
 import { ConfirmDialog } from '../components/shared/ConfirmDialog';
@@ -74,7 +74,7 @@ export function Settings() {
   const [backupStatus, setBackupStatus] = useState<{ kind: 'success' | 'error'; text: string } | null>(null);
   const importRef = useRef<HTMLInputElement>(null);
 
-  // Photos live in IndexedDB, not a store — count them directly (no data URLs loaded).
+  // Some photos may still be only in this browser, outside the store: ask the library.
   useEffect(() => {
     let active = true;
     countPhotos().then(

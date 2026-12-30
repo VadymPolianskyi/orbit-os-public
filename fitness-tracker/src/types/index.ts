@@ -100,8 +100,30 @@ export interface BodyPhoto {
   id: string;
   date: string; // YYYY-MM-DD
   side?: PhotoSide;
-  dataUrl: string; // stored in IndexedDB
+  dataUrl: string;
   note?: string;
+}
+
+/** A photo in the synced list; the picture is a file on the sync server. */
+export interface PhotoRow {
+  id: string;
+  fileId: string;
+  date: string; // YYYY-MM-DD
+  side?: PhotoSide;
+  note?: string;
+}
+
+/** A photo in this browser's IndexedDB. `movedAt`: it's in the account too, this is the kept original. */
+export type LocalPhoto = BodyPhoto & { movedAt?: number };
+
+/** What the gallery draws, wherever the picture is. */
+export interface GalleryPhoto {
+  id: string;
+  date: string;
+  side?: PhotoSide;
+  note?: string;
+  src: string;
+  onlyHere: boolean; // in this browser and nowhere else
 }
 
 export type BodyGoal = 'muscle' | 'lose_weight' | 'maintain' | 'other';

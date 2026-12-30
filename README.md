@@ -15,7 +15,7 @@ after checking the origin. The hub reads event-scout's HTTP API directly.
 | **Orbit Hub**: shell, nav, insight cards | `hub/` | 5176 | Vite, React, TS, Tailwind, React Router | none (pure aggregator) |
 | **Finança**: budget and finance (PT-BR) | `finance-tracker/` | 5174 | Vite, React 18, TS, Tailwind, Zustand, Recharts | browser `localStorage` (+ disk backups via a Vite plugin) |
 | **Investments**: portfolio and transactions | `investment-tracker/` | 5177 | Vite, React, TS, Tailwind, Zustand | browser `localStorage` (+ disk backups via a Vite plugin) |
-| **Fitness**: food, workouts, body, supplements | `fitness-tracker/` | 5178 | Vite, React, TS, Tailwind, Zustand | browser `localStorage` + IndexedDB (photos) |
+| **Fitness**: food, workouts, body, supplements | `fitness-tracker/` | 5178 | Vite, React, TS, Tailwind, Zustand | browser `localStorage`, synced; photos on `sync-server` |
 | ↳ Apple Health sync server | `fitness-tracker/server/` | 8747 | Express | `data.json` (gitignored) |
 | **Goals**: roadmap and habits | `goals-tracker/` | 5179 | Vite, React, TS, Tailwind, Zustand | browser `localStorage` |
 | **Saúde**: medicine cabinet and medical records | `saude/` | 5180 | Vite, React, TS, Tailwind, Zustand | its server |
