@@ -333,6 +333,9 @@ that known id, so its saved status and cached AI note stay attached.
 ## Images (`server/images/`)
 
 - Real photos are found at research time (see pipeline step 5).
+- Pages and photos are fetched with `publicFetch.js`: the addresses come from Gemini's answers and web
+  pages, so only public IPs are allowed (checked in the socket's lookup and on every redirect), with a
+  size cap. Never `fetch()` such an address directly: the other containers answer without a login.
 - **AI illustrations**: `POST /api/events/:id/illustration`, called by `useEventImage`
   (`src/hooks/useEventImage.ts`):
   - triggers when a card without a working photo scrolls into view (IntersectionObserver),

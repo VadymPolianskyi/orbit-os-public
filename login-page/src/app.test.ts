@@ -24,11 +24,11 @@ function fakeApi(signedIn: boolean, over: Partial<AuthApi> = {}): AuthApi {
   };
 }
 
-function nav(path: string, search = ''): Nav & { replace: ReturnType<typeof vi.fn>; rewrite: ReturnType<typeof vi.fn> } {
+function nav(path: string, search = '') {
   return {
     where: { path, search, host: 'auth.orbitos.live', protocol: 'https:' },
-    replace: vi.fn(),
-    rewrite: vi.fn(),
+    replace: vi.fn<Nav['replace']>(),
+    rewrite: vi.fn<Nav['rewrite']>(),
   };
 }
 

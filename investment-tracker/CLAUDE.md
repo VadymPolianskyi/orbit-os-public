@@ -1329,28 +1329,10 @@ button, wired to whichever of `refreshCryptoPrices`/`refreshStockPrices`/
 reported bug was specifically the single-wallet view, so that's as far as this fix
 went; extend the same pattern there if it's needed.
 
-**Historical note (superseded by § Live prices above, which replaced the
-public-proxy-only transport with the dev-server proxy and batching):** this bug wasn't really
-about single, transient fetch failures — every configured CORS proxy in
-`src/utils/yahoo.ts`'s `PROXIES` list (`proxy.cors.sh`, `corsproxy.io`,
-`api.allorigins.win`) was independently dead (DNS no longer resolving / serving a
-marketing page instead of proxying / hanging until connection timeout — verified live
-with `curl`, not just inferred), so *every* Stock/FII live price lookup was failing,
-not just some. Replaced with `proxy.corsfix.com`, verified working end-to-end (proxies
-a plain `example.com` fetch correctly, and forwards Yahoo's real response — including
-Yahoo's own 429s — rather than failing at the proxy layer itself). It needs a real
-`Origin` header, which curl doesn't send by default but every browser `fetch()` already
-does, so no code-side header needs adding. See the comment above `PROXIES` for the
-live-test command to run before ever swapping this list again — several dead options
-looked completely plausible from their landing pages alone. Deliberately kept to a
-single entry: a dead second proxy doesn't fail fast, it hangs for the full request
-timeout on *every* symbol that fails proxy #1, which compounds badly across a 60+
-symbol Stock portfolio fetched sequentially (see `useStockPrices`'s own rate-limit
-comment). Yahoo was still observed intermittently 429-ing requests arriving through
-corsfix's shared egress IP during testing — a shared-IP problem inherent to any free
-public proxy, which the "keep last known + stale tag + manual refresh" UI fix above is
-what actually makes tolerable, since no proxy swap fixes shared-IP rate limiting for
-good.
+**Public CORS proxies are gone, on purpose.** `src/utils/yahoo.ts` used to fall back to free public
+proxies (corsfix, cors.lol) whenever `/yahoo` answered anything but 200, which one unknown ticker
+was enough to cause: the household's holdings went to a stranger's server, and its answer became
+the price. Yahoo is reached only through `/yahoo` (Vite in development, Caddy in production).
 
 ## `NumberInput` used to drop a value if you submitted before blurring it
 

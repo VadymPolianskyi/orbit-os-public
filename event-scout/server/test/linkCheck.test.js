@@ -2,6 +2,9 @@ import { createRequire } from 'node:module';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const require = createRequire(import.meta.url);
+// The pages are faked through fetch; the real fetchPublic has its own test (publicFetch.test.js).
+const publicFetch = require('../images/publicFetch.js');
+publicFetch.fetchPublic = (...args) => fetch(...args);
 const { isDeadPage } = require('../sources/linkCheck.js');
 const { fetchPagePreview, extractPageInfo } = require('../images/ogImage.js');
 const { findImage, enrichWithImages } = require('../images/index.js');

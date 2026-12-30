@@ -3,6 +3,7 @@ import { nanoid } from 'nanoid';
 import { Link2, Paperclip, X } from 'lucide-react';
 import { useGoalStore } from '../../store/goalStore';
 import { putAttachmentBlob, getAttachmentBlob, deleteAttachmentBlob } from '../../utils/attachmentFiles';
+import { linkToOpen, opensSafely } from '../../utils/attachmentOpen';
 import type { Attachment } from '../../types';
 import { t } from '../../i18n';
 
@@ -53,13 +54,21 @@ export function AttachmentList({ goalId, attachments }: Props) {
 
   async function handleOpen(a: Attachment) {
     if (a.kind === 'link') {
-      window.open(a.url, '_blank', 'noopener,noreferrer');
+      const link = linkToOpen(a.url);
+      if (link) window.open(link, '_blank', 'noopener,noreferrer');
       return;
     }
     const blob = await getAttachmentBlob(a.id);
     if (!blob) return;
     const url = URL.createObjectURL(blob);
-    window.open(url, '_blank', 'noopener,noreferrer');
+    if (opensSafely(blob.type)) window.open(url, '_blank', 'noopener,noreferrer');
+    else {
+      // A web page or SVG opened from here would run its scripts as Goals: save it instead.
+      const save = document.createElement('a');
+      save.href = url;
+      save.download = a.name;
+      save.click();
+    }
     setTimeout(() => URL.revokeObjectURL(url), 60_000);
   }
 

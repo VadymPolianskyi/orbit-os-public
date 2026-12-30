@@ -42,9 +42,11 @@ jobs:
     env:
       TZ: America/Sao_Paulo
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -60,3 +62,44 @@ jobs:
         run: npm run lint --if-present
       - name: build
         run: npm run build --if-present
+
+  # The real Caddyfile in the real Caddy image: every app behind the login, no forged identity.
+  # And one of our servers started the way production starts them (compose file, no capabilities).
+  proxy:
+    name: proxy and containers
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .nvmrc
+      - name: Caddyfile
+        run: node deploy/caddy-test/run.mjs
+      - name: Containers
+        working-directory: deploy
+        env:
+          DOMAIN: localhost
+          ACME_EMAIL: test@example.com
+          DATA_DIR: ${{ runner.temp }}/data
+          AUTH_USERS: x
+          GOOGLE_CLIENT_ID: x
+          GOOGLE_CLIENT_SECRET: x
+          GOOGLE_ALLOWED_EMAILS: x
+          WEBHOOK_SECRET: x
+          ORBIT_PEOPLE: vadym|Vadym Example|vadym|en
+        run: |
+          set -euo pipefail
+          docker compose run --rm --no-deps -T caddy-check
+          sudo install -d -o 1000 -g 1000 -m 750 "$DATA_DIR/sync" "$DATA_DIR/saude"
+          docker compose up -d --build --no-deps sync-server saude-api
+          for try in $(seq 1 20); do
+            docker compose exec -T sync-server wget -qO- http://127.0.0.1:8749/health && \
+              docker compose exec -T saude-api wget -qO- http://127.0.0.1:8748/api/health && break
+            [ "$try" = 20 ] && { docker compose logs; exit 1; }
+            sleep 1
+          done
+          # Writing to the data folder still works without any capability.
+          docker compose exec -T saude-api sh -c 'touch /data/photos/x && rm /data/photos/x'
+          docker compose down

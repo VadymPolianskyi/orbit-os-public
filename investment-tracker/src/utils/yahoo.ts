@@ -3,26 +3,12 @@
 // tickers — including Brazilian FIIs, which no "official" free stock API
 // covers. Browsers can't call it directly (Yahoo sends no CORS headers).
 //
-// TRANSPORTS, tried in order (see `yahooFetch`):
+// Every call goes through this app's own server: `/yahoo/...`, forwarded by the Vite dev server
+// (`vite.config.ts`) and by Caddy in production (`deploy/Caddyfile`). There used to be public
+// CORS proxies as a fallback. They are gone on purpose: a 404 for one unknown ticker was enough
+// to send the household's holdings to a stranger's server, whose answer then became the price.
 //
-// 1. `/yahoo/...` — the Vite dev server's own proxy (`vite.config.ts`). Same
-//    origin, so no CORS at all, and the request leaves from THIS machine's IP
-//    rather than a proxy's. This is the path that actually works day to day;
-//    everything below is a fallback for a context without the dev server.
-// 2. Public CORS proxies. Every one of these eventually rots or starts
-//    charging — corsproxy.io now returns 401 without a paid key,
-//    allorigins.win hangs past a 10s timeout, proxy.cors.sh stopped resolving
-//    in DNS, and api.cors.lol works but cuts you off after a handful of calls
-//    from the same IP (all verified live, not inferred). They are also all
-//    permanently rate-limited by Yahoo itself, because Yahoo sees one shared
-//    egress IP serving everybody's requests — `Edge: Too Many Requests` comes
-//    back through a perfectly healthy proxy.
-//
-// The multi-entry fallback list is affordable now only because quotes are
-// BATCHED (see `yahooSparkQuotes`): 20 symbols cost one request, so a dead
-// proxy costs one timeout per refresh instead of one per symbol. Back when
-// every symbol was its own request, a hanging fallback multiplied by 60
-// symbols and was worse than having no fallback at all.
+// Quotes are BATCHED (see `yahooSparkQuotes`): 20 symbols cost one request.
 //
 // **Yahoo rate-limits by IP, and this app is what trips it.** The old
 // one-request-per-symbol loop (plus a retry pass, plus useAssetPriceHistory)
@@ -30,45 +16,17 @@
 // answered with `Edge: Too Many Requests` for everything, proxy or not.
 // Batching is the actual fix; if you ever go back to per-symbol fetching at
 // volume, expect the block to come back.
-//
-// If a proxy needs replacing: don't swap in whatever's newest without testing
-// it live first — `curl -sv -H "Origin: http://localhost:5177"
-// '<proxied-url>'` against a real B3 ticker (e.g. CPTS11.SA) and confirm you
-// get JSON back, not a DNS failure, a marketing page, or an HTML error page —
-// several currently-dead options looked plausible from their landing pages
-// alone.
-const PROXIES = [
-  (url: string) => `https://api.cors.lol/?url=${encodeURIComponent(url)}`,
-  (url: string) => `https://proxy.corsfix.com/?${url}`,
-];
+const YAHOO_PREFIX = '/yahoo';
 
-const YAHOO_ORIGIN = 'https://query1.finance.yahoo.com';
-const DEV_PROXY_PREFIX = '/yahoo';
-
-/**
- * One Yahoo API call over whichever transport answers first. `path` is
- * everything after the origin, e.g. `/v8/finance/chart/AAPL`.
- *
- * The dev-server proxy is tried first and, when it's there, is the only one
- * that runs — it fails fast with a 404 in a context that has no dev server
- * (a built preview), so the fallbacks stay reachable without costing a
- * timeout in the normal case.
- */
+/** One Yahoo API call. `path` is everything after the origin, e.g. `/v8/finance/chart/AAPL`. */
 async function yahooFetch(path: string, timeoutMs = 10_000): Promise<unknown | null> {
-  const urls = [`${DEV_PROXY_PREFIX}${path}`, ...PROXIES.map((proxy) => proxy(`${YAHOO_ORIGIN}${path}`))];
-  for (const url of urls) {
-    try {
-      const res = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) });
-      // A non-2xx is Yahoo's own answer (404 for an unknown ticker, 429 when
-      // this IP is rate-limited) or a dead proxy — either way, let the next
-      // transport have a go rather than treating it as authoritative.
-      if (!res.ok) continue;
-      return await res.json();
-    } catch {
-      // Network error, CORS rejection, or timeout — try the next transport.
-    }
+  try {
+    const res = await fetch(`${YAHOO_PREFIX}${path}`, { signal: AbortSignal.timeout(timeoutMs) });
+    // A non-2xx is Yahoo's own answer: 404 for an unknown ticker, 429 when rate-limited.
+    return res.ok ? await res.json() : null;
+  } catch {
+    return null; // network error, timeout, or not JSON
   }
-  return null;
 }
 
 /**
