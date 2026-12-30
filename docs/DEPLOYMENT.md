@@ -323,10 +323,16 @@ It uses the same Google client as the login. In Google Cloud, project **OrbitOS*
 1. **APIs & Services → Library**: enable **Google Drive API**.
 2. **Google Auth Platform → Clients →** the Orbit client: add the authorised redirect URI
    `https://orbitos.live/__drive/callback`.
-3. **Google Auth Platform → Audience**: **Publish app** ("In production"). In "Testing" Google ends
+3. **Google Auth Platform → Data access → Add or remove scopes**: tick `.../auth/drive.file`,
+   **Update**, then **Save** at the bottom of the page. Reload to see that it stayed. A published app
+   that asks for a permission not saved here can get a bare "500. That's an error" page from Google.
+4. **Google Auth Platform → Audience**: **Publish app** ("In production"). In "Testing" Google ends
    the connection after 7 days. Orbit asks only for `drive.file` (its own files and the folder you
    pick), which needs no Google review, and `GOOGLE_ALLOWED_EMAILS` still decides who can sign in to
-   Orbit.
+   Orbit. "Your app requires verification" is about showing the app's name and logo at sign-in:
+   leave it, and never take the login off `orbitos.live` for it.
+
+Changes there can take from a few minutes to a few hours to work.
 
 Then in Orbit → **Settings → Google Drive backup**: connect, save the **recovery key** in your
 password manager, choose the folder, and press **Back up now**. Press **Test restore** on the copy
@@ -394,7 +400,8 @@ addresses in `GOOGLE_ALLOWED_EMAILS` get in. The OAuth client is in Google Cloud
 | 502 on an `/api` call | That container is down or restarting: `docker compose ps`, then `logs <service>` |
 | Login service keeps restarting, `invalid user format` in its logs | `AUTH_USERS` must be `name:hash` pairs joined by commas (`vadym:$2a$10$…,wife:$2a$10$…`); a bare hash is rejected. Make a pair with `docker run --rm ghcr.io/tinyauthapp/tinyauth:v5 user create --username NAME --password PASS` |
 | Google says `redirect_uri_mismatch` when connecting Drive | The redirect URI is missing from the OAuth client: § Connecting Google Drive, step 2 |
-| Drive has to be connected again every week | The Google project is still in "Testing": § Connecting Google Drive, step 3 |
+| Google shows "500. That's an error" when connecting Drive | Most likely `drive.file` isn't saved under Data access: § Connecting Google Drive, step 3. If it is, wait: the change may not have reached all of Google yet |
+| Drive has to be connected again every week | The Google project is still in "Testing": § Connecting Google Drive, step 4 |
 | Finança's sidebar shows "Backup inativo" | `backup-server` is down, or the site isn't reached at `finance.orbitos.live` (the backup server trusts only that hostname) |
 | Saúde says Gemini is not configured | `GEMINI_API_KEY` secret missing; add it and redeploy |
 | Deploy fails at "Set up SSH" or rsync | `VPS_SSH_KEY` is not the full private key, or its `.pub` isn't in `/home/deploy/.ssh/authorized_keys` |
