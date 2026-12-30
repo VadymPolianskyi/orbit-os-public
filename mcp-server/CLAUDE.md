@@ -25,6 +25,7 @@ npm test       # vitest + supertest; fake backends, no ports
 | `data.js` | Pure functions: every tool's answer, and the write mutations |
 | `fitnessWrites.js` | Edit / delete food, log / edit / delete workouts, `checkFood` (calories vs grams × per-100 g and vs 4P+4C+9F) |
 | `goalsWrites.js` | Roadmap management (paths, goals, nested sub-goals, tasks, dependencies, links, time, habit links, `createPlan`) and `outline` (derived status/progress, port of goals-tracker `rollup()`); mirrors `goalStore.ts` — keep in step |
+| `hobbiesWrites.js`, `hobbyCatalog.js` | Goals → Hobbies (`goals-hobbies`): save several at once, sessions, limits and weights, and the figures of `goals_hobbies` (port of goals-tracker's `utils/hobbies.ts`, keep in step). The catalog is its `data/hobbyPresets.ts`; a test fails when they differ |
 | `lib.js` | Shared helpers: `InputError`, cents ↔ reais, months, `slice` (a store's state, created when missing), `patch` |
 | `financeRules.js` | **Pure ports of finance-tracker's selectors**: countable / payable entries, wallet remainders, faturas and their charges (`caixinhaSelectors`, `cardBillSelectors`, `faturaFollowsCharges`), the caixinha reservation plan, savings per month, Resto and untracked (`monthSelectors`), lessons. Keep in step |
 | `financeCards.js` | Card purchases, parcelas (`purchaseInstallmentPlanId`), paying a bill on a card, adiantado, source changes; `followFaturas` re-totals the bills after every change |
@@ -103,7 +104,7 @@ can't be undone carry `destructiveHint`.
 | Finança: setup | `finance_reference` | `save_category`, `save_subcategory`, `move_category`; `finance_delete {kind, id}` deletes everything that has no delete tool of its own |
 | Investments | `investment_reference`, `_transactions`, `_history`, `_income`, `_assets`, `_holdings`, `_wallet_returns`; `market_rates`, `market_quote`, `tax_reference` | `add_transaction` (`settleCash`, `commission`, `stablecoinAssetId` book the other legs), `update_transaction`, `transfer`, `reassign_wallet`, `save_wallet`, `save_caixinha`, `add_asset`, `update_asset`, `set_staking`, `save_income`, `investment_delete {kind, id}` |
 | Fitness | `fitness_log`, `fitness_profile`, `fitness_check_food` | food, workouts, body (log / update / delete), `log_recipe`, `save_recipe`, `save_supplement`, plan, targets, profile, goals |
-| Goals | `goals_outline`, `goals_roadmap`, `goals_habits` | paths, goals, plans, sub-goals, tasks, links, `convert_goal`, `log_time` / `update_time` / `delete_time`, `save_habit`, `delete_habit`, `set_habit`, `link_habit` |
+| Goals | `goals_outline`, `goals_roadmap`, `goals_habits`, `goals_hobbies` | paths, goals, plans, sub-goals, tasks, links, `convert_goal`, `log_time` / `update_time` / `delete_time`, `save_habit`, `delete_habit`, `set_habit`, `link_habit`, `save_hobbies` (several at once), `delete_hobby`, `log_hobby`, `delete_hobby_session`, `set_hobby_preferences` |
 | Events | `events_list`, `events_profile` | `set_status`, `rate`, `add`, `remove`, `teach`, `set_city` |
 | Saúde | `saude_overview` | medicines, `medicine_info` (accept / reject / restore), packages, doses, documents' details, `delete_document`, `update_person`, `set_expiry_warning` |
 
@@ -155,6 +156,9 @@ their next 10 s poll. A refused change throws before the PUT, so nothing is half
   drops `caloriesEstimated`; one body entry per day.
 - **Goals**: only the asked person's document; `dependsOn` loops refused. Converting a goal into a sub-goal
   loses its links and files, like in the app.
+- **Hobbies**: a new one takes the catalog's typical values for what was not said, and the answer names them
+  (`typicalValuesFor`). `experience`, `blockers` and `slots` replace the whole list. A name already there is refused,
+  so a repeated call never duplicates the list.
 - **Saúde**: `saude_add_medicine` always sends `classify: false`; ChatGPT writes `info` itself with
   `saude_update_medicine`.
 - Only the market tools and the foreign card ones (for the exchange rate) reach the internet (`openWorldHint`).

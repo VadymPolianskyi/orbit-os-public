@@ -359,6 +359,28 @@ describe('tools', () => {
     expect(backends.calls.puts).toBe(puts);
   });
 
+  test('hobbies: a list saved in one call; a refused one saves nothing; read-only sees no write tool', async () => {
+    const backends = fakeBackends({ 'goals/vadym': { 'goals-habits': { version: 1, state: { habits: [{ id: 'h1', name: 'Read' }], logs: {} } } } });
+    const { app } = setup({ backends });
+    const t = (await connect(app)).token.access_token;
+    const { json } = await callTool(app, t, 'goals_save_hobbies', { hobbies: [{ name: 'Chess', status: 'active' }, { name: 'Dance', status: 'try', together: 'yes', health: { cardio: 2 } }] });
+    expect(json.saved.map((x) => x.hobby.name)).toEqual(['Chess', 'Dance']);
+    expect(backends.docs.get('goals/vadym').data['goals-habits'].state.habits).toEqual([{ id: 'h1', name: 'Read' }]);
+    const puts = backends.calls.puts;
+    for (const hobbies of [[{ name: 'Golf', status: 'try' }, { name: 'chess', status: 'try' }], [{ name: 'Golf', status: 'someday' }], [{ name: 'Golf', status: 'try', health: { strength: 9 } }]]) {
+      expect((await callTool(app, t, 'goals_save_hobbies', { hobbies })).isError).toBe(true);
+    }
+    expect(backends.calls.puts).toBe(puts);
+    await callTool(app, t, 'goals_log_hobby', { hobbyId: json.saved[0].hobby.id });
+    const { json: view } = await callTool(app, t, 'goals_hobbies');
+    expect(view.hobbies.map((h) => [h.name, h.timesDone])).toEqual([['Chess', 1], ['Dance', 0]]);
+
+    const ro = (await connect(app, { write: false })).token.access_token;
+    const names = (await rpc(app, ro, 'tools/list')).result.tools.map((x) => x.name);
+    expect(names).toContain('goals_hobbies');
+    expect(names.filter((n) => /hobb/.test(n))).toEqual(['goals_hobbies']);
+  });
+
   test('saude writes go through Saúde\'s own API and never queue its AI', async () => {
     const backends = fakeBackends({});
     const { app } = setup({ backends });
