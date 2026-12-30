@@ -6,6 +6,7 @@
 const { InputError } = require('./data');
 const { deleteEntry } = require('./financeWrites');
 const cards = require('./financeCards');
+const { odometerPoints, tankView } = require('./fuelTank');
 
 const FUEL_KINDS = ['comum', 'aditivada', 'premium', 'etanol'];
 const TITLES = { comum: 'Gasolina comum', aditivada: 'Gasolina aditivada', premium: 'Gasolina premium', etanol: 'Etanol' };
@@ -158,7 +159,7 @@ function checkOdometer(doc, vehicle, date, km, exceptId) {
   }
 }
 
-function fillView(f, economy) {
+function fillView(f, economy, levels) {
   const seg = economy.segments.find((s) => s.fillId === f.id);
   const missing = [!f.odometer && 'odometerKm', !(f.liters > 0) && 'liters', !f.fuelKind && 'fuel', f.fullTank === undefined && 'fullTank'].filter(Boolean);
   return compact({
@@ -172,6 +173,7 @@ function fillView(f, economy) {
     fullTank: f.fullTank,
     kmPerL: round(seg?.kmPerL),
     kmDrivenOnThisTank: seg?.distance,
+    tank: levels?.get(f.id),
     note: f.note,
     inBudget: f.inBudget,
     missing: missing.length ? missing : undefined,
@@ -200,17 +202,19 @@ function summary(vehicle, doc, economy) {
   });
 }
 
-function fuelLog(doc, { vehicleId, limit = 50 } = {}) {
+function fuelLog(doc, { vehicleId, limit = 50 } = {}, today) {
   const vehicles = (st(doc, 'finance-vehicles').vehicles || []).filter((v) => (vehicleId ? v.id === vehicleId : true));
   if (vehicleId && !vehicles.length) throw new InputError(`no vehicle "${vehicleId}" (finance_fuel without vehicleId lists them)`);
   return {
     note:
       'km/L is measured from one full tank to the next (partial fills between them count) and shown on the fill-up whose fuel was burned, so a full tank has no kmPerL until the next full tank is logged (the newest one never has it). ' +
-      'costPerKmBRL compares fuels fairly: a dearer litre can be cheaper per km. `missing` lists what a fill-up lacks; finance_update_fuel completes it. Few measured km = weak evidence, say so.',
+      'costPerKmBRL compares fuels fairly: a dearer litre can be cheaper per km. `missing` lists what a fill-up lacks; finance_update_fuel completes it. Few measured km = weak evidence, say so. ' +
+      'tank.now is an estimate for today (last level minus the km driven since). In a fill-up, tank has the level before and after: basis measured = filled to the top; assumed = taken as filled to the top, nobody said; estimated = worked out from the km; overLiters = more litres than the tank holds, so a typo or a wrong size. No tank: its size is not known, set tankLiters with finance_save_vehicle.',
     vehicles: vehicles.map((v) => {
       const fills = fillUps(doc, v);
       const eco = fuelEconomy(fills);
-      return { ...summary(v, doc, eco), totalFillUps: fills.length, fillUps: [...fills].reverse().slice(0, limit).map((f) => fillView(f, eco)) };
+      const { tank, levels } = tankView(v, odometerPoints(readings(doc, v)), fills, eco, today);
+      return compact({ ...summary(v, doc, eco), tank, totalFillUps: fills.length, fillUps: [...fills].reverse().slice(0, limit).map((f) => fillView(f, eco, levels)) });
     }),
   };
 }
@@ -388,4 +392,4 @@ function deleteFuel(data, { id, deleteBudgetEntry = true }, ctx) {
   return { deleted: fillView(fill, { segments: [] }), budgetEntryDeleted: deleteBudgetEntry && hasEntry, vehicle: summary(vehicle, data, fuelEconomy(fillUps(data, vehicle))) };
 }
 
-module.exports = { FUEL_KINDS, fuelLog, logFuel, updateFuel, deleteFuel };
+module.exports = { FUEL_KINDS, fuelEconomy, fillUps, fuelLog, logFuel, updateFuel, deleteFuel };

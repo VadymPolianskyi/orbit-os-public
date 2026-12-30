@@ -533,7 +533,7 @@ Until 2026-12 files lived in one browser's IndexedDB (`attachmentFiles.ts`, `goa
 attachment **without `fileId`** is still only there, and the list says so. `moveAttachmentsToServer()`
 (from `main.tsx`) uploads them when Goals opens in the browser that has them: safe without asking, since
 the attachment is in this person's own document. It keeps the browser's original, which also opens the
-file offline. A file deleted while offline, or through ChatGPT, stays on the server unlisted.
+file offline. A file deleted while offline stays on the server unlisted.
 
 ### Sub-goal order
 

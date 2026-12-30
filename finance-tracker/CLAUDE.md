@@ -934,7 +934,7 @@ vehicle-only, so it never double-counts budget months.
   already in the tank (the full tank that **opened** it), and to none when mixed.
   Its km/L is shown on that same opening fill-up; the newest one has none until the next full tank. Ported to
   `mcp-server/fuel.js`: keep in step.
-- **Tank** (`selectors/fuelTank.ts`, unit-tested). Size: `Vehicle.tankLiters` (vehicle form), else the
+- **Tank** (`selectors/fuelTank.ts`, unit-tested; ported in `mcp-server/fuelTank.js`: keep in step). Size: `Vehicle.tankLiters` (vehicle form), else the
   catalogue's `tankLiters` (HR-V 50 L). `tankFills` gives the level before/after each fill-up with a `basis`:
   `measured` (full tank: before = size − litres), `assumed` (`fullTank` unset: taken as full; only here,
   `fuelEconomy` still doesn't count it as full), `estimated` (partial: previous level − km ÷ km/L, using the

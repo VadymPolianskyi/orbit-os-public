@@ -25,11 +25,11 @@ npm test       # vitest + supertest; fake backends, no ports
 | `data.js` | Pure functions: every tool's answer, and the write mutations |
 | `fitnessWrites.js` | Edit / delete food, log / edit / delete workouts, `checkFood` (calories vs grams × per-100 g and vs 4P+4C+9F) |
 | `goalsWrites.js` | Roadmap management (paths, goals, nested sub-goals, tasks, dependencies, links, time, habit links, `createPlan`) and `outline` (derived status/progress, port of goals-tracker `rollup()`); mirrors `goalStore.ts` — keep in step |
-| `hobbiesWrites.js`, `hobbyCosts.js`, `hobbyCatalog.js` | Goals → Hobbies (`goals-hobbies`): save several at once, sessions, limits and weights, and the figures of `goals_hobbies` (port of goals-tracker's `utils/hobbies.ts`, keep in step). `hobbyCosts.js`: costs, plan stages and payments in Finança (port of `hobbyCosts.ts`, `hobbyBills.ts`, `hobbyPlan.ts`). The catalog is its `data/hobbyPresets.ts`; a test fails when they differ |
+| `hobbiesWrites.js`, `hobbyCosts.js`, `hobbyCatalog.js` | Goals → Hobbies (`goals-hobbies`): save several at once, sessions, limits and weights, and the figures of `goals_hobbies` (port of goals-tracker's `utils/hobbies.ts`, keep in step). `hobbyCosts.js`: costs, the year ahead, plan stages and payments in Finança (port of `hobbyCosts.ts`, `hobbyBills.ts`, `hobbyPlan.ts` and Finança's `billsForGoals`). The catalog is its `data/hobbyPresets.ts`; a test fails when they differ |
 | `lib.js` | Shared helpers: `InputError`, cents ↔ reais, months, `slice` (a store's state, created when missing), `patch` |
 | `financeRules.js` | **Pure ports of finance-tracker's selectors**: countable / payable entries, wallet remainders, faturas and their charges (`caixinhaSelectors`, `cardBillSelectors`, `faturaFollowsCharges`), the caixinha reservation plan, savings per month, Resto and untracked (`monthSelectors`), lessons. Keep in step |
 | `financeCards.js` | Card purchases, parcelas (`purchaseInstallmentPlanId`), paying a bill on a card, adiantado, source changes; `followFaturas` re-totals the bills after every change |
-| `financeWrites.js` | Budget entries (spend, plan, pay from account / card / wallet / caixinhas / USD, undo, edit, delete) and caixinha movements |
+| `financeWrites.js` | Budget entries (spend, plan, pay from account / card / wallet / caixinhas / USD, undo, estorno, edit, delete) and caixinha movements |
 | `financeMonth.js` | `finance_month` (Resto), `finance_wallet` (Carteiras), `finance_cards`, salary plan and receipts, money sent to a wallet and back, wallet earnings |
 | `financeForeignCards.js` | Cards in another currency (`finance-foreign-wallets`): debt, interest, movements. Port of finance-tracker's `foreignWalletSelectors.ts` and `foreignWalletActions.ts` (keep in step) |
 | `financeSetup.js` | Categories, credit cards, installment plans, lessons, caixinhas, Poupança (wallets, goals, plan, movements) and their deletes |
@@ -37,12 +37,15 @@ npm test       # vitest + supertest; fake backends, no ports
 | `financeInsights.js` | `finance_debts`, `finance_budget`, `finance_plans`: ports of finance-tracker's `debtSelectors.ts`, `recurringDebtSelectors.ts`, `categorySpend.ts` (`spendCounter`) (keep in step) |
 | `financePlan.js` | Plano por categoria: `finance_category_plan`, `finance_set_category_plan`, and what a new spending leaves in its plan (`categoryPlan` in the answers). Port of finance-tracker's `categoryPlan.ts` (keep in step) |
 | `financeManage.js` | Debts (`finance-debts`), recurring bills (`finance-templates`, mirrors `updateTemplate` + `syncTemplateEntries` but never touches paid entries or past months), and `finance_taxes` (port of `taxSelectors.ts`: DAS by income month, paid the next month) |
-| `fuel.js` | Car fuel (Garagem): `finance_fuel` / `finance_log_fuel` / `_update_fuel` / `_delete_fuel`. Ports of finance-tracker's `fuelEconomy`, the budget feed's fuel rows and `saveVehicleExpense` (keep in step) |
+| `fuel.js` | Car fuel (Garagem): `finance_fuel` / `finance_log_fuel` / `_update_fuel` / `_delete_fuel`. Ports of finance-tracker's `fuelEconomy`, the budget feed's fuel rows and `saveVehicleExpense` (keep in step). `finance_garage` takes its km/L from here too |
+| `fuelTank.js` | Odometer readings, pace, and the tank (size, level at each fill-up, now): port of finance-tracker's `fuelTank.ts` (keep in step; a catalog tank size added there goes in `CATALOG_TANKS`) |
 | `financeProjects.js`, `toolsProjects.js` | Big plans: document changes and sums (port of finance-tracker's `projectSelectors.ts`, keep in step) and their tools |
+| `chatFiles.js` | Files a tool receives (chat, `urls`, `inline`) stored on sync-server, and showing a stored image; big plans and goals use it |
 | `fetchFile.js` | Downloads a file from an untrusted address: https, public IPs only (checked by the socket's own lookup), 15 MB, 20 s |
 | `uploadTickets.js` | In-memory tickets for `POST /upload/<ticket>` (15 min, 10 files, hashes only) |
 | `investmentWrites.js` | `investment_assets`, `investment_holdings` (from the transaction log), asset writes, a single transaction |
 | `investmentManage.js` | Trades with their cash / commission / stablecoin legs, transfers, wallet correction, wallets, caixinhas, staking, income, group deletes |
+| `investmentPlan.js` | `investment_plan` / `investment_set_plan`: port of `projectGrowth`, `monthsToTarget` and `PlanAhead.tsx` (keep in step) |
 | `fitnessExtras.js` | Supplements and recipes |
 | `market.js` | `market_rates` (Banco Central SGS + Focus, no key), `market_quote` (Yahoo chart API), `tax_reference` (a dated summary of Brazilian tax rules: **update `TAX_REFERENCE` when the law changes**). Cached 30 min; sends only series codes and tickers |
 | `tools.js` | Builds the server per request for the signed-in person and their scopes; registers the base tools |
@@ -94,7 +97,7 @@ can't be undone carry `destructiveHint`.
 
 | App | Reads | Changes |
 |---|---|---|
-| Finança: month | `finance_month` (Resto, salary, unpaid bills), `finance_months`, `finance_entries`, `finance_budget`, `finance_reference` | `add_spending`, `add_planned`, `pay_entry`, `unpay_entry`, `update_entry`, `delete_entry`, `set_salary`, `add_salary_receipt` |
+| Finança: month | `finance_month` (Resto, salary, unpaid bills), `finance_months`, `finance_entries`, `finance_budget`, `finance_reference` | `add_spending`, `add_planned`, `pay_entry`, `unpay_entry`, `refund_entry` (estorno), `update_entry`, `delete_entry`, `set_salary`, `add_salary_receipt` |
 | Finança: Carteiras | `finance_wallet` (each person has a wallet; `person` is required on writes) | `send_to_wallet`, `return_from_wallet`, `add_wallet_earning`; spend with `add_spending` + `paidWith: wallet` |
 | Finança: cards in another currency | `finance_foreign_cards` | `save_foreign_card`, `add_foreign_card_movement` (spend / payment / interest / topUp), `update_foreign_card_movement`; removed with `delete_entry`, or `finance_delete` (`foreign-card`, `foreign-card-top-up`) |
 | Finança: cards, plans | `finance_cards`, `finance_plans`, `finance_lessons`, `finance_debts`, `finance_taxes` | `save_card`, `save_installment_plan`, `add_recurring`, `update_recurring`, `set_lessons`, `add_debt` / `update_debt` / `delete_debt` |
@@ -102,14 +105,15 @@ can't be undone carry `destructiveHint`.
 | Finança: Plano por categoria | `finance_category_plan` | `set_category_plan` (several at once) |
 | Finança: Compras, Garagem | `finance_shopping`, `finance_garage` | `add_to_shopping_list` (names are enough), `save_shopping_item`, `buy_shopping_item`, `save_vehicle`, `save_vehicle_expense` |
 | Finança: setup | `finance_reference` | `save_category`, `save_subcategory`, `move_category`; `finance_delete {kind, id}` deletes everything that has no delete tool of its own |
-| Investments | `investment_reference`, `_transactions`, `_history`, `_income`, `_assets`, `_holdings`, `_wallet_returns`; `market_rates`, `market_quote`, `tax_reference` | `add_transaction` (`settleCash`, `commission`, `stablecoinAssetId` book the other legs), `update_transaction`, `transfer`, `reassign_wallet`, `save_wallet`, `save_caixinha`, `add_asset`, `update_asset`, `set_staking`, `save_income`, `investment_delete {kind, id}` |
+| Investments | `investment_reference`, `_transactions`, `_history`, `_income`, `_assets`, `_holdings`, `_wallet_returns`, `_plan`; `market_rates`, `market_quote`, `tax_reference` | `add_transaction` (`settleCash`, `commission`, `stablecoinAssetId` book the other legs), `update_transaction`, `transfer`, `reassign_wallet`, `save_wallet`, `save_caixinha`, `add_asset`, `update_asset`, `set_staking`, `save_income`, `set_plan`, `investment_delete {kind, id}` |
 | Fitness | `fitness_log`, `fitness_profile`, `fitness_check_food` | food, workouts, body (log / update / delete), `log_recipe`, `save_recipe`, `save_supplement`, plan, targets, profile, goals |
-| Goals | `goals_outline`, `goals_roadmap`, `goals_habits`, `goals_hobbies` | paths, goals, plans, sub-goals, tasks, links, `convert_goal`, `log_time` / `update_time` / `delete_time`, `save_habit`, `delete_habit`, `set_habit`, `link_habit`, `save_hobbies` (several at once), `delete_hobby`, `log_hobby`, `delete_hobby_session`, `set_hobby_preferences` |
+| Goals | `goals_outline`, `goals_roadmap`, `goals_habits`, `goals_hobbies`, `goals_view_image` | paths, goals, plans, sub-goals, tasks, links, `attach_files`, `convert_goal`, `log_time` / `update_time` / `delete_time`, `save_habit`, `delete_habit`, `set_habit`, `link_habit`, `save_hobbies` (several at once), `delete_hobby`, `log_hobby`, `delete_hobby_session`, `set_hobby_preferences` |
 | Events | `events_list`, `events_profile` | `set_status`, `rate`, `add`, `remove`, `teach`, `set_city` |
 | Saúde | `saude_overview` | medicines, `medicine_info` (accept / reject / restore), packages, doses, documents' details, `delete_document`, `update_person`, `set_expiry_warning` |
 
 **Left out on purpose:** anything that spends on Gemini or OpenAI (Event Scout research and `reflect`,
-Saúde classification and document reading, all of `ai-server`: advisors, coach, saved reviews), uploads (photos, files), app settings, API keys, imports and
+Saúde classification and document reading, all of `ai-server`: advisors, coach, saved reviews), uploads (except to a big plan or a goal), Fitness progress photos
+(pictures of a person's body: not even listed), app settings, API keys, imports and
 backups, and price or FX refreshes (each app does its own). `test/server.test.js` checks that no
 research call is made.
 
@@ -159,13 +163,21 @@ their next 10 s poll. A refused change throws before the PUT, so nothing is half
 - **Hobbies**: a new one takes the catalog's typical values for what was not said, and the answer names them
   (`typicalValuesFor`). `experience`, `blockers` and `slots` replace the whole list. A name already there is refused,
   so a repeated call never duplicates the list. `costs` also replaces the list, except that a cost with its own payment
-  in Finança can't be dropped by leaving it out (`lastOn` stops it). Finança's document is only read here: a new or
-  changed payment is marked `pending` and Finança makes it when Orbit is next open.
+  in Finança can't be dropped by leaving it out without saying what becomes of that payment (`leftOutPayments`); a cost
+  can also lose its payment and stay (`disconnectFinance`), and `goals_delete_hobby` takes `financePayments`. Each is
+  `removePayment` or `keepPayment`; ChatGPT asks which. Finança's document is only read here: a new or changed payment
+  is marked `pending`, one to remove goes in `billRemovals`, and Finança does both when Orbit is next open.
+- **Files of goals**: stored as the person they are for (`forPerson`), so only they can open them. Removing a file, or the
+  goal, trashes its bytes too (`goalsWriteAndFiles`, after the save). One still only in a browser can't be read or removed here.
+- **Resgate**: takes no more than what is left of its guardado, or what is livre (`checkResgate`), like the app.
+- **Investments plan**: works from the figures the app published last (`investment-wallet-plan-inputs`), so a wallet never
+  opened there has no plan. Typed figures go in `investment-plan-overrides`; null goes back to the wallet's own.
 - **Saúde**: `saude_add_medicine` always sends `classify: false`; ChatGPT writes `info` itself with
   `saude_update_medicine`.
 - Only the market tools and the foreign card ones (for the exchange rate) reach the internet (`openWorldHint`).
 
-Estornos (refunds, `refundOf`, a negative one-off) are made in Finança; here they are read (kind `refund`),
+Estornos (refunds, `refundOf`, a negative one-off): `finance_refund_entry` makes one, or corrects it by its own id
+(port of `refundEntry` / `updateRefund` / `canRefund`). They are read as kind `refund`,
 netted in the card's faturas (`financeRules.cardRefunds`, a port of `caixinhaSelectors.cardRefunds`) and
 kept with their purchase: edited with it, deleted with it, dropped when it is un-paid.
 

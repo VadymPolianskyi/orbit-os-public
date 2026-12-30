@@ -511,7 +511,7 @@ read) or makes its own (`own: true`, template id `hobby-<costId>`), which goals-
   `{id, stamp, error?}` (`category`, `days`, `period`, `invalid`).
 - **Nothing is lost while Finança is closed.** The cost keeps `bill.pending` = the stamp (synced with the hobby) until
   the answer with that same stamp; `bridge/FinanceBridge.tsx` sends what is pending whenever Finança speaks. ChatGPT's
-  changes travel the same way: mcp-server only sets `pending`. Orders can be repeated safely.
+  changes travel the same way: mcp-server only sets `pending`, or adds to `billRemovals`. Orders can be repeated safely.
 - **Past and paid months are never changed**: a new price keeps their amounts, a new period keeps their entries, and
   removing deletes only unpaid bills from the current month on.
 
