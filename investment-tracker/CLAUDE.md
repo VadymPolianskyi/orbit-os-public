@@ -105,6 +105,7 @@ Snapshot         id/date/assetClass/totalValueUSD
 | `investment-staking` | `stakingStore.ts` | `StakingPosition[]` — `upsertPosition`/`removePosition`/`importPositions` (one position per asset) |
 | `investment-sync-settings` | `syncSettingsStore.ts` | Legacy: `salarySyncTarget` (unused) + `pendingSalaryReceipts` (emptied on mount) from the old wallet-based salary sync. Shape kept for backup compatibility — see below |
 | `investment-wallet-plan-inputs` | `walletPlanStore.ts` | Per wallet (+caixinha) scope, per currency: live value, usual monthly deposit, XIRR/TWR, scenario spread — published by `WalletReturnCard`, read by `/plan`. Derived, not backed up |
+| `investment-plan-overrides` | `planOverridesStore.ts` | What was typed on the Plan page per `<scope>\|<currency>` (monthly, years, rate, goal). Shared and synced; until 2026-12 it was browser-only (`investment-wallet-plan`), handed over once per browser by `adoptOldPlans()` |
 | `investment-live-valuation` | `liveValuationStore.ts` | Last Dashboard-computed live total, read by `ParentBridge` via `hubValuation()` (`src/selectors/hubSummarySelectors.ts`). Persisted so a hub reload shows the last live figure instead of the cost-based estimate (which values unpriced crypto at avg buy price — ~9× off after a drawdown); flagged `valuation: 'last-live'` after 30 min. Dashboard only publishes after a real CoinGecko response (`hasFetchedPrice`), never the pre-price estimate. Not backed up (derived) |
 | n/a | `backup.ts` | `snapshotStores()` / `applyImport()` — glue between the stores and `utils/exportImport.ts`, see § Backup |
 | n/a | `nanoid.ts` | Local ID generator: `` `${Date.now()}-${random}-${counter++}` ``, shared by every store's `add*` action — not the real `nanoid` package |
@@ -1575,7 +1576,7 @@ card. It answers "how fast does this wallet grow when I deposit every month, and
   none count as 0, so one lump sum doesn't set it); rate = the XIRR; 10 years. Pessimistic/optimistic = rate ∓ the
   standard deviation of complete calendar-year returns, clamped to 2–10 pp, ±3 pp with fewer than two full years
   (`scenarioSpread`). Optional goal → `monthsToTarget`. Overrides are per scope and currency in
-  `localStorage['investment-wallet-plan']`; "Reset to my numbers" clears them. Figures are nominal (before inflation).
+  `planOverridesStore` (synced); "Reset to my numbers" clears them. Figures are nominal (before inflation).
 - **Not shown** for Crypto wallets (no per-wallet valuation history, same as the yearly bars) or on the "All" tab.
   Not yet: a benchmark line (same deposits into CDI / Ibovespa) — `useMacroContext` already has CDI, and
   `useBenchmarkHistory` the Ibovespa.
