@@ -7,7 +7,7 @@
     "test": "TZ=America/Sao_Paulo vitest run"
   },
   "dependencies": {
-    "tsx": "^4.19.0"
+    "tsx": "^4.23.17"
   },
   "devDependencies": {
     "vitest": "^4.1.12"
